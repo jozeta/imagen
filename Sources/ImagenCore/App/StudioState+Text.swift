@@ -121,9 +121,12 @@ public extension StudioState {
         String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(bytes) / unit)
     }
 
-    /// A size on disk in GB as Finder counts them (decimal), with one decimal: "7.8 GB".
+    /// A size on disk as Finder counts them (decimal): "7.8 GB" with one decimal, or under a gigabyte in whole
+    /// megabytes, "31 MB".
     nonisolated static func diskSize(_ bytes: Int64) -> String {
-        "\(gigabytes(bytes, unit: gigabyte)) GB"
+        let megabytes = (Double(bytes) / 1_000_000).rounded()
+        if bytes > 0, megabytes < 1000 { return "\(Int(megabytes)) MB" }
+        return "\(gigabytes(bytes, unit: gigabyte)) GB"
     }
 
     /// This Mac's memory in whole GB as macOS counts it (binary) and its tier: "This Mac: 64 GB · Extra large".

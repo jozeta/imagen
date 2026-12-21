@@ -86,9 +86,11 @@ public enum ModelTable {
         let physical = MemoryTier.tier(forPhysicalMemory: physicalMemory)
         let preferred = WorkSizes.preferredVariantID(tier: tier)
         return catalog.variants.map { variant in
-            let recommendedTier = WorkSizes.recommendedTier(forVariantID: variant.id)
+            // A model of another engine (the upscaler) is the one every supported tier uses for its feature.
+            let isFlux = variant.engine == .flux2
+            let recommendedTier = isFlux ? WorkSizes.recommendedTier(forVariantID: variant.id) : .small
             var badges: [ModelRow.Badge] = []
-            if variant.id == preferred { badges.append(.recommended) }
+            if isFlux ? variant.id == preferred : preferred != nil { badges.append(.recommended) }
             if let recommendedTier, recommendedTier > physical { badges.append(.needsMoreMemory) }
             if variant.needsAccount == true { badges.append(.needsAccount) }
             return ModelRow(variant: variant, features: AppFeature.allCases.filter { variant.tasks.contains($0.task) },

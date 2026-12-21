@@ -2,7 +2,7 @@
 /// (of the ~square pixel budget) it may work at. Styles that carry lettering (`Style.carriesLettering`: Text, Logo / icon,
 /// Sticker, Poster) create at 1024 at most, because larger sizes garble lettering. Create with reference images works at
 /// 768 / 1024 / 1024 / 1536 (small → extra large; post-M1 spike), and so does Extend, for every style (its work canvas's
-/// long side; Extend spike). ✨ Improve makes no image: side 0 on every tier.
+/// long side; Extend spike). ✨ Improve makes no image, and Upscale has no work size (fixed tiles): side 0 on every tier.
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -67,9 +67,16 @@ public enum ModelSelector {
     /// `installed` (variant IDs; nil counts every variant) limits the choice to the models on this Mac: the tier's
     /// own and smaller ones first (largest → smallest), then larger installed ones (smallest first), which the memory
     /// guard may still turn down. The work size follows the tier either way.
+    ///
+    /// A task of another engine than FLUX (Upscale) has no ladder: `otherEngine` picks among the catalog's variants of
+    /// that engine.
     public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, tier: MemoryTier,
                               catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
+        guard task.engine == .flux2 else {
+            return try otherEngine(task: task, kind: kind, maxSide: WorkSizes.maxSide(tier: tier, kind: kind, style: style),
+                                   catalog: catalog, installed: installed)
+        }
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
               let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: style) else {
@@ -83,6 +90,18 @@ public enum ModelSelector {
         }
         let larger = WorkSizes.variantLadder[(top + 1)...].compactMap(doesTask)
         let usable = (ladder + larger).filter { installed.contains($0.id) }
+        guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
+        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
+    }
+
+    /// The catalog's variants of the task's engine that do it, in catalog order (installed ones only when `installed`
+    /// is given), on any supported tier: the first preferred, the rest fallbacks.
+    private static func otherEngine(task: ImageTask, kind: WorkKind, maxSide: Int?, catalog: ModelCatalog,
+                                    installed: Set<String>?) throws -> Selection {
+        guard let maxSide else { throw SelectionError.unsupportedMac }
+        let candidates = catalog.variants.filter { $0.engine == task.engine && $0.tasks.contains(task) }
+        guard !candidates.isEmpty else { throw SelectionError.featureUnavailable(task) }
+        let usable = installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
     }
