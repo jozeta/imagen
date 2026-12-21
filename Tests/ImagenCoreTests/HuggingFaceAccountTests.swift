@@ -163,6 +163,19 @@ final class HuggingFaceAccountTests: XCTestCase {
 
     // MARK: - Launch and races
 
+    /// A download's token read, then Remove: both keychains end up empty, and the read wrote nothing.
+    func testRemoveAfterADownloadsTokenReadLeavesNoToken() async throws {
+        let keychain = FakeKeychain()
+        keychain.items[.login] = Data(fake.utf8)
+        let account = HuggingFaceAccount(store: KeychainTokenStore(api: keychain.api)) { _ in .rejected }
+        XCTAssertEqual(account.tokenProvider(), fake)
+        XCTAssertTrue(keychain.calls.allSatisfy { $0.hasPrefix("copy:") }, "\(keychain.calls)")
+        let removed = await account.remove()
+        XCTAssertNil(removed)
+        XCTAssertTrue(keychain.items.isEmpty)
+        XCTAssertNil(account.tokenProvider())
+    }
+
     func testTheStoreIsNeverUsedOnTheMainThread() async throws {
         let store = ThreadRecordingTokenStore()
         let account = HuggingFaceAccount(store: store) { _ in .accepted(name: nil) }

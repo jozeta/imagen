@@ -41,7 +41,8 @@ import Observation
     @ObservationIgnored private var writes = 0
     @ObservationIgnored private let queue = DispatchQueue(label: "io.github.jozeta.imagen.token-store", qos: .userInitiated)
 
-    /// Reads the stored token for each download that needs it (never kept in this object). Called off the main actor.
+    /// Reads the stored token for each download that needs it (never kept in this object). Called off the main actor,
+    /// outside the store queue, so it only ever reads (`TokenStore.read()` never writes).
     public nonisolated let tokenProvider: @Sendable () -> String?
 
     public init(store: TokenStore, check: @escaping Check = { await HuggingFaceWhoAmI.check($0) }) {
@@ -108,7 +109,10 @@ import Observation
         let mine = generation
         isChecking = false
         let store = store
-        let removed = await onStore { (try? store.delete()) != nil }
+        let removed = await onStore { () -> Bool in
+            try? store.migrateIfNeeded()
+            return (try? store.delete()) != nil
+        }
         writes += 1
         if removed {
             if mine == generation { status = .signedOut }
@@ -121,7 +125,10 @@ import Observation
     /// Writes the token; on success shows `signedIn` unless a newer Save or Remove came meanwhile.
     private func keep(_ token: HuggingFaceToken, as signedIn: Status, generation mine: Int) async -> Bool {
         let store = store
-        let saved = await onStore { (try? store.save(token)) != nil }
+        let saved = await onStore { () -> Bool in
+            try? store.migrateIfNeeded()
+            return (try? store.save(token)) != nil
+        }
         writes += 1
         if saved {
             if mine == generation { status = signedIn }
@@ -133,7 +140,11 @@ import Observation
 
     /// After a failed write: shows what the store really holds.
     private func settleFromStore(generation mine: Int) async {
-        let stored = await isStored()
+        let store = store
+        let stored = await onStore { () -> Bool in
+            try? store.migrateIfNeeded()
+            return (try? store.read()) != nil
+        }
         guard mine == generation else { return }
         status = stored ? .signedIn(name: nil) : .signedOut
     }

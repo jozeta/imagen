@@ -73,8 +73,9 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
     apply, macOS may ask for the keychain password when a rebuilt app reads an earlier build's item, and every save
     deletes the item and adds a fresh one (never an update), so the token never goes into an item someone else
     planted with a permissive access list; a failed save there leaves no token, and Settings then shows what is really
-    stored. An item an earlier build left in the login keychain moves to the data protection keychain when that one is
-    usable. Remove deletes the item from both keychains. The Keychain is never read at launch, only when Settings opens,
+    stored. An item an earlier build left in the login keychain moves to the data protection keychain, when that one is
+    usable, at the next Save or Remove; reading the token (Settings, a download) never writes, so a download's read
+    can't bring a removed token back. Remove deletes the item from both keychains. The Keychain is never read at launch, only when Settings opens,
     when the studio's banner is about a model marked "Needs account", or when such a download starts; every Keychain
     call runs off the main thread, one at a time, in order.
   - *Where it is sent.* Only as `Authorization: Bearer`, only on downloads of models marked "Needs account" (all of

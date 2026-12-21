@@ -50,15 +50,34 @@ final class KeychainTokenStoreTests: XCTestCase {
         XCTAssertNil(keychain.items[.login])
     }
 
-    func testReadingMovesALoginKeychainItemIntoTheDataProtectionKeychain() throws {
+    /// Reading never writes: downloads read the token off the store's queue, so a read that moved the item could
+    /// bring it back after a Remove.
+    func testReadingNeverWrites() throws {
         let keychain = FakeKeychain()
         keychain.items[.login] = Data(older.utf8)
         let store = KeychainTokenStore(api: keychain.api)
         XCTAssertEqual(try store.read()?.value, older)
+        XCTAssertTrue(keychain.calls.allSatisfy { $0.hasPrefix("copy:") }, "\(keychain.calls)")
+        XCTAssertEqual(keychain.items[.login], Data(older.utf8))
+        XCTAssertNil(keychain.items[.dataProtection])
+    }
+
+    func testMigratingMovesALoginKeychainItemIntoTheDataProtectionKeychain() throws {
+        let keychain = FakeKeychain()
+        keychain.items[.login] = Data(older.utf8)
+        let store = KeychainTokenStore(api: keychain.api)
+        try store.migrateIfNeeded()
         XCTAssertEqual(keychain.items[.dataProtection], Data(older.utf8))
         XCTAssertNil(keychain.items[.login])
         XCTAssertEqual(keychain.lastAdd?[kSecAttrAccessible as String] as? String,
                        kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+        XCTAssertEqual(try store.read()?.value, older)
+
+        let loginOnly = FakeKeychain()
+        loginOnly.dataProtectionAvailable = false
+        loginOnly.items[.login] = Data(older.utf8)
+        try KeychainTokenStore(api: loginOnly.api).migrateIfNeeded()
+        XCTAssertEqual(loginOnly.items[.login], Data(older.utf8), "nowhere to move it without the entitlement")
     }
 
     func testDeletingRemovesTheItemFromBothKeychains() throws {

@@ -9,6 +9,13 @@ public protocol TokenStore: Sendable {
     func save(_ token: HuggingFaceToken) throws
     /// Removes the stored token; nothing happens when there is none.
     func delete() throws
+    /// Moves a token an earlier build left in an older place to where this build keeps it. Writes, so only the
+    /// account's serial store queue calls it; `read()` never writes.
+    func migrateIfNeeded() throws
+}
+
+public extension TokenStore {
+    func migrateIfNeeded() throws {}
 }
 
 /// Keeps the token in memory only (tests, and screenshot runs that must not touch the owner's Keychain).
@@ -74,7 +81,8 @@ public struct KeychainAPI: Sendable {
 /// Where it is kept depends on the build. With an application identifier in the app's signature, it goes in the data
 /// protection keychain, where `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` applies (usable only while the Mac is
 /// unlocked, never moved to another Mac); saving updates the item in place, so a failed save keeps the old token, and
-/// an item an earlier build left in the login keychain is moved over when read and removed when saving. A build
+/// an item an earlier build left in the login keychain is moved over by `migrateIfNeeded()` and removed when saving.
+/// `read()` never writes. A build
 /// without one (`swift run`, an ad hoc or Developer ID build without a provisioning profile) gets
 /// `errSecMissingEntitlement` there and uses the login keychain instead, where that accessibility attribute doesn't
 /// apply and macOS may ask for the keychain password when a rebuilt app reads an earlier build's item. There every save
@@ -124,6 +132,7 @@ public struct KeychainTokenStore: TokenStore {
         return try? HuggingFaceToken(validating: text)
     }
 
+    /// The data protection keychain's token, else the login keychain's. Never writes.
     public func read() throws -> HuggingFaceToken? {
         let (status, data) = copy(dataProtection: true)
         switch status {
@@ -133,15 +142,22 @@ public struct KeychainTokenStore: TokenStore {
             let (loginStatus, loginData) = copy(dataProtection: false)
             if loginStatus == errSecItemNotFound { return nil }
             guard loginStatus == errSecSuccess else { throw KeychainError(status: loginStatus) }
-            guard let token = Self.token(loginData) else { return nil }
-            // An earlier build's login keychain item moves to the data protection keychain when that one is usable.
-            if status == errSecItemNotFound, add(Data(token.value.utf8), dataProtection: true) == errSecSuccess {
-                _ = remove(dataProtection: false)
-            }
-            return token
+            return Self.token(loginData)
         default:
             throw KeychainError(status: status)
         }
+    }
+
+    /// Moves an earlier build's login keychain item into the data protection keychain, when that one is usable and
+    /// holds none yet.
+    public func migrateIfNeeded() throws {
+        let (status, _) = copy(dataProtection: true)
+        guard status == errSecItemNotFound else { return }
+        let (loginStatus, loginData) = copy(dataProtection: false)
+        guard loginStatus == errSecSuccess, let token = Self.token(loginData) else { return }
+        let added = add(Data(token.value.utf8), dataProtection: true)
+        guard added == errSecSuccess else { throw KeychainError(status: added) }
+        _ = remove(dataProtection: false)
     }
 
     public func save(_ token: HuggingFaceToken) throws {
