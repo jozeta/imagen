@@ -42,7 +42,7 @@ struct FeatureBanner: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            buttons(content.action)
+            buttons(content)
         }
         .padding(.horizontal, LadaGlass.Spacing.m)
         .padding(.vertical, LadaGlass.Spacing.s)
@@ -58,8 +58,8 @@ struct FeatureBanner: View {
         }
     }
 
-    @ViewBuilder private func buttons(_ action: FeatureBannerContent.Action) -> some View {
-        switch action {
+    @ViewBuilder private func buttons(_ content: FeatureBannerContent) -> some View {
+        switch content.action {
         case let .cancelDownload(variant):
             Button("Cancel") { services.cancelDownload(variant) }
                 .buttonStyle(.lg(.secondary))
@@ -76,7 +76,7 @@ struct FeatureBanner: View {
                 .accessibilityLabel("Download \(variant.displayName)")
                 .accessibilityHint("Downloads the model from Hugging Face, then turns \(feature.displayName) on")
         case .signIn:
-            Button("Open Settings") { openSettings(.general) }
+            Button("Sign in…") { openSettings(.general) }
                 .buttonStyle(.lg(.primary))
                 .accessibilityHint("Opens Settings → General, where you sign in to Hugging Face")
         case .none:
@@ -88,7 +88,7 @@ struct FeatureBanner: View {
                 .help(page.absoluteString)
                 .accessibilityHint("Opens the model's page on Hugging Face, where you accept its terms")
         }
-        if recommended != nil, action != .signIn {
+        if content.offersModelsSettings {
             Button("Open Settings") { openSettings(.models) }
                 .buttonStyle(.lg(.ghost))
                 .accessibilityHint("Shows every model in Settings → Models")

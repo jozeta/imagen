@@ -41,6 +41,9 @@ import Observation
     @ObservationIgnored private var writes = 0
     @ObservationIgnored private let queue = DispatchQueue(label: "io.github.jozeta.imagen.token-store", qos: .userInitiated)
 
+    /// Called after a Remove deleted the token (AppServices stops the downloads that were sending it).
+    @ObservationIgnored public var onRemoved: (@MainActor () -> Void)?
+
     /// Reads the stored token for each download that needs it (never kept in this object). Called off the main actor,
     /// outside the store queue, so it only ever reads (`TokenStore.read()` never writes).
     public nonisolated let tokenProvider: @Sendable () -> String?
@@ -116,6 +119,7 @@ import Observation
         writes += 1
         if removed {
             if mine == generation { status = .signedOut }
+            onRemoved?()
             return nil
         }
         await settleFromStore(generation: mine)

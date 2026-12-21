@@ -107,6 +107,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         referenceURL: { history.referenceURL($0) })
         studio.restoreStyle(settings.style)
         studio.onJobStart = { slot.begin() }
+        account.onRemoved = { [weak self] in self?.cancelGatedDownloads() }
         studio.onChoiceChange = { [weak self] style in self?.settings.style = style }
         rebuildRunner()
         refreshInstalled()
@@ -243,6 +244,14 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloadTasks[variant.id] = (token, task)
     }
 
+    /// Stops the downloads of models marked "Needs account" (the token they send was just removed); public models'
+    /// downloads go on.
+    private func cancelGatedDownloads() {
+        for (id, running) in downloadTasks where catalog.variant(id: id)?.needsAccount == true {
+            running.task.cancel()
+        }
+    }
+
     /// Stops the model's download; what it fetched stays, so the next download resumes.
     public func cancelDownload(_ variant: ModelVariant) {
         downloadTasks[variant.id]?.task.cancel()
@@ -265,6 +274,8 @@ public enum SettingsError: Error, Equatable, Sendable {
             downloadFailures[variant.id] = StudioState.message(for: error)
         case let error as DownloadError:
             downloadFailures[variant.id] = StudioState.message(for: error)
+            // No token could be read: read the store again so Settings and the banner offer signing in.
+            if error == .needsSignIn { Task { await account.refresh() } }
             if case let .needsAccess(repo) = error { modelPages[variant.id] = ModelDownloader.modelPage(repo: repo) }
         default:
             downloadFailures[variant.id] = StudioState.message(for: .network(""))

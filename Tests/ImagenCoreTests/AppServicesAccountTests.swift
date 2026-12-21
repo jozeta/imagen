@@ -119,4 +119,56 @@ extension AppServicesTests {
         XCTAssertEqual(signedIn.account.status, .signedIn(name: nil))
         XCTAssertEqual(signedIn.installed.map(\.id), [gated.id])
     }
+
+    func testRemovingTheTokenStopsGatedDownloadsOnly() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .stall(status: 200, data: Data()) }
+        let services = makeServices(fixture, account: try await signedInAccount())
+        let ungated = fixture.catalog.variants[0]
+        try services.download(gated)
+        try services.download(ungated)
+        try await waitFor({ StubProtocol.requests.count == 2 }, timeout: .seconds(5))
+
+        let removed = await services.account.remove()
+        XCTAssertNil(removed)
+        try await waitFor({ services.downloads[gated.id] == nil }, timeout: .seconds(5))
+        XCTAssertNotNil(services.downloads[ungated.id], "a public model's download carries no token and goes on")
+        XCTAssertNil(services.downloadFailure(for: gated), "a cancel is not a failure")
+
+        services.cancelDownload(ungated)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+    }
+
+    /// The token went missing behind the account's back (another app, a reset Keychain): the refusal asks to sign in
+    /// again, and the account reads the store again so Settings and the banner say "Sign in".
+    func testARefusalWithoutATokenSaysSignInAndRereadsTheAccount() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .body(status: 401, data: Data()) }
+        let store = InMemoryTokenStore()
+        try store.save(try HuggingFaceToken(validating: Self.accountToken))
+        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
+        await account.refresh()
+        let services = makeServices(fixture, account: account)
+        try store.delete()
+
+        try services.download(gated)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertEqual(services.downloadFailure(for: gated),
+                       "imagen couldn't read your Hugging Face token. Sign in again in Settings → General.")
+        try await waitFor({ services.account.status == .signedOut }, timeout: .seconds(5))
+        XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
+        XCTAssertEqual(services.banner(for: .generate, reason: .noModel(recommended: gated)).action, .signIn)
+    }
+
+    func testTheSignInBannerStillOffersTheModelsTab() async throws {
+        let (fixture, gated) = try gatedFixture()
+        let services = makeServices(fixture)
+        await services.account.refresh()
+        let signIn = services.banner(for: .generate, reason: .noModel(recommended: gated))
+        XCTAssertEqual(signIn.action, .signIn)
+        XCTAssertTrue(signIn.offersModelsSettings)
+        XCTAssertTrue(services.banner(for: .generate, reason: .noModel(recommended: fixture.catalog.variants[0]))
+            .offersModelsSettings)
+        XCTAssertFalse(services.banner(for: .generate, reason: .unsupportedMac).offersModelsSettings)
+    }
 }

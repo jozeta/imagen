@@ -19,6 +19,8 @@ public struct FeatureBannerContent: Equatable, Sendable {
     public let action: Action
     /// The recommended model's download progress, 0…1, while it downloads.
     public let downloadFraction: Double?
+    /// Open Settings → Models is offered too (whenever a model would turn the feature on, Sign in included).
+    public var offersModelsSettings = true
 }
 
 public extension AppServices {
@@ -26,7 +28,7 @@ public extension AppServices {
     func banner(for feature: AppFeature, reason: FeatureUnavailableReason) -> FeatureBannerContent {
         guard case let .noModel(recommended) = reason else {
             return FeatureBannerContent(message: StudioState.unavailableMessage(feature, reason: reason, downloadBytes: 0),
-                                        action: .none, downloadFraction: nil)
+                                        action: .none, downloadFraction: nil, offersModelsSettings: false)
         }
         if let fraction = downloads[recommended.id] {
             return FeatureBannerContent(
