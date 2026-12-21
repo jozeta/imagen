@@ -58,7 +58,7 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
 - `Sources/ImagenCore/App/`: `AppServices` (one of each service, kept in line with `AppSettings`: rebuilds the
   `ModelStore`/`ModelDownloader`/`JobRunner` when the models folder changes, only while no job runs; the runner when
-  the output folder or forced tier changes; each job takes the runner current when it starts; one `MLXImageEngine`
+  the output folder or chosen tier changes; each job takes the runner current when it starts; one `MLXImageEngine`
   and `HistoryStore` for the app's life; models folder precedence `IMAGEN_MODELS_ROOT` > setting > default),
   `AppSettings` (`UserDefaults`-backed), `AppVersion` (bundled `Resources/VERSION`, which must equal the repo's
   `VERSION`: `testVersionMatchesRepoFile`), `StudioState` (the window's observable state: phases, consent, history, the
@@ -92,7 +92,10 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 - The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
 - Memory guard: never load a model that won't fit in free memory; step down a variant, then a work size
   (1024 → 768 → 512), or stop with a message. Work sizes per tier: small 768, medium 1024, large
-  1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; Lettering styles (Text, Logo / icon, Sticker, Poster) 1024 max everywhere. Style presets never name artists, characters, studios or brands (a test checks). A hidden "force tier" setting exists for testing the lower tiers.
+  1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; lettering styles (Text, Logo / icon, Sticker,
+  Poster) 1024 max everywhere. Style presets never name artists, characters, studios or brands (a test checks).
+  Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
+  stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = profiles + Create, Replace, Remove, Edit by instruction, automatic model setup,

@@ -27,7 +27,7 @@ final class StyleGPUTests: XCTestCase {
             ?? ModelStore.defaultRoot
         let catalog = ModelCatalog.bundled
         let store = ModelStore(root: root)
-        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), forcedTier: .medium,
+        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: .medium,
                                downloader: ModelDownloader(store: store), store: store,
                                engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: HistoryStore(file: folder.appendingPathComponent("history.json")))

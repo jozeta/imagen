@@ -64,18 +64,19 @@ public enum JobError: Error, Equatable {
 public actor JobRunner {
     private let catalog: ModelCatalog
     private let memory: MemoryProbe
-    private let forcedTier: MemoryTier?
+    /// The tier chosen in Settings (or for a test); nil works at this Mac's own.
+    private let chosenTier: MemoryTier?
     private let downloader: ModelDownloader
     private let store: ModelStore
     private let engine: ImageEngine
     private let outputFolder: URL
     private let history: HistoryStore
 
-    public init(catalog: ModelCatalog, memory: MemoryProbe, forcedTier: MemoryTier?, downloader: ModelDownloader,
+    public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, downloader: ModelDownloader,
                 store: ModelStore, engine: ImageEngine, outputFolder: URL, history: HistoryStore) {
         self.catalog = catalog
         self.memory = memory
-        self.forcedTier = forcedTier
+        self.chosenTier = chosenTier
         self.downloader = downloader
         self.store = store
         self.engine = engine
@@ -116,7 +117,7 @@ public actor JobRunner {
         let prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
                                                     removeTarget: request.removeTarget)
         let edit = try EditInput(request)
-        let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), forced: forcedTier)
+        let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
         let selection = try ModelSelector.select(style: request.style, task: request.task, tier: tier, catalog: catalog)
 
         var plan = try decide(selection, events: events)

@@ -11,7 +11,8 @@ public struct AppSettings {
         static let outputFolder = "outputFolder"
         static let modelFolder = "modelFolder"
         static let appearance = "appearance"
-        static let forcedTier = "forcedTier"
+        /// The name kept from when it was a hidden test setting, so an earlier choice still counts.
+        static let chosenTier = "forcedTier"
         static let profile = "profile"
         static func style(_ profile: Profile) -> String { "style.\(profile.rawValue)" }
     }
@@ -49,12 +50,13 @@ public struct AppSettings {
         set { defaults.set(newValue.rawValue, forKey: Key.appearance) }
     }
 
-    /// A lower tier to test with (the hidden setting), or nil for this Mac's own.
-    public var forcedTier: MemoryTier? {
-        get { defaults.string(forKey: Key.forcedTier).flatMap(MemoryTier.init(rawValue:)).flatMap { $0 == .unsupported ? nil : $0 } }
+    /// The tier chosen in Settings, lower or higher than this Mac's own; nil is Automatic (this Mac's own). A stored
+    /// value that can't be read, or `unsupported`, is Automatic.
+    public var chosenTier: MemoryTier? {
+        get { defaults.string(forKey: Key.chosenTier).flatMap(MemoryTier.init(rawValue:)).flatMap { $0 == .unsupported ? nil : $0 } }
         set {
-            if let newValue { defaults.set(newValue.rawValue, forKey: Key.forcedTier) } else {
-                defaults.removeObject(forKey: Key.forcedTier)
+            if let newValue { defaults.set(newValue.rawValue, forKey: Key.chosenTier) } else {
+                defaults.removeObject(forKey: Key.chosenTier)
             }
         }
     }
@@ -92,10 +94,11 @@ public struct AppSettings {
         return settings.modelFolder
     }
 
-    /// The tiers the hidden setting offers: only those below this Mac's own (a forced tier never raises it).
-    public static func forcedTierChoices(below physical: MemoryTier) -> [MemoryTier] {
-        MemoryTier.allCases.filter { $0 != .unsupported && $0 < physical }
-    }
+    /// The Tier setting's choices: Automatic (nil), then every tier a Mac can work at.
+    public static let tierChoices: [MemoryTier?] = [nil] + MemoryTier.allCases.filter { $0 != .unsupported }
+
+    /// Debug builds only: names a tier that wins over the setting for this launch and is never saved (screenshots).
+    public static let debugTierVariable = "IMAGEN_FORCED_TIER"
 
     /// A chosen folder must exist, be a folder (symbolic links resolved) and be writable.
     public static func isWritableFolder(_ url: URL) -> Bool {

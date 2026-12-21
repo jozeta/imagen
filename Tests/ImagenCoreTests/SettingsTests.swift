@@ -36,20 +36,20 @@ final class SettingsTests: XCTestCase {
         settings.outputFolder = output
         settings.modelFolder = models
         settings.appearance = .light
-        settings.forcedTier = .small
+        settings.chosenTier = .xlarge
 
         let reread = AppSettings(defaults: store)
         XCTAssertEqual(reread.outputFolder.path, output.path)
         XCTAssertEqual(reread.modelFolder.path, models.path)
         XCTAssertEqual(reread.appearance, .light)
-        XCTAssertEqual(reread.forcedTier, .small)
+        XCTAssertEqual(reread.chosenTier, .xlarge)
 
-        settings.forcedTier = nil
-        XCTAssertNil(AppSettings(defaults: store).forcedTier)
+        settings.chosenTier = nil
+        XCTAssertNil(AppSettings(defaults: store).chosenTier)
     }
 
-    func testForcedTierDefaultsToNil() {
-        XCTAssertNil(AppSettings(defaults: defaults()).forcedTier)
+    func testTierDefaultsToAutomatic() {
+        XCTAssertNil(AppSettings(defaults: defaults()).chosenTier)
     }
 
     func testUnknownStoredValuesFallBackToDefaults() {
@@ -59,21 +59,34 @@ final class SettingsTests: XCTestCase {
         store.set("", forKey: "outputFolder")
         let settings = AppSettings(defaults: store)
         XCTAssertEqual(settings.appearance, .dark)
-        XCTAssertNil(settings.forcedTier)
+        XCTAssertNil(settings.chosenTier)
         XCTAssertEqual(settings.outputFolder, AppSettings.defaultOutputFolder)
     }
 
-    func testUnsupportedIsNeverAForcedTier() {
+    func testUnsupportedIsNeverAChosenTier() {
         let store = defaults()
         store.set("unsupported", forKey: "forcedTier")
-        XCTAssertNil(AppSettings(defaults: store).forcedTier)
+        XCTAssertNil(AppSettings(defaults: store).chosenTier)
     }
 
-    func testForcedTierChoicesAreOnlyLowerTiers() {
-        XCTAssertEqual(AppSettings.forcedTierChoices(below: .xlarge), [.small, .medium, .large])
-        XCTAssertEqual(AppSettings.forcedTierChoices(below: .medium), [.small])
-        XCTAssertEqual(AppSettings.forcedTierChoices(below: .small), [])
-        XCTAssertEqual(AppSettings.forcedTierChoices(below: .unsupported), [])
+    func testTierChoicesAreAutomaticAndEveryTier() {
+        XCTAssertEqual(AppSettings.tierChoices, [nil, .small, .medium, .large, .xlarge])
+        XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .xlarge), "Automatic (Extra large)")
+        XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .medium), "Automatic (Medium)")
+        XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .unsupported), "Automatic (not supported)")
+        XCTAssertEqual(StudioState.tierChoiceName(.large, physical: .xlarge), "Large")
+    }
+
+    func testTheWarningShowsOnlyAboveTheDetectedTier() {
+        let warning = "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if "
+            + "memory runs short."
+        for physical in MemoryTier.allCases {
+            XCTAssertNil(StudioState.tierWarning(chosen: nil, physical: physical))
+            for chosen in [MemoryTier.small, .medium, .large, .xlarge] {
+                XCTAssertEqual(StudioState.tierWarning(chosen: chosen, physical: physical),
+                               chosen > physical ? warning : nil, "\(physical) \(chosen)")
+            }
+        }
     }
 
     // MARK: - Folder checks

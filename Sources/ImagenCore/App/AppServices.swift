@@ -8,13 +8,11 @@ public enum SettingsError: Error, Equatable, Sendable {
     case jobRunning
     /// `IMAGEN_MODELS_ROOT` names the models folder.
     case setByEnvironment
-    /// A forced tier can only be lower than this Mac's own.
-    case tierNotLower
     case deleteFailed
 }
 
 /// One of each service for the whole app, kept in line with the settings: the models folder (its store and downloader),
-/// the job runner (output folder, forced tier) and the studio state. The engine and history stay the same for the
+/// the job runner (output folder, chosen tier) and the studio state. The engine and history stay the same for the
 /// app's life. Each job uses the runner current when it starts, so a change applies to the next job; the models
 /// folder and deletes wait until no job's task is left, cancelled ones included (`isBusy`).
 @MainActor @Observable public final class AppServices {
@@ -29,6 +27,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     public private(set) var installed: [ModelVariant] = []
     /// `IMAGEN_MODELS_ROOT` names the models folder, so the setting doesn't apply.
     public let modelFolderFromEnvironment: Bool
+    /// Debug builds only: the tier `IMAGEN_FORCED_TIER` names, which wins over the setting and is never saved.
+    private let debugTier: MemoryTier?
 
     @ObservationIgnored private let slot: RunnerSlot
     @ObservationIgnored private let memory: MemoryProbe
@@ -45,6 +45,12 @@ public enum SettingsError: Error, Equatable, Sendable {
         self.history = history
         physicalMemory = memory.physicalMemory
         modelFolderFromEnvironment = !(environment[AppSettings.modelsRootVariable] ?? "").isEmpty
+        #if DEBUG
+        debugTier = environment[AppSettings.debugTierVariable].flatMap(MemoryTier.init(rawValue:))
+            .flatMap { $0 == .unsupported ? nil : $0 }
+        #else
+        debugTier = nil
+        #endif
         let store = ModelStore(root: AppSettings.modelRoot(environment: environment, settings: settings))
         self.store = store
         downloader = ModelDownloader(store: store)
@@ -62,10 +68,6 @@ public enum SettingsError: Error, Equatable, Sendable {
                 throw error
             }
         }, loadHistory: { await history.all() })
-        // A stored tier that isn't below this Mac's own (stale, or edited by hand) is dropped.
-        if let forced = settings.forcedTier, !AppSettings.forcedTierChoices(below: physicalTier).contains(forced) {
-            self.settings.forcedTier = nil
-        }
         studio.restoreChoices(profile: settings.profile,
                               styles: Dictionary(uniqueKeysWithValues: Profile.allCases.map { ($0, settings.style(for: $0)) }))
         studio.onChoiceChange = { [weak self] style in
@@ -78,8 +80,12 @@ public enum SettingsError: Error, Equatable, Sendable {
 
     public var physicalTier: MemoryTier { .tier(forPhysicalMemory: physicalMemory) }
 
-    /// The tier the app works at: this Mac's own, or the lower forced one.
-    public var tier: MemoryTier { .effective(physical: physicalTier, forced: settings.forcedTier) }
+    /// The tier the app works at: the chosen one (or the debug one), else this Mac's own; an unsupported Mac stays
+    /// unsupported.
+    public var tier: MemoryTier { .effective(physical: physicalTier, chosen: workingTierChoice) }
+
+    /// The tier choice jobs use: the debug variable's, else the setting's (nil is Automatic).
+    private var workingTierChoice: MemoryTier? { debugTier ?? settings.chosenTier }
 
     /// A job is running, or a cancelled job's task hasn't returned yet, so models can't be moved or deleted.
     public var isBusy: Bool { studio.isRunning || slot.activeJobs > 0 }
@@ -110,12 +116,9 @@ public enum SettingsError: Error, Equatable, Sendable {
         settings.appearance = appearance
     }
 
-    /// nil goes back to this Mac's own tier.
-    public func setForcedTier(_ tier: MemoryTier?) throws {
-        if let tier, !AppSettings.forcedTierChoices(below: physicalTier).contains(tier) {
-            throw SettingsError.tierNotLower
-        }
-        settings.forcedTier = tier
+    /// Chooses the tier for the next job, lower or higher than this Mac's own; nil is Automatic.
+    public func setChosenTier(_ tier: MemoryTier?) {
+        settings.chosenTier = tier
         rebuildRunner()
     }
 
@@ -147,7 +150,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     }
 
     private func rebuildRunner() {
-        slot.runner = JobRunner(catalog: catalog, memory: memory, forcedTier: settings.forcedTier, downloader: downloader,
+        slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, downloader: downloader,
                                 store: store, engine: engine, outputFolder: settings.outputFolder, history: history)
     }
 }

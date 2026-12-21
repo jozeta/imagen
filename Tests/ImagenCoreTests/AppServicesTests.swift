@@ -38,31 +38,31 @@ final class AppServicesTests: XCTestCase {
         return url
     }
 
-    func testTierFollowsTheForcedTier() throws {
-        let services = makeServices(try makeFixture())
-        XCTAssertEqual(services.physicalTier, .xlarge)
-        XCTAssertEqual(services.tier, .xlarge)
-        try services.setForcedTier(.medium)
+    func testTierFollowsTheChosenTierEvenAboveThisMacs() throws {
+        let services = makeServices(try makeFixture(), memory: 36 * gib)
+        XCTAssertEqual(services.physicalTier, .medium)
         XCTAssertEqual(services.tier, .medium)
-        XCTAssertEqual(services.settings.forcedTier, .medium)
-        try services.setForcedTier(nil)
-        XCTAssertEqual(services.tier, .xlarge)
+        services.setChosenTier(.small)
+        XCTAssertEqual(services.tier, .small)
+        services.setChosenTier(.xlarge)
+        XCTAssertEqual(services.tier, .xlarge, "higher than detected is allowed")
+        XCTAssertEqual(services.settings.chosenTier, .xlarge)
+        services.setChosenTier(nil)
+        XCTAssertEqual(services.tier, .medium)
+        XCTAssertNil(services.settings.chosenTier)
     }
 
-    func testForcedTierMustBeLower() throws {
-        let services = makeServices(try makeFixture())
-        XCTAssertThrowsError(try services.setForcedTier(.xlarge)) {
-            XCTAssertEqual($0 as? SettingsError, .tierNotLower)
-        }
-        XCTAssertNil(services.settings.forcedTier)
+    func testAnUnsupportedMacStaysUnsupported() throws {
+        let services = makeServices(try makeFixture(), memory: 8 * gib) { $0.chosenTier = .large }
+        XCTAssertEqual(services.tier, .unsupported)
     }
 
-    func testTheNextJobUsesTheForcedTier() async throws {
+    func testTheNextJobUsesTheChosenTier() async throws {
         let fixture = try makeFixture()
         for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
         let engine = FakeEngine()
         let services = makeServices(fixture, engine: engine)
-        try services.setForcedTier(.small)
+        services.setChosenTier(.small)
         _ = try await create(services)
         let requests = await engine.requests
         let request = try XCTUnwrap(requests.last)
@@ -189,14 +189,26 @@ final class AppServicesTests: XCTestCase {
         XCTAssertEqual(services.storeGeneration, generation + 1)
     }
 
-    func testAStaleForcedTierIsClearedAtLaunch() throws {
+    func testLaunchNeverChangesTheStoredTier() throws {
         let fixture = try makeFixture()
-        for (stored, kept) in [(MemoryTier.large, false), (.xlarge, false), (.small, true)] {
-            let services = makeServices(fixture, memory: 36 * gib) { $0.forcedTier = stored }
-            XCTAssertEqual(services.physicalTier, .medium)
-            XCTAssertEqual(services.settings.forcedTier, kept ? stored : nil, "\(stored)")
+        for stored in [MemoryTier.small, .large, .xlarge] {
+            let services = makeServices(fixture, memory: 36 * gib) { $0.chosenTier = stored }
+            XCTAssertEqual(services.settings.chosenTier, stored)
+            XCTAssertEqual(services.tier, stored)
         }
     }
+
+    #if DEBUG
+    func testTheDebugTierVariableAppliesWithoutBeingSaved() throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture, environment: ["IMAGEN_FORCED_TIER": "large"]) { $0.chosenTier = .small }
+        XCTAssertEqual(services.tier, .large)
+        XCTAssertEqual(services.settings.chosenTier, .small, "the stored choice is untouched")
+        let garbage = makeServices(fixture, environment: ["IMAGEN_FORCED_TIER": "huge"])
+        XCTAssertEqual(garbage.tier, .xlarge)
+        XCTAssertNil(garbage.settings.chosenTier)
+    }
+    #endif
 
     func testDeleteRemovesTheModelAndUpdatesTheList() throws {
         let fixture = try makeFixture()
@@ -229,7 +241,7 @@ final class AppServicesTests: XCTestCase {
     func testTheConsentScreenshotAsksForThisMacsModel() async throws {
         let fixture = try makeFixture()
         let services = makeServices(fixture)
-        try services.setForcedTier(.medium)
+        services.setChosenTier(.medium)
 
         try await services.stageScreenshot(.consent(prompt: "a lighthouse at dusk"))
 

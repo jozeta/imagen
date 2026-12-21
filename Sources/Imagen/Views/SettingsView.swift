@@ -2,13 +2,12 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// Settings (⌘,): the output and models folders, the theme, the models on disk (with Delete), and this Mac's memory.
-/// The forced-tier picker is hidden: it shows when ⌥ is held as Settings opens, or while a tier is forced.
+/// Settings (⌘,): the output and models folders, the theme, the models on disk (with Delete), and this Mac's memory
+/// with the tier to work at.
 struct SettingsView: View {
     let services: AppServices
     @State private var message: String?
     @State private var deleting: ModelVariant?
-    @State private var showsTierPicker = false
 
     var body: some View {
         ScrollView {
@@ -46,7 +45,6 @@ struct SettingsView: View {
         .background(WindowReader { $0?.title = "Settings" })
         .onAppear {
             services.refreshInstalled()
-            showsTierPicker = NSEvent.modifierFlags.contains(.option) || services.settings.forcedTier != nil
         }
         .confirmationDialog(deleting.map { StudioState.deleteQuestion($0.displayName) } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -118,18 +116,24 @@ struct SettingsView: View {
                           description: "The tier decides which model and image sizes imagen uses.") {
                 EmptyView()
             }
-            let choices = AppSettings.forcedTierChoices(below: services.physicalTier)
-            // A forced tier keeps the picker visible (with Off), even where no lower tier is left to choose.
-            if showsTierPicker, !choices.isEmpty || services.settings.forcedTier != nil {
-                LGSettingsRow("Work as a smaller Mac", description: "For testing the lower tiers.") {
-                    Picker("Work as a smaller Mac", selection: Binding(get: { services.settings.forcedTier },
-                                                                      set: { tier in apply { try services.setForcedTier(tier) } })) {
-                        Text("Off").tag(MemoryTier?.none)
-                        ForEach(choices, id: \.self) { Text($0.displayName).tag(MemoryTier?.some($0)) }
+            LGSettingsRow("Tier", description: "Applies to the next image. A model that isn't on this Mac yet is "
+                              + "downloaded only after asking.") {
+                Picker("Tier", selection: Binding(get: { services.settings.chosenTier },
+                                                  set: { services.setChosenTier($0) })) {
+                    ForEach(AppSettings.tierChoices, id: \.self) { choice in
+                        Text(StudioState.tierChoiceName(choice, physical: services.physicalTier)).tag(choice)
                     }
-                    .labelsHidden()
-                    .fixedSize()
                 }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(services.physicalTier == .unsupported)
+            }
+            if let warning = StudioState.tierWarning(chosen: services.settings.chosenTier,
+                                                     physical: services.physicalTier) {
+                Text(warning)
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.warnText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

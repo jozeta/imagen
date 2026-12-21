@@ -4,6 +4,9 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- Choose the tier in Settings; Automatic picks it from this Mac's memory. A tier above this Mac's own is
+  allowed, with a warning; the memory guard still checks every image. It replaces the hidden "Work as a smaller
+  Mac" setting.
 - Three profiles — Photo, Art & Cartoon and Text — each with a style menu; 23 new styles in groups (photo,
   cartoon, comics, painting & drawing, game, design) beside the earlier five looks, all on the same model, so
   nothing new downloads. Each profile remembers its last style. History and PNG metadata record the profile and

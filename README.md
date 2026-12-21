@@ -28,7 +28,7 @@ model files, no sampler settings, no account.
     <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Create screen with the three profiles, the Style menu under Art &amp; Cartoon, and three sizes"><br>The three profiles with the Style menu, and three sizes; the caption under the sizes gives the pixel size on this Mac</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings window: folders, theme, models on disk and this Mac's memory tier"><br>Settings: folders, theme, models on disk and this Mac's memory tier</td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings window: folders, theme, models on disk, this Mac's memory and the Tier menu set to Automatic (Extra large)"><br>Settings: folders, theme, models on disk, this Mac's memory and the tier to work at</td>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
   </tr>
   <tr>
@@ -139,7 +139,7 @@ Settings (Command-comma):
 | Theme | Dark | the dark or light theme, switched at once |
 | Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete… removes one after asking (parts another model uses stay). Not while an image is being made or a cancelled one is still stopping |
 | This Mac | | "Mac memory: 64 GB (Extra large tier)": the memory tier decides the model and image sizes |
-| Work as a smaller Mac | Off | hidden: shows when Option is held as Settings opens, or while it is on. Uses a lower tier's model and sizes, for testing |
+| Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small, Medium, Large or Extra large, lower or higher than this Mac's own. It sets the model and image sizes of the next image; a model that isn't on this Mac yet is downloaded only after asking. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
 
@@ -240,13 +240,14 @@ The imagen code is MIT-licensed. Each model has its own licence, which imagen sh
 
 ### Upcoming release (0.2.0, the first version)
 
+- Choose the tier in Settings; Automatic picks it from this Mac's memory.
 - Create images from a description with three profiles, Photo, Art & Cartoon and Text, each with a style menu:
   28 styles in all, from cinematic photos to watercolour, comics, pixel art and stickers.
 - Edit an opened image: Replace and Remove with a brush, Edit by instruction without one; brushed edits keep the
   photo's full resolution.
 - Automatic model setup: the model and sizes are picked from your Mac's memory and downloaded after asking, with
   the size and licence shown first.
-- Memory guard, history, Settings (folders, theme, models on disk), About, `--version`.
+- Memory guard, history, Settings (folders, theme, models on disk, tier), About, `--version`.
 - Packaged as a signed, notarized DMG.
 
 Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
@@ -302,7 +303,8 @@ IMAGEN_MODELS_ROOT="$(mktemp -d)" IMAGEN_SCREENSHOT_STATE=consent .build/debug/I
 ```
 
 Then capture only the app's window (`screencapture -o -l <window id>`). To make the size caption match the image,
-pass the tier as an argument for that launch only (it isn't saved): `.build/debug/Imagen -forcedTier large`.
+set `IMAGEN_FORCED_TIER` (`small`, `medium`, `large` or `xlarge`; debug builds only) for that launch: it wins over the
+Tier setting and is never saved.
 
 ## License
 

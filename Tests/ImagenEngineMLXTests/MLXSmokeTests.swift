@@ -150,7 +150,7 @@ final class MLXSmokeTests: XCTestCase {
         let store = ModelStore(root: modelsRoot)
         let outputFolder = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true)
-        return JobRunner(catalog: .bundled, memory: SystemMemoryProbe(), forcedTier: tier,
+        return JobRunner(catalog: .bundled, memory: SystemMemoryProbe(), chosenTier: tier,
                          downloader: ModelDownloader(store: store), store: store, engine: engine,
                          outputFolder: outputFolder, history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }

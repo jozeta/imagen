@@ -28,7 +28,7 @@ final class StudioGPUTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         let store = ModelStore(root: root)
         let history = HistoryStore(file: folder.appendingPathComponent("history.json"))
-        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), forcedTier: nil,
+        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: nil,
                                downloader: ModelDownloader(store: store), store: store,
                                engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: history)

@@ -15,10 +15,11 @@ public enum MemoryTier: String, Codable, CaseIterable, Comparable, Sendable {
         }
     }
 
-    /// A forced tier (a setting for testing or caution) can only lower the detected tier, never raise it.
-    public static func effective(physical: MemoryTier, forced: MemoryTier?) -> MemoryTier {
-        guard let forced else { return physical }
-        return min(physical, forced)
+    /// The tier to work at: the chosen one (Settings; nil is Automatic), lower or higher than the detected one, except
+    /// that a Mac below the minimum stays unsupported. The memory guard still checks every job.
+    public static func effective(physical: MemoryTier, chosen: MemoryTier?) -> MemoryTier {
+        guard physical != .unsupported, let chosen else { return physical }
+        return chosen
     }
 
     public static func < (lhs: MemoryTier, rhs: MemoryTier) -> Bool {

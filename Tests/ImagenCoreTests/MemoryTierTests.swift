@@ -15,10 +15,19 @@ final class MemoryTierTests: XCTestCase {
         XCTAssertEqual(MemoryTier.tier(forPhysicalMemory: 128 * gib), .xlarge)
     }
 
-    func testForcedTierCanOnlyGoDown() {
-        XCTAssertEqual(MemoryTier.effective(physical: .xlarge, forced: .small), .small)
-        XCTAssertEqual(MemoryTier.effective(physical: .small, forced: .large), .small)
-        XCTAssertEqual(MemoryTier.effective(physical: .medium, forced: nil), .medium)
+    func testTheChosenTierWinsUnlessTheMacIsUnsupported() {
+        let supported: [MemoryTier] = [.small, .medium, .large, .xlarge]
+        for physical in MemoryTier.allCases {
+            XCTAssertEqual(MemoryTier.effective(physical: physical, chosen: nil), physical, "automatic on \(physical)")
+            for chosen in supported {
+                let expected = physical == .unsupported ? .unsupported : chosen
+                XCTAssertEqual(MemoryTier.effective(physical: physical, chosen: chosen), expected, "\(physical) \(chosen)")
+            }
+        }
+        // Higher than detected is allowed (the memory guard still protects each job).
+        XCTAssertEqual(MemoryTier.effective(physical: .small, chosen: .xlarge), .xlarge)
+        XCTAssertEqual(MemoryTier.effective(physical: .xlarge, chosen: .small), .small)
+        XCTAssertEqual(MemoryTier.effective(physical: .unsupported, chosen: .large), .unsupported)
     }
 
     func testSystemProbeReportsThisMac() {

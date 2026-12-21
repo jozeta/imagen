@@ -91,7 +91,6 @@ public extension StudioState {
         case .notWritable: return "Choose a folder imagen can write to. The setting wasn't changed."
         case .jobRunning: return "Wait until the image is finished, or cancel it, and try again."
         case .setByEnvironment: return "The models folder is set by IMAGEN_MODELS_ROOT and can't be changed here."
-        case .tierNotLower: return "Only a tier lower than this Mac's own can be chosen."
         case .deleteFailed: return "The model couldn't be deleted. Check the models folder's permissions."
         }
     }
@@ -120,6 +119,19 @@ public extension StudioState {
         let text = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), megapixels)
         let number = text.hasSuffix(".0") ? String(text.dropLast(2)) : text
         return "Edits by instruction work at about \(number) \(number == "1" ? "megapixel" : "megapixels")."
+    }
+
+    /// A Tier setting choice as Settings lists it: "Automatic (Extra large)" for nil, else the tier's name.
+    static func tierChoiceName(_ choice: MemoryTier?, physical: MemoryTier) -> String {
+        guard let choice else { return "Automatic (\(physical == .unsupported ? "not supported" : physical.displayName))" }
+        return choice.displayName
+    }
+
+    /// The note under the Tier setting when the chosen tier is above this Mac's own; nil otherwise.
+    static func tierWarning(chosen: MemoryTier?, physical: MemoryTier) -> String? {
+        guard let chosen, chosen > physical else { return nil }
+        return "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory "
+            + "runs short."
     }
 
     /// The instruct note for this style on this Mac; nil when the Mac can't edit at all.
