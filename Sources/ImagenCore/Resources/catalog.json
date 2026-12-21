@@ -255,6 +255,26 @@
           "kind": "reference",
           "side": 1024,
           "bytes": 14950467240
+        },
+        {
+          "kind": "extend",
+          "side": 512,
+          "bytes": 8871248784
+        },
+        {
+          "kind": "extend",
+          "side": 768,
+          "bytes": 12207981504
+        },
+        {
+          "kind": "extend",
+          "side": 1024,
+          "bytes": 17849796456
+        },
+        {
+          "kind": "extend",
+          "side": 1536,
+          "bytes": 33689846792
         }
       ],
       "defaultSteps": 4,
@@ -262,7 +282,8 @@
         "create",
         "replace",
         "remove",
-        "instruct"
+        "instruct",
+        "extend"
       ]
     },
     {
@@ -371,6 +392,26 @@
           "kind": "reference",
           "side": 1024,
           "bytes": 17557686216
+        },
+        {
+          "kind": "extend",
+          "side": 512,
+          "bytes": 10351740512
+        },
+        {
+          "kind": "extend",
+          "side": 768,
+          "bytes": 13180257840
+        },
+        {
+          "kind": "extend",
+          "side": 1024,
+          "bytes": 17849796456
+        },
+        {
+          "kind": "extend",
+          "side": 1536,
+          "bytes": 33689682904
         }
       ],
       "defaultSteps": 4,
@@ -378,7 +419,8 @@
         "create",
         "replace",
         "remove",
-        "instruct"
+        "instruct",
+        "extend"
       ]
     },
     {
@@ -492,6 +534,26 @@
           "kind": "reference",
           "side": 1536,
           "bytes": 31153789624
+        },
+        {
+          "kind": "extend",
+          "side": 512,
+          "bytes": 14248221152
+        },
+        {
+          "kind": "extend",
+          "side": 768,
+          "bytes": 16627800592
+        },
+        {
+          "kind": "extend",
+          "side": 1024,
+          "bytes": 21261917816
+        },
+        {
+          "kind": "extend",
+          "side": 1536,
+          "bytes": 33689863152
         }
       ],
       "defaultSteps": 4,
@@ -499,7 +561,8 @@
         "create",
         "replace",
         "remove",
-        "instruct"
+        "instruct",
+        "extend"
       ]
     }
   ]

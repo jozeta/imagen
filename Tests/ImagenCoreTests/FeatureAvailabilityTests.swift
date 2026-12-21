@@ -63,10 +63,29 @@ final class FeatureAvailabilityTests: XCTestCase {
         XCTAssertTrue(FeatureAvailability.of(.generate, tier: .medium, installed: [eightBit], catalog: catalog).isAvailable)
     }
 
+    /// An installed model whose catalog entry doesn't list `extend` doesn't turn Extend on: the tier's own is offered.
+    func testExtendNeedsAnInstalledModelThatListsIt() throws {
+        let withoutExtendOnQ4 = catalog.variants.map { variant -> ModelVariant in
+            var copy = variant
+            if copy.id == fourBit { copy.tasks.remove(.extend) }
+            return copy
+        }
+        let catalog = try ModelCatalog(variants: withoutExtendOnQ4)
+        let recommended = try XCTUnwrap(catalog.variant(id: eightBit))
+        XCTAssertEqual(FeatureAvailability.of(.extend, tier: .medium, installed: [fourBit], catalog: catalog),
+                       .unavailable(.noModel(recommended: recommended)))
+        XCTAssertTrue(FeatureAvailability.of(.replace, tier: .medium, installed: [fourBit], catalog: catalog).isAvailable)
+        XCTAssertEqual(FeatureAvailability.of(.extend, tier: .medium, installed: [fourBit, eightBit], catalog: catalog),
+                       .available(recommended))
+    }
+
     func testFeaturesFollowTheTasks() {
-        XCTAssertEqual(AppFeature.allCases.map(\.task), [.create, .replace, .remove, .instruct, .create])
+        XCTAssertEqual(AppFeature.allCases.map(\.task), [.create, .replace, .remove, .instruct, .extend, .create])
         XCTAssertEqual(AppFeature.allCases.map(\.displayName),
-                       ["Generate Image", "Replace", "Remove", "Edit by instruction", "Improve prompt"])
+                       ["Generate Image", "Replace", "Remove", "Edit by instruction", "Extend", "Improve prompt"])
+        XCTAssertEqual(AppFeature(task: .extend), .extend)
+        XCTAssertTrue(AppFeature.extend.editsImages)
+        XCTAssertFalse(AppFeature.extend.makesImages)
         for task in ImageTask.allCases { XCTAssertEqual(AppFeature(task: task).task, task) }
     }
 

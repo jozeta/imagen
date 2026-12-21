@@ -138,9 +138,10 @@ public enum Style: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// What the user wants done: a new image, a masked object replaced or removed, or an edit by instruction.
+/// What the user wants done: a new image, a masked object replaced or removed, an edit by instruction, or the opened
+/// image extended to a larger canvas (`ExtendLayout`). Raw values are stored in the history: never rename one.
 public enum ImageTask: String, Codable, CaseIterable, Sendable {
-    case create, replace, remove, instruct
+    case create, replace, remove, instruct, extend
 
     /// The kind of model work the task runs, which decides its memory peak. Remove is a Replace with a fill prompt.
     public var workKind: WorkKind {
@@ -148,15 +149,18 @@ public enum ImageTask: String, Codable, CaseIterable, Sendable {
         case .create: return .create
         case .replace, .remove: return .replace
         case .instruct: return .instruct
+        case .extend: return .extend
         }
     }
 }
 
 /// The kind of model work, as measured for the catalog's memory peaks. `reference` is Create with 1–3 reference
 /// images (`JobRequest.references`), which needs more memory than Create alone. `improve` is ✨ Improve prompt: the
-/// text encoder alone, no image, so its one peak is recorded at side `PromptImprovement.side` (0).
+/// text encoder alone, no image, so its one peak is recorded at side `PromptImprovement.side` (0). `extend` is the
+/// masked chain over a grown canvas with the opened image as its reference (Extend spike), judged at the work canvas's
+/// long side.
 public enum WorkKind: String, Codable, CaseIterable, Sendable {
-    case create, replace, instruct, reference, improve
+    case create, replace, instruct, reference, improve, extend
 }
 
 /// The shape of a created image. A work size's `side` is the side of a square with the same pixel budget.

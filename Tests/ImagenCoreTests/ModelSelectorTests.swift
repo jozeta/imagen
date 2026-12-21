@@ -53,6 +53,22 @@ final class ModelSelectorTests: XCTestCase {
         }
     }
 
+    func testExtendWorksAtTheEditSizesForEveryStyle() throws {
+        let expected: [MemoryTier: (String, Int)] = [.small: (small4, 768), .medium: (medium8, 1024),
+                                                     .large: (bf16, 1024), .xlarge: (bf16, 1536)]
+        for (tier, (id, side)) in expected {
+            for style in [Style.standard, .watercolour, .text, .logoIcon] {
+                let sel = try select(style, .extend, tier)
+                XCTAssertEqual(sel.preferred.id, id)
+                XCTAssertEqual(sel.maxSide, side, "\(tier) \(style)")
+                XCTAssertEqual(sel.kind, .extend)
+                XCTAssertEqual(WorkSizes.maxSide(tier: tier, kind: .extend, style: style), side)
+            }
+        }
+        XCTAssertEqual(ImageTask.extend.workKind, .extend)
+        XCTAssertNil(WorkSizes.maxSide(tier: .unsupported, kind: .extend, style: .standard))
+    }
+
     func testUnsupportedMacThrows() {
         XCTAssertThrowsError(try select(.standard, .create, .unsupported)) {
             XCTAssertEqual($0 as? SelectionError, .unsupportedMac)
@@ -110,7 +126,7 @@ final class ModelSelectorTests: XCTestCase {
         case .xlarge:
             switch task {
             case .create: return lettering.contains(style) ? 1024 : 2048
-            case .replace, .remove, .instruct: return 1536
+            case .replace, .remove, .instruct, .extend: return 1536
             }
         }
     }

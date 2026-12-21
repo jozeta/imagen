@@ -71,6 +71,11 @@ final class StudioStateAvailabilityTests: XCTestCase {
                                                       downloadBytes: 8_330_000_000, forChosenTier: true),
                        "Generate Image needs an image model. Download FLUX.2 Klein 4B (8-bit), 8.3 GB, recommended for "
                            + "the chosen tier, to turn it on.")
+        XCTAssertEqual(StudioState.unavailableMessage(.extend, reason: .noModel(recommended: eightBit),
+                                                      downloadBytes: 8_330_000_000),
+                       "Extend needs an image model. Download FLUX.2 Klein 4B (8-bit), 8.3 GB, recommended for this "
+                           + "Mac, to turn it on.")
+        XCTAssertEqual(StudioState.unavailableHelp(.extend), "Extend needs a model. Download one in Settings → Models.")
         XCTAssertEqual(StudioState.unavailableMessage(.replace, reason: .unsupportedMac, downloadBytes: 0),
                        "Replace isn't available: imagen needs a Mac with Apple Silicon and at least 16 GB of memory.")
         XCTAssertEqual(StudioState.unavailableMessage(.remove, reason: .notAvailableYet, downloadBytes: 0),

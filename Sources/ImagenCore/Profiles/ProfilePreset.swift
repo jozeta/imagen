@@ -51,7 +51,7 @@ public enum ProfilePreset {
         case .replace: return "\(text), \(replacePlacement), \(style)"
         case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):
             return "\(text), \(style), \(noLetteringWithReferences)"
-        case .create, .instruct, .remove: return "\(text), \(style)"
+        case .create, .instruct, .remove, .extend: return "\(text), \(style)"
         }
     }
 

@@ -62,6 +62,22 @@ final class ModelCatalogTests: XCTestCase {
         }
     }
 
+    /// Extend's peaks from the spike (`2026-12-21-extend-canvas-design.md`), written out.
+    func testBundledVariantsListExtendWithTheSpikePeaks() throws {
+        let expected: [String: [Int: Int64]] = [
+            "flux2-klein-4b-q4": [512: 8_871_248_784, 768: 12_207_981_504, 1024: 17_849_796_456, 1536: 33_689_846_792],
+            "flux2-klein-4b-q8": [512: 10_351_740_512, 768: 13_180_257_840, 1024: 17_849_796_456, 1536: 33_689_682_904],
+            "flux2-klein-4b-bf16": [512: 14_248_221_152, 768: 16_627_800_592, 1024: 21_261_917_816,
+                                    1536: 33_689_863_152],
+        ]
+        for (id, peaks) in expected {
+            let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: id))
+            XCTAssertTrue(variant.tasks.contains(.extend), id)
+            XCTAssertEqual(variant.peaks.filter { $0.kind == .extend }.count, 4, id)
+            for (side, bytes) in peaks { XCTAssertEqual(variant.peak(kind: .extend, side: side), bytes, "\(id) \(side)") }
+        }
+    }
+
     func testRejectsBadRevision() {
         assertRejects(.invalidRevision("main"), components: [component("c", revision: "main")])
     }

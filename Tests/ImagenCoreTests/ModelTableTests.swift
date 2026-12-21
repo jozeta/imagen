@@ -17,7 +17,7 @@ final class ModelTableTests: XCTestCase {
         for row in rows {
             XCTAssertEqual(row.features, AppFeature.allCases)
             XCTAssertEqual(row.usedFor, "Making and editing images")
-            XCTAssertEqual(row.featuresText, "Generate Image, Replace, Remove, Edit by instruction, Improve prompt")
+            XCTAssertEqual(row.featuresText, "Generate Image, Replace, Remove, Edit by instruction, Extend, Improve prompt")
         }
         XCTAssertEqual(rows.map(\.recommendedTier), [.small, .medium, .large])
         XCTAssertEqual(rows.map(\.recommendedMemoryText), ["16 GB", "24 GB", "48 GB"])
@@ -114,6 +114,7 @@ final class ModelTableTests: XCTestCase {
     func testUsedForFollowsTheFeatures() {
         XCTAssertEqual(ModelTable.usedFor([.generate]), "Making images")
         XCTAssertEqual(ModelTable.usedFor([.replace, .instruct]), "Editing images")
+        XCTAssertEqual(ModelTable.usedFor([.extend]), "Editing images")
         XCTAssertEqual(ModelTable.usedFor(AppFeature.allCases), "Making and editing images")
         XCTAssertEqual(ModelTable.usedFor([.generate, .improve]), "Making images", "Improve prompt edits no image")
     }

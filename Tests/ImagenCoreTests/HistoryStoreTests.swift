@@ -246,4 +246,36 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertNil(reread.originalPrompt)
         XCTAssertEqual(reread.prompt, "a cat")
     }
+
+    // MARK: - Extend
+
+    func testAnExtendItemRoundTrips() async throws {
+        let file = try historyFile()
+        var entry = item(1, prompt: "")
+        entry.task = .extend
+        try await HistoryStore(file: file).add(entry)
+        let data = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(data.contains("\"extend\""), "the raw value is stored")
+
+        let rereadValue = await HistoryStore(file: file).all().first
+
+        let reread = try XCTUnwrap(rereadValue)
+        XCTAssertEqual(reread.task, .extend)
+        XCTAssertEqual(reread.prompt, "")
+    }
+
+    /// A history written before Extend (every task it knew) still decodes.
+    func testAHistoryFromBeforeExtendStillDecodes() async throws {
+        let file = try historyFile()
+        let objects: [[String: Any]] = ["create", "replace", "remove", "instruct"].enumerated().map { index, task in
+            ["id": UUID().uuidString, "file": "file:///tmp/imagen-\(index).png", "date": 800_000_000.0 - Double(index),
+             "task": task, "style": "standard", "prompt": "a cat", "variantID": "flux2-klein-4b-q8", "seed": 7,
+             "width": 512, "height": 512]
+        }
+        try JSONSerialization.data(withJSONObject: objects).write(to: file)
+
+        let reread = await HistoryStore(file: file).all()
+
+        XCTAssertEqual(reread.map(\.task), [.create, .replace, .remove, .instruct])
+    }
 }
