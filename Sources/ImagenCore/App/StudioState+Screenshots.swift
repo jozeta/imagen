@@ -6,7 +6,7 @@ public extension StudioState {
     /// Debug builds only (`ScreenshotScene`): shows `scene` without starting a job or a download. The history shows
     /// only the scene's own finished image, never the user's.
     func stage(_ scene: ScreenshotScene) async throws {
-        history = []
+        stageFinished(nil, prompt: "")
         switch scene {
         case let .editMask(url, prompt):
             let load = loadImage
@@ -14,9 +14,8 @@ public extension StudioState {
             mode = .edit
             editTask = .replace
             editPrompt = prompt
-            source = image
-            sourceName = url.lastPathComponent
-            strokes = Self.screenshotStrokes(width: CGFloat(image.width), height: CGFloat(image.height))
+            stageSource(image, name: url.lastPathComponent,
+                        strokes: Self.screenshotStrokes(width: CGFloat(image.width), height: CGFloat(image.height)))
             brushRadius = strokes.first?.radius ?? brushRadius
         case .editEmpty:
             mode = .edit
@@ -27,10 +26,7 @@ public extension StudioState {
         case let .done(url, prompt):
             mode = .create
             self.prompt = prompt
-            shownPrompt = prompt
-            phase = .done(url)
-            history = [HistoryItem(file: url, date: Date(), task: .create, style: style, prompt: prompt,
-                                   variantID: "", seed: 0, width: 0, height: 0)]
+            stageFinished(url, prompt: prompt)
         case let .references(urls, prompt, chosen):
             mode = .create
             restoreStyle(chosen)
@@ -49,10 +45,7 @@ public extension StudioState {
             // Not reported: a screenshot doesn't change the user's saved choice.
             restoreStyle(chosen)
             self.prompt = prompt
-            shownPrompt = prompt
-            phase = url.map { .done($0) } ?? .idle
-            history = url.map { [HistoryItem(file: $0, date: Date(), task: .create, style: style, prompt: prompt,
-                                             variantID: "", seed: 0, width: 0, height: 0)] } ?? []
+            stageFinished(url, prompt: prompt)
         }
     }
 

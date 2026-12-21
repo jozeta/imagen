@@ -34,7 +34,7 @@ model files, no sampler settings, no account.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/create-references.png" alt="Generate Image with two reference images over the prompt, numbered 1 (a man's portrait) and 2 (a red armchair), the caption “Refer to them in your prompt, e.g. the person in image 1 as a manga character.” and the description “the man from image 1 sitting in the armchair from image 2”"><br>Use your own images: up to three numbered references over the prompt; refer to them as image 1, image 2…</td>
-    <td width="50%"><img src="docs/screenshots/improve.png" alt="Generate Image after Improve prompt: “a black dog” rewritten for the Manga/Anime style into a fuller description of line art and cel shading, with “Back to your text (⌘Z)” above it and the sparkles button at the right end of the text field"><br>✨ Improve prompt rewrites a short description for the chosen style; ⌘Z puts your own text back</td>
+    <td width="50%"><img src="docs/screenshots/improve.png" alt="Generate Image after Improve prompt: “a poster that says "Open late"” rewritten for the Poster style into a fuller description that keeps “Open late” in quotes, with “Back to your text (⌘Z)” above it and the sparkles button at the right end of the text field"><br>✨ Improve prompt rewrites a short description for the chosen style; ⌘Z puts your own text back</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
@@ -243,7 +243,8 @@ setting turns this off. The references are kept with the history item, so **Use 
 description is rewritten in place for the chosen style (lighting, composition, detail), keeping your subject, count,
 colours and any quoted words; it takes a few seconds and streams in as it's written. **Stop** (or Esc) keeps your own
 text. Right after an improvement, **Back to your text** (Command-Z) puts your own words back; once you edit the new
-text, Command-Z undoes typing as usual. The history keeps both your text and the one used. Improve prompt runs on the
+text, it counts as your own text and Command-Z undoes typing as usual. An image made from an untouched improvement
+keeps your own text in the history too (the PNG and history hold the description used). Improve prompt runs on the
 text encoder of the installed image model, so it needs the same model as Generate Image (Settings → Models lists it
 under the model's features).
 

@@ -206,6 +206,24 @@ final class StudioStateImproveTests: XCTestCase {
         job.succeed(output)
     }
 
+    func testAnEditedImprovementIsTheUsersOwnTextForTheHistory() async throws {
+        let fake = FakeImprove()
+        let job = FakeJob()
+        let state = make(fake, job: job)
+        state.improve()
+        try await waitFor { fake.started }
+        fake.succeed("A black dog in clean line art.")
+        try await waitFor { !state.isImproving }
+        state.prompt = "a red bicycle"
+        XCTAssertFalse(state.canUndoImprove)
+        state.prompt = "A black dog in clean line art."
+        XCTAssertFalse(state.canUndoImprove, "typing the same text back doesn't bring the improvement back")
+        state.generate()
+        try await waitFor { job.started }
+        XCTAssertNil(job.requests.first?.originalPrompt)
+        job.succeed(output)
+    }
+
     func testImproveIsOffWhileAJobRunsAndWithoutItsModel() async throws {
         let fake = FakeImprove()
         let job = FakeJob()

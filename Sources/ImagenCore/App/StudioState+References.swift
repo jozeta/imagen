@@ -80,9 +80,9 @@ public extension StudioState {
 
     /// Puts a history item's settings back in Generate Image: its style, shape, prompt (with the user's own text for
     /// ⌘Z when it was improved) and its reference copies, which open through `loadImage` like any file. Only for images
-    /// Generate Image made (an edit's settings need its source image).
+    /// Generate Image made (an edit's settings need its source image), and not while a job runs.
     func useAgain(_ item: HistoryItem) {
-        guard !isImproving, item.task == .create else { return }
+        guard !isImproving, !isRunning, item.task == .create else { return }
         mode = .create
         style = item.style
         aspect = item.width > item.height ? .landscape : item.width < item.height ? .portrait : .square

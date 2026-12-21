@@ -24,12 +24,13 @@ import os
         didSet {
             guard prompt != oldValue else { return }
             improveMessage = nil
-            if prompt.isEmpty { improvement = nil }
+            // Only an untouched improvement keeps the user's own text (⌘Z, and the history's originalPrompt).
+            if let improvement, prompt != improvement.improved { self.improvement = nil }
         }
     }
-    public internal(set) var phase: Phase = .idle
+    public private(set) var phase: Phase = .idle
     /// Newest first.
-    public internal(set) var history: [HistoryItem] = []
+    public private(set) var history: [HistoryItem] = []
     /// Which features the installed models allow (`AppServices` keeps it current). A feature not listed counts as
     /// available.
     public private(set) var availability: [AppFeature: FeatureAvailability] = [:]
@@ -38,7 +39,7 @@ import os
     /// The last job's image was saved but isn't in the history: where it is, and why (see `historyNote(_:savedIn:)`).
     public private(set) var historyNote: String?
     /// The description of the image on the canvas (for its accessibility label).
-    public internal(set) var shownPrompt = ""
+    public private(set) var shownPrompt = ""
 
     // MARK: References and Improve
 
@@ -75,12 +76,12 @@ import os
     /// What Remove takes away (optional).
     public var removeTarget = ""
     /// The image being edited, full size.
-    public internal(set) var source: CGImage?
+    public private(set) var source: CGImage?
     /// The opened file's name (for the canvas's accessibility label).
-    public internal(set) var sourceName = ""
+    public private(set) var sourceName = ""
     public private(set) var isOpening = false
     /// The mask, in image pixels, in the order painted.
-    public internal(set) var strokes: [BrushStroke] = []
+    public private(set) var strokes: [BrushStroke] = []
     public var erasing = false
     /// In image pixels, held within `brushRadii`.
     public var brushRadius: CGFloat {
@@ -135,7 +136,7 @@ import os
     /// Starts a Create job with the current style, size and description; does nothing if `canGenerate` is false.
     public func generate() {
         guard canGenerate else { return }
-        let original = improvement.flatMap { prompt == $0.original ? nil : $0.original }
+        let original = improvement?.original
         start(JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect, references: references.map(\.image),
                          originalPrompt: original), shownPrompt: prompt)
     }
@@ -360,24 +361,27 @@ public extension StudioState {
 }
 
 public extension StudioState {
-    /// The feature the window is set to: Generate Image, or the chosen edit.
-    var currentFeature: AppFeature {
-        mode == .create ? .generate : AppFeature(task: editTask == .create ? .replace : editTask)
-    }
-
-    /// Model files are being hashed ("Checking models…").
-    var isCheckingModels: Bool {
-        if case .checking = phase { return true }
-        return false
-    }
-
-    /// Whether the installed models allow the feature (a feature not listed counts as available).
-    func isAvailable(_ feature: AppFeature) -> Bool {
-        availability[feature]?.isAvailable ?? true
-    }
-
     /// Takes in which features the installed models allow (after a download or removal, or a tier change).
     func setAvailability(_ availability: [AppFeature: FeatureAvailability]) {
         if availability != self.availability { self.availability = availability }
     }
 }
+
+#if DEBUG
+extension StudioState {
+    /// Debug builds only (`stage`): shows a finished image, alone in the history (nil: none), without a job.
+    func stageFinished(_ url: URL?, prompt: String) {
+        shownPrompt = prompt
+        phase = url.map { .done($0) } ?? .idle
+        history = url.map { [HistoryItem(file: $0, date: Date(), task: .create, style: style, prompt: prompt,
+                                         variantID: "", seed: 0, width: 0, height: 0)] } ?? []
+    }
+
+    /// Debug builds only (`stage`): the image to edit and its mask.
+    func stageSource(_ image: CGImage, name: String, strokes: [BrushStroke]) {
+        source = image
+        sourceName = name
+        self.strokes = strokes
+    }
+}
+#endif

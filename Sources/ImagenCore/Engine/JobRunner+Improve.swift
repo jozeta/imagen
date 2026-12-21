@@ -47,6 +47,8 @@ extension JobRunner {
         // Every partial answer is checked before it is shown: the first refused one stops the encoder and is dropped.
         let refusal = OSAllocatedUnfairLock<ContentLimits.Reason?>(initialState: nil)
         let checked: @Sendable (String) -> Bool = { partial in
+            // Once refused, nothing more is shown, even from an encoder that keeps streaming after a false.
+            if refusal.withLock({ $0 }) != nil { return false }
             if case let .refused(reason) = ContentLimits.check(prompt: partial, referencesHaveFace: hasFace) {
                 refusal.withLock { $0 = $0 ?? reason }
                 return false

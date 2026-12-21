@@ -11,14 +11,15 @@ All notable changes to imagen are listed here, newest first.
   and references back. Comic and Manga / anime styles ask for no speech bubbles or captions with references.
 - **✨ Improve prompt** (Command-I) at the right end of the text field rewrites the description for the chosen style
   with the installed model's text encoder, streaming in; Stop or Esc keeps your text, and Command-Z right after an
-  improvement puts it back. The history keeps both texts. Settings → Models lists Improve prompt among each model's
-  features, and the button is greyed out without one.
+  improvement puts it back. An image made from an untouched improvement keeps your own text in the history too.
+  Settings → Models lists Improve prompt among each model's features, and the button is greyed out without one.
 - With a face in a reference image or in the image opened in Edit, descriptions asking for nudity or sexual content
   are refused before anything runs; anything sexualising minors is always refused.
 - After a cancelled model check, the banner over the canvas offers **Check models**, and Settings → Models a
   **Check** button, for a model whose files are already on this Mac, instead of a download (not while a model
-  downloads). A model whose check fails while an image starts gives way to another installed model. The banner shows why a download was refused (for example a model that needs a Hugging Face
-  account), and a failed download's message stays with its model when another model starts downloading.
+  downloads). A model whose check fails while an image starts gives way to another installed model. The banner
+  shows why a download was refused (for example a model that needs a Hugging Face account), and a failed download's
+  message stays with its model when another model starts downloading.
 - **Settings → Models:** Settings has General and Models tabs. Models shows this Mac's memory and tier ("This Mac:
   64 GB · Extra large", with the memory each tier covers) and the Tier menu, then a table of every model: what it's
   used for, the features it turns on, its size, the memory it's recommended for, and Download (with progress and

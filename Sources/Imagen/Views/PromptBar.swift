@@ -7,6 +7,7 @@ import SwiftUI
 struct PromptBar: View {
     @Bindable var state: StudioState
     @State private var dropTargeted = false
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.s) {
@@ -76,7 +77,7 @@ struct PromptBar: View {
     /// The description, with ✨ (or Stop while it streams) inside its right end.
     private var field: some View {
         TextField("Describe the image you want", text: $state.prompt, axis: .vertical)
-            .lineLimit(1...4)
+            .lineLimit(1...6)
             .textFieldStyle(.plain)
             .font(LadaGlass.Typography.body)
             .disabled(state.isImproving)
@@ -86,8 +87,11 @@ struct PromptBar: View {
             .frame(minWidth: 160)
             .lgSurface(cornerRadius: LadaGlass.Radius.control)
             .overlay(alignment: .trailing) { improveButton.padding(.trailing, LadaGlass.Spacing.xs) }
+            .focused($fieldFocused)
             .accessibilityLabel("Description")
             .onSubmit { state.generate() }
+            // The field is off while Improve streams; typing goes back to it when it ends.
+            .onChange(of: state.isImproving) { _, improving in if !improving { fieldFocused = true } }
     }
 
     @ViewBuilder private var improveButton: some View {

@@ -128,6 +128,31 @@ extension JobRunnerTests {
         XCTAssertFalse(seen.all.contains { $0.contains("smiling") }, "the stream stopped at the refusal")
     }
 
+    /// An encoder that ignores a false from `onText` and keeps streaming: nothing after the refusal reaches the caller,
+    /// even a later partial that would pass on its own.
+    func testNothingReachesTheCallerAfterARefusalEvenIfTheEngineKeepsStreaming() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture)
+        let engine = StubbornImproveEngine(partials: ["The woman from image 1", "The woman from image 1, nude",
+                                                      "The woman from image 1 on a beach"])
+        let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * Self.gib,
+                                                                         available: 60 * Self.gib),
+                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               history: HistoryStore(file: fixture.historyFile), faceDetector: { _ in true })
+        let seen = Lines()
+        do {
+            _ = try await runner.improve(prompt: "the woman from image 1 on a beach", style: .standard,
+                                         references: [Self.solid(64, 64, red: 1, green: 1, blue: 1)]) {
+                seen.append($0)
+                return true
+            }
+            XCTFail("expected a refusal")
+        } catch {
+            XCTAssertEqual(error as? JobError, .contentRefused(.sexualContentWithPerson))
+        }
+        XCTAssertEqual(seen.all, ["The woman from image 1"])
+    }
+
     func testAPromptOutsideTheLimitsIsRefusedBeforeTheEncoderLoads() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-q8", in: fixture)
@@ -189,4 +214,20 @@ final class Lines: @unchecked Sendable { // guarded by `lock`
 
     var all: [String] { lock.withLock { lines } }
     func append(_ line: String) { lock.withLock { lines.append(line) } }
+}
+
+/// Streams every partial whatever `onText` answers, then returns the last one.
+private struct StubbornImproveEngine: ImageEngine {
+    let partials: [String]
+
+    func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
+        throw CancellationError()
+    }
+
+    func improve(_ request: ImproveRequest, onText: @escaping @Sendable (String) -> Bool) async throws -> String {
+        for partial in partials { _ = onText(partial) }
+        return partials.last ?? ""
+    }
+
+    func releaseMemory() async {}
 }

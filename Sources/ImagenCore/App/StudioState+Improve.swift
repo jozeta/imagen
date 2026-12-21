@@ -10,11 +10,8 @@ public extension StudioState {
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The prompt is the last improvement, untouched since: ⌘Z puts the user's own text back.
-    var canUndoImprove: Bool {
-        guard let improvement, !isImproving else { return false }
-        return prompt == improvement.improved
-    }
+    /// The prompt is the last improvement, untouched since (any change drops it): ⌘Z puts the user's own text back.
+    var canUndoImprove: Bool { improvement != nil && !isImproving }
 
     /// Starts rewriting the prompt for the current style (and references); does nothing if `canImprove` is false.
     func improve() {

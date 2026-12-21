@@ -77,10 +77,12 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `AppSettings` (`UserDefaults`-backed), `AppVersion` (bundled `Resources/VERSION`, which must equal the repo's
   `VERSION`: `testVersionMatchesRepoFile`), `StudioState` (the window's observable state: phases, which features
   are available, history, the opened image, its brush strokes and the edit result; one thing at a time: a job, a check or
-  an Improve, since `JobRunner` is a re-entrant actor), `StudioState+References` (add/remove/reorder, files through
+  an Improve, since `JobRunner` is a re-entrant actor; stored state is `public private(set)` except what the
+  References/Improve extension files set: `references`, `referenceMessage`, `isImproving`, `improveMessage`, which are
+  `public internal(set)`; only an untouched improvement keeps `originalPrompt`), `StudioState+References` (add/remove/reorder, files through
   `loadImage`, "Use again" loads history copies the same way), `StudioState+Improve` (streams into `prompt`, Stop or
   any failure restores the user's text, one-level ⌘Z; `AppFeature.improve` follows Generate Image's availability),
-  `StudioState+Screenshots` (debug staging) and `StudioState+Text` (error
+  `StudioState+Screenshots` (debug staging through `stageFinished`/`stageSource`) and `StudioState+Text` (error
   copy, notes, captions, the greyed-out feature messages). `Imaging/CanvasGeometry` maps view points
   to image pixels (aspect-fit) for the brush
 - `Sources/Imagen/ImagenApp.swift`: also the `AppDelegate` that opens files from Finder and the command line

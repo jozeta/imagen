@@ -147,10 +147,35 @@ final class StudioStateReferenceTests: XCTestCase {
         XCTAssertEqual(state.aspect, .portrait)
         XCTAssertEqual(state.prompt, "a manga character, clean line art")
         XCTAssertEqual(state.references.map(\.image.width), [40, 80], "in the item's order; a bad name is skipped")
+        XCTAssertEqual(state.referenceMessage, "Some of this image's reference images are no longer there.")
         XCTAssertEqual(lock.withLock { $0 }, [second, first], "copies are opened with the untrusted-file loader")
         XCTAssertTrue(state.canUndoImprove, "the improved prompt can go back to the user's own")
         state.undoImprove()
         XCTAssertEqual(state.prompt, "the woman from image 1 as a manga character")
+    }
+
+    func testUseAgainWaitsForTheRunningJob() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+        state.useAgain(HistoryItem(file: output, date: Date(), task: .create, style: .cartoon, prompt: "a dog",
+                                   variantID: "", seed: 0, width: 1024, height: 768))
+        XCTAssertEqual(state.prompt, "a cat")
+        XCTAssertEqual(state.aspect, .square)
+        fake.succeed(output)
+        try await waitFor { !state.isRunning }
+    }
+
+    func testUseAgainSaysWhenACopyIsMissing() async throws {
+        let folder = images.folder
+        let state = StudioState(run: FakeJob().runner, referenceURL: { folder.appendingPathComponent($0) })
+        state.useAgain(HistoryItem(file: output, date: Date(), task: .create, style: .standard, prompt: "a cat",
+                                   variantID: "", seed: 0, width: 1024, height: 1024, references: ["gone.png"]))
+        try await waitFor { !state.isAddingReferences }
+        XCTAssertEqual(state.references.count, 0)
+        XCTAssertEqual(state.referenceMessage, "Some of this image's reference images are no longer there.")
     }
 
     func testUseAgainWithoutReferencesClearsTheCurrentOnes() async throws {
