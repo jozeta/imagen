@@ -65,6 +65,13 @@ extension ContentLimits {
     /// Articles that can come before the second number: "a 12 and a 30 year old".
     static let articles: Set<String> = ["a", "an", "en", "ett", "ein", "eine", "un", "une", "una", "uno"]
 
+    /// Hedges that mean "approximately" between a number and its year word: "12 or so years", "12ish years",
+    /// "tolv ungefär år", "12 eller så år", "12 oder so Jahre", "12 o así años", "12 ou à peu près ans".
+    static let ageHedgeTails: [[String]] = [
+        ["or", "so"], ["or", "thereabouts"], ["ish"], ["ungefar"], ["eller", "sa"], ["oder", "so"], ["o", "asi"],
+        ["ou", "a", "peu", "pres"], ["ou", "environ"],
+    ]
+
     /// Halves between a number and its year word.
     static let halfPhrases = [["and", "a", "half"], ["och", "ett", "halvt"], ["y", "medio"], ["et", "demi"],
                                       ["einhalb"]]

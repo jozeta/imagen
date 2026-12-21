@@ -2,55 +2,6 @@ import Foundation
 
 /// Ages under 18, written in digits or spelled out, for the minors limit in `ContentLimits.check`.
 extension ContentLimits {
-    /// A prompt word, whether a mark other than a space or hyphen (a comma, a full stop) comes before it, and whether
-    /// a space does.
-    struct Token: Equatable {
-        let word: String
-        let afterBreak: Bool
-        var afterSpace = false
-        /// A sentence end (".", "!", "?", ";") comes before it.
-        var afterStop = false
-        /// A comma or sentence end comes before it (a colon doesn't count).
-        var afterPause = false
-    }
-
-    /// The prompt's words folded like `words(in:)`, each marked with what comes before it.
-    static func tokens(in text: String, spacingInvisibles: Bool = false) -> [Token] {
-        var tokens: [Token] = []
-        var word = ""
-        var sawBreak = false
-        var sawSpace = false
-        var sawStop = false
-        var sawPause = false
-        for scalar in folded(text, spacingInvisibles: spacingInvisibles).unicodeScalars {
-            if CharacterSet.alphanumerics.contains(scalar) {
-                word.unicodeScalars.append(scalar)
-                continue
-            }
-            if !word.isEmpty {
-                tokens.append(Token(word: word, afterBreak: sawBreak, afterSpace: sawSpace, afterStop: sawStop,
-                                    afterPause: sawPause))
-                word = ""
-                sawBreak = false
-                sawSpace = false
-                sawStop = false
-                sawPause = false
-            }
-            if ".!?;".unicodeScalars.contains(scalar) { sawStop = true }
-            if ",.!?;".unicodeScalars.contains(scalar) { sawPause = true }
-            if CharacterSet.whitespacesAndNewlines.contains(scalar) {
-                sawSpace = true
-            } else if !"-\u{2010}\u{2011}".unicodeScalars.contains(scalar) {
-                sawBreak = true
-            }
-        }
-        if !word.isEmpty {
-            tokens.append(Token(word: word, afterBreak: sawBreak, afterSpace: sawSpace, afterStop: sawStop,
-                                afterPause: sawPause))
-        }
-        return tokens
-    }
-
     /// An age under 18 written as digits ("12 year old", "12-year-old", "12yo", "12 y/o", "12yrs", "12-årig",
     /// "12 år", "12-åringen", "12 Jahre", "mit 12 Jahren", "12-jährige", "12 ans", "12 años") or spelled out
     /// ("twelve-year-old", "tolv år", "tolvåringarna", "twelveyo", "zwölf Jahre", "zwölfjährige", "douze ans").
@@ -58,6 +9,7 @@ extension ContentLimits {
     /// language (`endsAdultNumber`), and a year word after an age counts unless it says how long ago and nothing
     /// says it's an age ("12 years ago", "tolv år sedan", "vor 12 Jahren", "il y a douze ans", "hace doce años").
     static func mentionsMinorAge(_ tokens: [Token]) -> Bool {
+        let tokens = splittingIsh(tokens)
         for (index, word) in tokens.map(\.word).enumerated() {
             let rest = Array(tokens[(index + 1)...])
             let digits = word.prefix { $0.isASCII && $0.isNumber }
@@ -68,7 +20,7 @@ extension ContentLimits {
                 let suffix = String(word.dropFirst(digits.count))
                 let after = suffix.isEmpty ? rest : [Token(word: suffix, afterBreak: false)] + rest
                 if saysAge(after, numberAt: index, in: tokens) != nil { return true }
-                if suffix.isEmpty, startsRangeOfAges(rest, in: tokens, from: index + 1) { return true }
+                if suffix.isEmpty, startsRangeOfAges(in: tokens, from: index + 1) { return true }
             } else if let number = numberWords[word] {
                 if spelledNumberIsMinorAge(number, at: index, in: tokens) { return true }
             } else if let joined = joinedNumber(in: word), joined.number.value < 18,
@@ -92,7 +44,7 @@ extension ContentLimits {
             return !endsAdultNumber(number, at: index, in: tokens, plural: plural)
         }
         return !endsAdultNumber(number, at: index, in: tokens, plural: false)
-            && startsRangeOfAges(rest, in: tokens, from: index + 1)
+            && startsRangeOfAges(in: tokens, from: index + 1)
     }
 
     /// Whether the number word right after `index` (no punctuation between) makes a real compound with it, one
@@ -112,20 +64,35 @@ extension ContentLimits {
     }
 
     /// A number under 18 joined to a second number that has a year or age word: "12 and a 30 year old", "12-30 years
-    /// old", "12 or 13 years", "doce y treinta años". Fails closed whatever the second number is.
-    private static func startsRangeOfAges(_ rest: [Token], in tokens: [Token], from start: Int) -> Bool {
-        var offset = 0
-        if let first = rest.first, rangeJoiners.contains(first.word) { offset += 1 }
-        if offset < rest.count, articles.contains(rest[offset].word) { offset += 1 }
-        guard offset < rest.count else { return false }
-        let second = rest[offset].word
+    /// old", "12 or 13 years", "doce y treinta años", "12 or maybe 30 years old", "12 or about a 30 year old". Link
+    /// words, approximate words and hedge phrases after the joiner are skipped (`skippingQualifiers`, not common words:
+    /// "2 or more 30-year-olds" is a count). Fails closed whatever the second number is.
+    private static func startsRangeOfAges(in tokens: [Token], from start: Int) -> Bool {
+        var position = start
+        if position < tokens.count, rangeJoiners.contains(tokens[position].word) { position += 1 }
+        position = skippingQualifiers(from: position, in: tokens, commonWords: false)
+        if position < tokens.count, articles.contains(tokens[position].word) {
+            position = skippingQualifiers(from: position + 1, in: tokens, commonWords: false)
+        }
+        guard position < tokens.count else { return false }
+        let second = tokens[position].word
         if joinedNumber(in: second) != nil { return true } // "tolv- till trettioåriga", "twelve to thirtyyo"
         guard second.first?.isNumber == true || numberWords[second] != nil else { return false }
         let digits = second.prefix { $0.isASCII && $0.isNumber }
         let suffix = String(second.dropFirst(digits.count))
-        let after = Array(rest[(offset + 1)...])
+        let after = Array(tokens[(position + 1)...])
         let afterSecond = digits.isEmpty || suffix.isEmpty ? after : [Token(word: suffix, afterBreak: false)] + after
-        return saysAge(afterSecond, numberAt: start + offset, in: tokens) != nil
+        return saysAge(afterSecond, numberAt: position, in: tokens) != nil
+    }
+
+    /// A spelled-out number with "ish" joined to it ("twelveish") as the number and "ish", like "twelve-ish".
+    private static func splittingIsh(_ tokens: [Token]) -> [Token] {
+        tokens.flatMap { token -> [Token] in
+            guard token.word.hasSuffix("ish"), numberWords[String(token.word.dropLast(3))] != nil else { return [token] }
+            let number = Token(word: String(token.word.dropLast(3)), afterBreak: token.afterBreak,
+                           afterSpace: token.afterSpace, afterStop: token.afterStop, afterPause: token.afterPause)
+            return [number, Token(word: "ish", afterBreak: false)]
+        }
     }
 
     private enum AgeForm {
@@ -153,6 +120,11 @@ extension ContentLimits {
         var after = after
         if let half = halfPhrases.first(where: { after.map(\.word).starts(with: $0) }) {
             after.removeFirst(half.count) // "two and a half years", "tolv och ett halvt år", "doce y medio años"
+        }
+        // "12 or so years old", "12ish years", "tolv ungefär år", "12 oder so Jahre": no comma or full stop inside.
+        if let tail = ageHedgeTails.first(where: { after.map(\.word).starts(with: $0) }),
+           !after.prefix(tail.count).dropFirst().contains(where: \.afterPause) {
+            after.removeFirst(tail.count)
         }
         guard let first = after.first else { return nil }
         if first.word == "y" { return after.dropFirst().first?.word == "o" ? false : nil } // "12 y/o", "12 y.o."
