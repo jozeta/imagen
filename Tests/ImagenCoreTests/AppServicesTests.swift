@@ -8,7 +8,7 @@ final class AppServicesTests: XCTestCase {
     private let gib: UInt64 = 1 << 30
 
     private func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
-                              configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
+                              memory: UInt64? = nil, configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
         let name = "imagen-services-tests-\(UUID().uuidString)"
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         var settings = AppSettings(defaults: UserDefaults(suiteName: name)!)
@@ -16,7 +16,7 @@ final class AppServicesTests: XCTestCase {
         settings.modelFolder = fixture.store.root
         configure(&settings)
         return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
-                           memory: FakeProbe(physicalMemory: 64 * gib, available: 60 * gib), engine: engine,
+                           memory: FakeProbe(physicalMemory: memory ?? 64 * gib, available: 60 * gib), engine: engine,
                            history: HistoryStore(file: fixture.historyFile))
     }
 
@@ -125,16 +125,20 @@ final class AppServicesTests: XCTestCase {
         XCTAssertEqual(services.store.root.path, envRoot.path)
     }
 
-    func testModelsCantChangeWhileAJobRuns() async throws {
-        let fixture = try makeFixture()
-        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
-        let engine = FakeEngine(.waitForCancel)
-        let services = makeServices(fixture, engine: engine)
+    private func startJob(_ services: AppServices, engine: FakeEngine) async throws {
         services.studio.prompt = "a red square"
         services.studio.generate()
         for _ in 0..<1000 where !(await engine.started) { try await Task.sleep(for: .milliseconds(5)) }
         let started = await engine.started
         XCTAssertTrue(started)
+    }
+
+    func testModelsCantChangeWhileAJobRuns() async throws {
+        let fixture = try makeFixture()
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
+        let engine = FakeEngine(.waitForCancel)
+        let services = makeServices(fixture, engine: engine)
+        try await startJob(services, engine: engine)
 
         XCTAssertTrue(services.isBusy)
         XCTAssertThrowsError(try services.setModelFolder(try folder("later"))) {
@@ -145,7 +149,53 @@ final class AppServicesTests: XCTestCase {
         XCTAssertTrue(fixture.store.isInstalled(bf16, in: fixture.catalog))
 
         services.studio.cancel()
-        XCTAssertFalse(services.isBusy)
+        try await waitFor({ !services.isBusy }, timeout: .seconds(5))
+        try services.delete(bf16)
+    }
+
+    /// Cancel returns the studio to idle at once, but the job's task may still be loading or downloading: models stay
+    /// locked until it has really stopped.
+    func testModelsStayLockedUntilACancelledJobStops() async throws {
+        let fixture = try makeFixture()
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
+        let gate = Gate()
+        let engine = FakeEngine(.holdUntil(gate))
+        let services = makeServices(fixture, engine: engine)
+        try await startJob(services, engine: engine)
+
+        services.studio.cancel()
+        XCTAssertFalse(services.studio.isRunning)
+        XCTAssertTrue(services.isBusy, "the cancelled job's task hasn't returned yet")
+        let later = try folder("later")
+        XCTAssertThrowsError(try services.setModelFolder(later)) { XCTAssertEqual($0 as? SettingsError, .jobRunning) }
+        let bf16 = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
+        XCTAssertThrowsError(try services.delete(bf16)) { XCTAssertEqual($0 as? SettingsError, .jobRunning) }
+
+        await gate.open()
+        try await waitFor({ !services.isBusy }, timeout: .seconds(5))
+        try services.delete(bf16)
+        try services.setModelFolder(later)
+        XCTAssertEqual(services.store.root.path, later.path)
+    }
+
+    func testChoosingTheCurrentModelsFolderKeepsTheStore() throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q4", in: fixture)
+        let services = makeServices(fixture)
+        let generation = services.storeGeneration
+        try services.setModelFolder(fixture.store.root)
+        XCTAssertEqual(services.storeGeneration, generation, "no second downloader on the same folder")
+        try services.setModelFolder(try folder("other"))
+        XCTAssertEqual(services.storeGeneration, generation + 1)
+    }
+
+    func testAStaleForcedTierIsClearedAtLaunch() throws {
+        let fixture = try makeFixture()
+        for (stored, kept) in [(MemoryTier.large, false), (.xlarge, false), (.small, true)] {
+            let services = makeServices(fixture, memory: 36 * gib) { $0.forcedTier = stored }
+            XCTAssertEqual(services.physicalTier, .medium)
+            XCTAssertEqual(services.settings.forcedTier, kept ? stored : nil, "\(stored)")
+        }
     }
 
     func testDeleteRemovesTheModelAndUpdatesTheList() throws {

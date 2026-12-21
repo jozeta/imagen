@@ -72,6 +72,14 @@ public extension StudioState {
         return "Mac memory: \(wholeGB) GB (\(tier == .unsupported ? "not supported" : "\(tier.displayName) tier"))"
     }
 
+    /// A model's size in Settings, and what deleting it frees when part of it is shared with another model.
+    static func modelSizeText(total: Int64, freed: Int64) -> String {
+        freed == total ? diskSize(total) : "\(diskSize(total)) · deleting frees \(diskSize(freed)) (the rest is shared)"
+    }
+
+    /// When a setting couldn't change for a reason imagen didn't expect.
+    static let settingFailedMessage = "The setting couldn't be changed. Try again."
+
     /// The question before a model is deleted.
     static func deleteQuestion(_ modelName: String) -> String {
         "Delete \(modelName)? It will download again the next time it's needed."

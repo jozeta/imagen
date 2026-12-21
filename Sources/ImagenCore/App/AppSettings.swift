@@ -49,7 +49,7 @@ public struct AppSettings {
 
     /// A lower tier to test with (the hidden setting), or nil for this Mac's own.
     public var forcedTier: MemoryTier? {
-        get { defaults.string(forKey: Key.forcedTier).flatMap(MemoryTier.init(rawValue:)) }
+        get { defaults.string(forKey: Key.forcedTier).flatMap(MemoryTier.init(rawValue:)).flatMap { $0 == .unsupported ? nil : $0 } }
         set {
             if let newValue { defaults.set(newValue.rawValue, forKey: Key.forcedTier) } else {
                 defaults.removeObject(forKey: Key.forcedTier)

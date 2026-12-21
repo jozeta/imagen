@@ -42,6 +42,8 @@ struct SettingsView: View {
         .frame(minHeight: 640)
         .lgBackdrop()
         .lgCompact()
+        // SwiftUI titles it "<process name> Settings"; the process is "Imagen" under `swift run`.
+        .background(WindowReader { $0?.title = "Settings" })
         .onAppear {
             services.refreshInstalled()
             showsTierPicker = NSEvent.modifierFlags.contains(.option) || services.settings.forcedTier != nil
@@ -98,7 +100,9 @@ struct SettingsView: View {
                 }
             }
             ForEach(services.installed) { variant in
-                LGSettingsRow(variant.displayName, description: StudioState.diskSize(services.size(of: variant))) {
+                LGSettingsRow(variant.displayName,
+                              description: StudioState.modelSizeText(total: services.size(of: variant),
+                                                                     freed: services.freedSize(of: variant))) {
                     Button("Delete…") { deleting = variant }
                         .buttonStyle(.lg(.danger))
                         .disabled(services.isBusy)
@@ -115,7 +119,8 @@ struct SettingsView: View {
                 EmptyView()
             }
             let choices = AppSettings.forcedTierChoices(below: services.physicalTier)
-            if showsTierPicker, !choices.isEmpty {
+            // A forced tier keeps the picker visible (with Off), even where no lower tier is left to choose.
+            if showsTierPicker, !choices.isEmpty || services.settings.forcedTier != nil {
                 LGSettingsRow("Work as a smaller Mac", description: "For testing the lower tiers.") {
                     Picker("Work as a smaller Mac", selection: Binding(get: { services.settings.forcedTier },
                                                                       set: { tier in apply { try services.setForcedTier(tier) } })) {
@@ -139,7 +144,7 @@ struct SettingsView: View {
         } catch let error as SettingsError {
             message = StudioState.message(for: error)
         } catch {
-            message = StudioState.message(for: .notWritable)
+            message = StudioState.settingFailedMessage
         }
     }
 

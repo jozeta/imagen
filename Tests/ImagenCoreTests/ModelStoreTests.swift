@@ -132,6 +132,24 @@ final class ModelStoreTests: XCTestCase {
         }
     }
 
+    func testFreedSizeCountsOnlyPartsNoOtherInstalledModelUses() throws {
+        let (catalog, parts) = try sharedCatalog()
+        let store = ModelStore(root: try Fixture.temporaryRoot(self))
+        let q4Variant = try XCTUnwrap(catalog.variant(id: "q4"))
+        let bf16 = try XCTUnwrap(catalog.variant(id: "bf16"))
+        try Fixture.install(parts["transformer-bf16"]!, contents: [weights], in: store)
+        try Fixture.install(parts["vae"]!, contents: [config], in: store)
+        try Fixture.install(parts["te-4bit"]!, contents: [config], in: store)
+        let size = { (ids: [String]) in ids.flatMap { parts[$0]!.files }.reduce(Int64(0)) { $0 + $1.size } }
+
+        // Only q4 is installed: deleting it frees all of it.
+        XCTAssertEqual(store.freedSize(q4Variant, in: catalog), store.installedSize(q4Variant, in: catalog))
+        try Fixture.install(parts["te-8bit"]!, contents: [weights], in: store)
+        // bf16 now shares the transformer and VAE: deleting q4 frees only its own text encoder.
+        XCTAssertEqual(store.freedSize(q4Variant, in: catalog), size(["te-4bit"]))
+        XCTAssertEqual(store.freedSize(bf16, in: catalog), size(["te-8bit"]))
+    }
+
     func testDeleteRemovesPartialFilesOfItsOwnComponents() throws {
         let (catalog, parts) = try sharedCatalog()
         let store = ModelStore(root: try Fixture.temporaryRoot(self))

@@ -8,6 +8,8 @@ actor FakeEngine: ImageEngine {
     enum Mode {
         case solid(red: CGFloat, green: CGFloat, blue: CGFloat)
         case waitForCancel
+        /// Ignores cancellation until the gate opens, like a model that is still loading; then returns an image.
+        case holdUntil(Gate)
         case fail(FakeEngineError)
     }
 
@@ -30,9 +32,29 @@ actor FakeEngine: ImageEngine {
         case .waitForCancel:
             try await Task.sleep(for: .seconds(30))
             throw FakeEngineError.boom
+        case let .holdUntil(gate):
+            await gate.wait()
+            return JobRunnerTests.solid(request.width, request.height, red: 1, green: 0, blue: 0)
         case let .fail(error):
             throw error
         }
+    }
+}
+
+/// Opens once; waiting on it is not cancellable.
+actor Gate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters = []
     }
 }
 

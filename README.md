@@ -103,7 +103,7 @@ Settings (Command-comma):
 | Output folder | `~/Pictures/imagen` | where finished images are saved (the next image uses a new folder) |
 | Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used; nothing is moved. Can't change while an image is being made |
 | Appearance | Dark | the dark or light theme, switched at once |
-| Models on disk | | the downloaded models with their sizes; Delete removes one after asking (parts another model shares stay). Not while an image is being made |
+| Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete removes one after asking (parts another model uses stay). Not while an image is being made or a cancelled one is still stopping |
 | This Mac | | "Mac memory: 64 GB (Extra large tier)": the memory tier decides the model and image sizes |
 | Work as a smaller Mac | Off | hidden: shows when Option is held as Settings opens, or while it is on. Uses a lower tier's model and sizes, for testing |
 

@@ -63,6 +63,12 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(settings.outputFolder, AppSettings.defaultOutputFolder)
     }
 
+    func testUnsupportedIsNeverAForcedTier() {
+        let store = defaults()
+        store.set("unsupported", forKey: "forcedTier")
+        XCTAssertNil(AppSettings(defaults: store).forcedTier)
+    }
+
     func testForcedTierChoicesAreOnlyLowerTiers() {
         XCTAssertEqual(AppSettings.forcedTierChoices(below: .xlarge), [.small, .medium, .large])
         XCTAssertEqual(AppSettings.forcedTierChoices(below: .medium), [.small])
@@ -114,6 +120,12 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(StudioState.diskSize(7_751_105_712), "7.8 GB")
         XCTAssertEqual(StudioState.diskSize(1_000_000_000), "1.0 GB")
         XCTAssertEqual(StudioState.diskSize(0), "0.0 GB")
+    }
+
+    func testModelSizeText() {
+        XCTAssertEqual(StudioState.modelSizeText(total: 7_800_000_000, freed: 7_800_000_000), "7.8 GB")
+        XCTAssertEqual(StudioState.modelSizeText(total: 10_200_000_000, freed: 2_300_000_000),
+                       "10.2 GB · deleting frees 2.3 GB (the rest is shared)")
     }
 
     func testDeleteQuestion() {

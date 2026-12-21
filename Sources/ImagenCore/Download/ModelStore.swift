@@ -64,17 +64,27 @@ public struct ModelStore: Sendable {
         catalog.components(of: variant).filter(isInstalled).flatMap(\.files).reduce(0) { $0 + $1.size }
     }
 
+    /// Bytes `delete` would free: the variant's installed components that no other installed variant uses.
+    public func freedSize(_ variant: ModelVariant, in catalog: ModelCatalog) -> Int64 {
+        let shared = sharedComponentIDs(of: variant, in: catalog)
+        return catalog.components(of: variant).filter { !shared.contains($0.id) && isInstalled($0) }
+            .flatMap(\.files).reduce(0) { $0 + $1.size }
+    }
+
     /// Removes the variant's components that no other installed variant uses, partial files included.
     public func delete(_ variant: ModelVariant, in catalog: ModelCatalog) throws {
-        let keep = Set(catalog.variants
-            .filter { $0.id != variant.id && isInstalled($0, in: catalog) }
-            .flatMap(\.componentIDs))
+        let keep = sharedComponentIDs(of: variant, in: catalog)
         for component in catalog.components(of: variant) where !keep.contains(component.id) {
             let dir = directory(for: component)
             if FileManager.default.fileExists(atPath: dir.path) {
                 try FileManager.default.removeItem(at: dir)
             }
         }
+    }
+
+    /// The components other installed variants use.
+    private func sharedComponentIDs(of variant: ModelVariant, in catalog: ModelCatalog) -> Set<String> {
+        Set(catalog.variants.filter { $0.id != variant.id && isInstalled($0, in: catalog) }.flatMap(\.componentIDs))
     }
 
     /// Whether `url` lies strictly inside `root`, after resolving `.` and `..` (symbolic links are not resolved).
