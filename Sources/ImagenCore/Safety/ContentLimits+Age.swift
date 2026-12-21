@@ -65,15 +65,17 @@ extension ContentLimits {
 
     /// A number under 18 joined to a second number that has a year or age word: "12 and a 30 year old", "12-30 years
     /// old", "12 or 13 years", "doce y treinta años", "12 or maybe 30 years old", "12 about 30 years old", "12 or
-    /// about a 30 year old". After the joiner and after an article, approximate words and hedge phrases are skipped
-    /// (`skippingQualifiers`); with no joiner only real hedges (`hedgeWords`), so "zwei über 30-jährige" and "två
-    /// drygt 30-åriga" stay counts. Never link words ("dos de treinta años", "8 from 20 years old") or common words
-    /// ("2 or more 30-year-olds"). Fails closed whatever the second number is.
+    /// about a 30 year old". Approximate words and hedge phrases are skipped before a joiner ("12 like or 30"), after
+    /// it and after an article (`skippingQualifiers`); with no joiner only hedges (`hedgeWords`), so "zwei über
+    /// 30-jährige" and "två drygt 30-åriga" stay counts. Never link words ("dos de treinta años", "8 from 20 years
+    /// old") or common words ("2 or more 30-year-olds"). Fails closed whatever the second number is.
     private static func startsRangeOfAges(in tokens: [Token], from start: Int) -> Bool {
         func skipped(from position: Int, hedgesOnly: Bool = false) -> Int {
             skippingQualifiers(from: position, in: tokens, commonWords: false, linkWords: false, hedgesOnly: hedgesOnly)
         }
-        var position = skipped(from: start, hedgesOnly: true)
+        let broad = skipped(from: start)
+        let joined = broad < tokens.count && rangeJoiners.contains(tokens[broad].word)
+        var position = joined ? broad : skipped(from: start, hedgesOnly: true)
         if position < tokens.count, rangeJoiners.contains(tokens[position].word) { position = skipped(from: position + 1) }
         if position < tokens.count, articles.contains(tokens[position].word) { position = skipped(from: position + 1) }
         guard position < tokens.count else { return false }

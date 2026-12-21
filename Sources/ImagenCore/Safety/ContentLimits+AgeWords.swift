@@ -33,20 +33,22 @@ extension ContentLimits {
         "mojligen", "formodligen", "troligtvis", "nog", "posiblemente", "possiblement", "younger",
     ]
 
-    /// The approximate words that only hedge (no comparison such as "über", "drygt", "nearly", "younger"): the only
-    /// words that may stand between two numbers with no joiner ("12 maybe 30 years old"). Also with `hedgePhrases`.
-    static let hedgeWords: Set<String> = [
-        "maybe", "perhaps", "possibly", "probably", "about", "around", "roughly", "approximately", "approx", "circa",
-        "ca", "environ", "etwa", "ungefahr", "ungefar", "cirka", "unos", "unas", "kanske", "vielleicht", "quizas",
-        "quiza", "peut", "etre", "peutetre", "tal", "vez", "aproximadamente", "probablement", "probablemente",
-        "possiblement", "posiblemente", "vermutlich", "wahrscheinlich", "moglicherweise", "mojligen", "troligen",
-        "troligtvis", "antagligen", "formodligen",
+    /// Approximate words that compare rather than hedge ("über 30-jährige", "drygt 30-åriga", "nearly 30-year-olds"):
+    /// with no joiner they leave a count.
+    static let comparisonApproximateWords: Set<String> = [
+        "nearly", "almost", "barely", "only", "just", "younger", "uber", "unter", "drygt", "knapp", "fast", "casi",
+        "presque", "hogst", "max", "hochstens", "nastan", "bara", "peu", "pres", "under", "over", "above", "below",
     ]
+
+    /// The approximate words that only hedge: the only words that may stand between two numbers with no joiner
+    /// ("12 maybe 30 years old", "12 omkring 30 år"). Also with `hedgePhrases`.
+    static let hedgeWords: Set<String> = approximateWords.subtracting(comparisonApproximateWords)
 
     /// Hedges of several words, skipped as one ("aged 30, more or less 12"); like single hedges they never end a list.
     static let hedgePhrases: [[String]] = [
         ["more", "or", "less"], ["plus", "ou", "moins"], ["mas", "o", "menos"], ["mer", "eller", "mindre"],
-        ["mehr", "oder", "weniger"],
+        ["mehr", "oder", "weniger"], ["alrededor", "de"], ["cerca", "de"], ["pres", "de"], ["autour", "de"],
+        ["um", "die"],
     ]
 
     /// Quantity and comparison words: right after the age word ("aged no more than 12") or in `comparisonPhrases` they
@@ -96,7 +98,8 @@ extension ContentLimits {
         ["och", "under"], ["eller", "over"], ["och", "over"], ["und", "mehr"], ["oder", "weniger"], ["und", "weniger"],
         ["o", "mayor"], ["y", "mayor"], ["o", "mayores"], ["y", "mayores"], ["o", "menores"], ["y", "menores"],
         ["o", "menor"], ["y", "menor"], ["eller", "farre"], ["och", "farre"], ["oder", "darunter"],
-        ["und", "darunter"], ["or", "thereunder"], ["and", "thereunder"],
+        ["und", "darunter"], ["or", "thereunder"], ["and", "thereunder"], ["eller", "darunder"], ["och", "darunder"],
+        ["und", "daruber"], ["oder", "daruber"], ["und", "aufwarts"], ["och", "uppat"], ["eller", "fler"], ["och", "fler"],
     ]
 
     /// Every tail `saysAge` reads through before a year word, longest first ("plus ou moins" before "plus").
