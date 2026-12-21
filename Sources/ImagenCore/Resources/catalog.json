@@ -161,6 +161,79 @@
           "sha256": "5903c1bcd2bf5853a5d0ba7c6bb09534cc4631f5845fd5918d59d6b64e0efe50"
         }
       ]
+    },
+    {
+      "id": "transformer-9b-bf16",
+      "role": "transformer",
+      "repo": "black-forest-labs/FLUX.2-klein-9B",
+      "revision": "1498bcb8aaebb230bae82c34b02ecc4087beebac",
+      "installPath": "black-forest-labs/FLUX.2-klein-9B-klein9b-bf16",
+      "files": [
+        {
+          "path": "model_index.json",
+          "size": 446,
+          "sha256": "51a76cb1cf3ed37423a1128c79c22faee8e6fbe7f5aaeb737f0a258930dbaac0"
+        },
+        {
+          "path": "flux-2-klein-9b.safetensors",
+          "size": 18157185168,
+          "sha256": "0975d6b77b5f510b99547d6724a208e36527df654e8f6134f59ece3f9f30da58"
+        }
+      ]
+    },
+    {
+      "id": "text-encoder-8b-8bit",
+      "role": "textEncoder",
+      "repo": "lmstudio-community/Qwen3-8B-MLX-8bit",
+      "revision": "fea44fa66d05dd6b86ed0e1b382369b2c7464fd3",
+      "installPath": "text-encoders/qwen3-8b-8bit",
+      "files": [
+        {
+          "path": "added_tokens.json",
+          "size": 707,
+          "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680"
+        },
+        {
+          "path": "config.json",
+          "size": 939,
+          "sha256": "832ead741bde5416c55562ed5e11fc05ac3522d74eadb6b50a03bbf00172c624"
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "size": 77670,
+          "sha256": "1acea2513ccbe58e9243de471fabc0a8a9c2080795cc70a5728ede3e1050aef7"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 613,
+          "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 10219,
+          "sha256": "8e7dd4250db58b2a29792562d727b2715dc0fe79a94b446caa4c07db39eceba6"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 11422654,
+          "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        },
+        {
+          "path": "model-00001-of-00002.safetensors",
+          "size": 5323107680,
+          "sha256": "2611c4308558068ad4eb1dcb03a856b1201eff0b926d78e598cfbec7cabeec12"
+        },
+        {
+          "path": "model-00002-of-00002.safetensors",
+          "size": 3379941058,
+          "sha256": "4f88f8bcb9cfba739d2bbba2397041ecc97825c79cd05f7a514c68dfa6582708"
+        }
+      ]
     }
   ],
   "variants": [
@@ -284,7 +357,8 @@
         "remove",
         "instruct",
         "extend"
-      ]
+      ],
+      "family": "klein4B"
     },
     {
       "id": "flux2-klein-4b-q8",
@@ -421,7 +495,8 @@
         "remove",
         "instruct",
         "extend"
-      ]
+      ],
+      "family": "klein4B"
     },
     {
       "id": "flux2-klein-4b-bf16",
@@ -563,7 +638,293 @@
         "remove",
         "instruct",
         "extend"
-      ]
+      ],
+      "family": "klein4B"
+    },
+    {
+      "id": "flux2-klein-9b-q8",
+      "displayName": "FLUX.2 Klein 9B (8-bit)",
+      "quantization": "q8",
+      "licence": "FLUX Non-Commercial",
+      "licenceURL": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B/blob/1498bcb8aaebb230bae82c34b02ecc4087beebac/LICENSE.md",
+      "componentIDs": [
+        "transformer-9b-bf16",
+        "vae",
+        "text-encoder-8b-8bit"
+      ],
+      "peaks": [
+        {
+          "kind": "improve",
+          "side": 0,
+          "bytes": 13791049032
+        },
+        {
+          "kind": "create",
+          "side": 512,
+          "bytes": 24391553535
+        },
+        {
+          "kind": "create",
+          "side": 768,
+          "bytes": 26401870185
+        },
+        {
+          "kind": "create",
+          "side": 1024,
+          "bytes": 31070245405
+        },
+        {
+          "kind": "create",
+          "side": 1536,
+          "bytes": 45036560895
+        },
+        {
+          "kind": "create",
+          "side": 2048,
+          "bytes": 65094201495
+        },
+        {
+          "kind": "replace",
+          "side": 512,
+          "bytes": 25522868765
+        },
+        {
+          "kind": "replace",
+          "side": 768,
+          "bytes": 27288468545
+        },
+        {
+          "kind": "replace",
+          "side": 1024,
+          "bytes": 33410534435
+        },
+        {
+          "kind": "replace",
+          "side": 1536,
+          "bytes": 54106844225
+        },
+        {
+          "kind": "replace",
+          "side": 2048,
+          "bytes": 75641154745
+        },
+        {
+          "kind": "instruct",
+          "side": 512,
+          "bytes": 24744157635
+        },
+        {
+          "kind": "instruct",
+          "side": 768,
+          "bytes": 28138164615
+        },
+        {
+          "kind": "instruct",
+          "side": 1024,
+          "bytes": 33335578805
+        },
+        {
+          "kind": "instruct",
+          "side": 1536,
+          "bytes": 45795775095
+        },
+        {
+          "kind": "instruct",
+          "side": 2048,
+          "bytes": 66687074545
+        },
+        {
+          "kind": "reference",
+          "side": 512,
+          "bytes": 33984405805
+        },
+        {
+          "kind": "reference",
+          "side": 768,
+          "bytes": 33984405805
+        },
+        {
+          "kind": "reference",
+          "side": 1024,
+          "bytes": 33984405805
+        },
+        {
+          "kind": "extend",
+          "side": 512,
+          "bytes": 24976973675
+        },
+        {
+          "kind": "extend",
+          "side": 768,
+          "bytes": 28512620335
+        },
+        {
+          "kind": "extend",
+          "side": 1024,
+          "bytes": 34349543605
+        },
+        {
+          "kind": "extend",
+          "side": 1536,
+          "bytes": 54149401665
+        }
+      ],
+      "defaultSteps": 4,
+      "tasks": [
+        "create",
+        "replace",
+        "remove",
+        "instruct",
+        "extend"
+      ],
+      "needsAccount": true,
+      "family": "klein9B",
+      "provisionalPeaks": true
+    },
+    {
+      "id": "flux2-klein-9b-bf16",
+      "displayName": "FLUX.2 Klein 9B (bf16)",
+      "quantization": "bf16",
+      "licence": "FLUX Non-Commercial",
+      "licenceURL": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B/blob/1498bcb8aaebb230bae82c34b02ecc4087beebac/LICENSE.md",
+      "componentIDs": [
+        "transformer-9b-bf16",
+        "vae",
+        "text-encoder-8b-8bit"
+      ],
+      "peaks": [
+        {
+          "kind": "improve",
+          "side": 0,
+          "bytes": 13791049032
+        },
+        {
+          "kind": "create",
+          "side": 512,
+          "bytes": 34412685512
+        },
+        {
+          "kind": "create",
+          "side": 768,
+          "bytes": 37444954672
+        },
+        {
+          "kind": "create",
+          "side": 1024,
+          "bytes": 42781817272
+        },
+        {
+          "kind": "create",
+          "side": 1536,
+          "bytes": 56086997342
+        },
+        {
+          "kind": "create",
+          "side": 2048,
+          "bytes": 68015900992
+        },
+        {
+          "kind": "replace",
+          "side": 512,
+          "bytes": 34171001302
+        },
+        {
+          "kind": "replace",
+          "side": 768,
+          "bytes": 37451221372
+        },
+        {
+          "kind": "replace",
+          "side": 1024,
+          "bytes": 42252265702
+        },
+        {
+          "kind": "replace",
+          "side": 1536,
+          "bytes": 60607253732
+        },
+        {
+          "kind": "replace",
+          "side": 2048,
+          "bytes": 82061815072
+        },
+        {
+          "kind": "instruct",
+          "side": 512,
+          "bytes": 36020857272
+        },
+        {
+          "kind": "instruct",
+          "side": 768,
+          "bytes": 39622429232
+        },
+        {
+          "kind": "instruct",
+          "side": 1024,
+          "bytes": 45391849792
+        },
+        {
+          "kind": "instruct",
+          "side": 1536,
+          "bytes": 55166380352
+        },
+        {
+          "kind": "instruct",
+          "side": 2048,
+          "bytes": 77602507192
+        },
+        {
+          "kind": "reference",
+          "side": 512,
+          "bytes": 44214966532
+        },
+        {
+          "kind": "reference",
+          "side": 768,
+          "bytes": 44214966532
+        },
+        {
+          "kind": "reference",
+          "side": 1024,
+          "bytes": 44214966532
+        },
+        {
+          "kind": "reference",
+          "side": 1536,
+          "bytes": 57485965722
+        },
+        {
+          "kind": "extend",
+          "side": 512,
+          "bytes": 36354005132
+        },
+        {
+          "kind": "extend",
+          "side": 768,
+          "bytes": 39328479432
+        },
+        {
+          "kind": "extend",
+          "side": 1024,
+          "bytes": 45121125962
+        },
+        {
+          "kind": "extend",
+          "side": 1536,
+          "bytes": 60656057632
+        }
+      ],
+      "defaultSteps": 4,
+      "tasks": [
+        "create",
+        "replace",
+        "remove",
+        "instruct",
+        "extend"
+      ],
+      "needsAccount": true,
+      "family": "klein9B",
+      "provisionalPeaks": true
     }
   ]
 }

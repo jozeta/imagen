@@ -48,18 +48,21 @@ final class ModelCatalogTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q8"))), 8_334_214_451)
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-bf16"))), 12_207_662_733)
-        let all = catalog.components.flatMap(\.files).reduce(Int64(0)) { $0 + $1.size }
+        let fourB = catalog.variants.filter { $0.family == .klein4B }.flatMap(catalog.components(of:))
+        let all = Dictionary(fourB.map { ($0.id, $0) }) { first, _ in first }.values.flatMap(\.files)
+            .reduce(Int64(0)) { $0 + $1.size }
         XCTAssertEqual(all, 18_362_618_913)
     }
 
     func testBundledVariantsAreKleinWithEveryTask() {
         let catalog = ModelCatalog.bundled
-        XCTAssertEqual(catalog.variants.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"])
+        let fourB = catalog.variants.filter { $0.family == .klein4B }
+        XCTAssertEqual(fourB.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"])
         for variant in catalog.variants {
             XCTAssertEqual(variant.tasks, Set(ImageTask.allCases))
             XCTAssertEqual(variant.defaultSteps, 4)
-            XCTAssertEqual(variant.licence, "Apache-2.0")
         }
+        for variant in fourB { XCTAssertEqual(variant.licence, "Apache-2.0") }
     }
 
     /// Extend's peaks from the spike (`2026-12-21-extend-canvas-design.md`), written out.
