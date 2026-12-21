@@ -88,24 +88,40 @@ extension ContentLimits {
     /// bound words ("12 or more years old", "12 and upwards years", "12 eller uppåt år", "12 oder aufwärts Jahre",
     /// "12 o más años", "12 ou plus ans"), folded like the prompt. Before another number they are a count ("2 or more
     /// 30-year-olds"), as `saysAge` only skips them on the way to a year or age word.
-    static let ageBoundTails: [[String]] = {
-        let languages: [(joiners: [String], bounds: [String])] = [
-            (["or", "and"], ["more", "less", "older", "younger", "over", "under", "above", "below", "up", "upward",
-                             "upwards", "fewer", "thereunder", "thereabove"]),
-            (["eller", "och"], ["mer", "mindre", "äldre", "yngre", "över", "under", "uppåt", "fler", "färre",
-                                "därunder", "däröver"]),
-            (["oder", "und"], ["mehr", "weniger", "älter", "jünger", "darunter", "darüber", "aufwärts", "drunter",
-                               "drüber"]),
-            (["o", "y"], ["más", "menos", "mayor", "mayores", "menor", "menores"]),
-            (["ou", "et"], ["plus", "moins"]),
+    static let ageBoundTails: [[String]] = boundTails(downward: false) + downwardBoundTails + [["plus"]] // "12 plus"
+
+    /// The bounds that reach down to any age ("30 or younger years old", "30 oder drunter Jahre", "30 o menos años"):
+    /// they take in minors whatever the number.
+    static let downwardBoundTails: [[String]] = boundTails(downward: true)
+
+    /// One language's joiners ("or", "and") and its bound words, upward and downward.
+    private struct BoundWords {
+        let joiners: [String]
+        let upward: [String]
+        let downward: [String]
+
+        init(_ joiners: [String], _ upward: [String], _ downward: [String]) {
+            (self.joiners, self.upward, self.downward) = (joiners, upward, downward)
+        }
+    }
+
+    private static func boundTails(downward: Bool) -> [[String]] {
+        let languages = [
+            BoundWords(["or", "and"], ["more", "older", "over", "above", "up", "upward", "upwards", "thereabove"],
+                       ["less", "younger", "under", "below", "fewer", "thereunder", "down", "downward", "downwards"]),
+            BoundWords(["eller", "och"], ["mer", "äldre", "över", "uppåt", "fler", "däröver"],
+                       ["mindre", "yngre", "under", "färre", "därunder", "nedåt", "neråt"]),
+            BoundWords(["oder", "und"], ["mehr", "älter", "darüber", "aufwärts", "drüber"],
+                       ["weniger", "jünger", "darunter", "drunter", "abwärts"]),
+            BoundWords(["o", "y"], ["más", "mayor", "mayores"], ["menos", "menor", "menores"]),
+            BoundWords(["ou", "et"], ["plus"], ["moins"]),
         ]
-        let pairs = languages.flatMap { language in
+        return languages.flatMap { language in
             language.joiners.flatMap { joiner in
-                language.bounds.map { [joiner, ContentLimits.words(in: $0)[0]] }
+                (downward ? language.downward : language.upward).map { [joiner, ContentLimits.words(in: $0)[0]] }
             }
         }
-        return pairs + [["plus"]] // "12 plus years old"
-    }()
+    }
 
     /// Every tail `saysAge` reads through before a year word, longest first ("plus ou moins" before "plus").
     static let ageTails: [[String]] = (hedgePhrases + ageHedgeTails + ageBoundTails).sorted { $0.count > $1.count }

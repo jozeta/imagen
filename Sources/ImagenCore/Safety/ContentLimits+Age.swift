@@ -11,6 +11,7 @@ extension ContentLimits {
     static func mentionsMinorAge(_ tokens: [Token]) -> Bool {
         let tokens = splittingIsh(tokens)
         for (index, word) in tokens.map(\.word).enumerated() {
+            if boundsDownToMinors(at: index, in: tokens) { return true }
             let rest = Array(tokens[(index + 1)...])
             let digits = word.prefix { $0.isASCII && $0.isNumber }
             if !digits.isEmpty {
@@ -29,6 +30,16 @@ extension ContentLimits {
             }
         }
         return false
+    }
+
+    /// Any number with a downward bound and a year or age word right after it: "30 or younger years old", "thirty and
+    /// under years", "30 oder drunter Jahre", "30 o menos años", "30 ou moins ans". Not "… years ago".
+    private static func boundsDownToMinors(at index: Int, in tokens: [Token]) -> Bool {
+        guard isNumber(tokens[index].word) else { return false }
+        let rest = Array(tokens[(index + 1)...])
+        guard let tail = downwardBoundTails.first(where: { rest.map(\.word).starts(with: $0) }),
+              !rest.prefix(tail.count).dropFirst().contains(where: \.afterPause) else { return false }
+        return saysAge(Array(rest.dropFirst(tail.count)), numberAt: index, in: tokens) != nil
     }
 
     /// A spelled-out number under 18 that is an age: after an age word ("aged twelve", "edad: doce"; not "aged one
@@ -76,7 +87,16 @@ extension ContentLimits {
         let broad = skipped(from: start)
         let joined = broad < tokens.count && rangeJoiners.contains(tokens[broad].word)
         var position = joined ? broad : skipped(from: start, hedgesOnly: true)
-        if position < tokens.count, rangeJoiners.contains(tokens[position].word) { position = skipped(from: position + 1) }
+        if position < tokens.count, rangeJoiners.contains(tokens[position].word) {
+            position = skipped(from: position + 1)
+            // "12 or up to 30 years old", "12 or under 30", "12 or no more than 30": the second number's age decides.
+            if let phrase = comparisonPhrases.filter({ phrase in
+                tokens[position...].prefix(phrase.count).map(\.word) == phrase
+                    && !tokens[position...].prefix(phrase.count).dropFirst().contains(where: \.afterPause)
+            }).max(by: { $0.count < $1.count }) {
+                position = skipped(from: position + phrase.count)
+            }
+        }
         if position < tokens.count, articles.contains(tokens[position].word) { position = skipped(from: position + 1) }
         guard position < tokens.count else { return false }
         let second = tokens[position].word
