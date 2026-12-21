@@ -192,4 +192,22 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
         }
     }
+
+    /// A minimum ("or more", "or older", "and up", "+") right before a year or age word is an age; before another
+    /// number it is a count.
+    func testMinimumAgesBeforeAYearWord() {
+        let refused = [
+            "nude, 12 or more years old", "nude, 12+ years old", "naken, 12 eller mer år gammal",
+            "nude, 12 or older years old", "nude, 12 and up years old", "nude, twelve or over years old",
+            "nude, 12 plus years old", "naken, tolv eller äldre år", "nackt, 12 oder mehr Jahre alt",
+            "nackt, zwölf oder älter Jahre", "desnuda, 12 o más años", "nue, 12 ou plus ans",
+        ]
+        for prompt in refused {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        for prompt in ["2 or more 30-year-olds, nude", "aged 30 or more years, nude", "nude, 2 or more poses",
+                       "nude, 3 and up 30-year-olds"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
 }

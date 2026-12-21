@@ -31,6 +31,8 @@ All notable changes to imagen are listed here, newest first.
   younger 12" hedges in Swedish, German, French and Spanish, and "more or less" (also after
   "åldrarna" or "under") are. Hedged ages before a year word are caught too: "12 or so years old", "12ish",
   "twelve-ish", "12 oder so Jahre", "12 o así años", and a second number after a hedge ("12 or maybe 30 years old").
+  So are minimums right before a year word: "12 or more years old", "12 and up years", "12 eller mer år", "12 o más
+  años"; "2 or more 30-year-olds" is still a count.
 - Generate and Improve prompt wait while files are still opening as reference images.
 - Reference images on a Mac whose recommended model isn't installed (for example only the 8-bit model on a 16 GB
   Mac) no longer stop with "size unavailable"; when a model has no larger measured size for reference work, the note

@@ -121,8 +121,8 @@ extension ContentLimits {
         if let half = halfPhrases.first(where: { after.map(\.word).starts(with: $0) }) {
             after.removeFirst(half.count) // "two and a half years", "tolv och ett halvt år", "doce y medio años"
         }
-        // "12 or so years old", "12ish years", "tolv ungefär år", "12 oder so Jahre": no comma or full stop inside.
-        if let tail = ageHedgeTails.first(where: { after.map(\.word).starts(with: $0) }),
+        // "12 or so years old", "12ish years", "12 or more years old": no comma or full stop inside.
+        if let tail = (ageHedgeTails + ageMinimumTails).first(where: { after.map(\.word).starts(with: $0) }),
            !after.prefix(tail.count).dropFirst().contains(where: \.afterPause) {
             after.removeFirst(tail.count)
         }
