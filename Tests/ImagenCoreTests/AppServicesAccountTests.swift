@@ -17,16 +17,19 @@ extension AppServicesTests {
         return (gated, variants[2])
     }
 
-    func signedInAccount() throws -> HuggingFaceAccount {
+    func signedInAccount() async throws -> HuggingFaceAccount {
         let store = InMemoryTokenStore()
         try store.save(try HuggingFaceToken(validating: Self.accountToken))
-        return HuggingFaceAccount(store: store) { _ in .unreachable }
+        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
+        await account.refresh()
+        return account
     }
 
-    func testAGatedModelNeedsSigningInFirst() throws {
+    func testAGatedModelNeedsSigningInFirst() async throws {
         let (fixture, gated) = try gatedFixture()
         StubProtocol.reset { _ in .body(status: 500, data: Data()) }
         let services = makeServices(fixture)
+        await services.account.refresh()
         XCTAssertFalse(services.account.isSignedIn)
         XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
         XCTAssertThrowsError(try services.download(gated)) { XCTAssertEqual($0 as? SettingsError, .needsAccount) }
@@ -39,7 +42,7 @@ extension AppServicesTests {
         let (fixture, gated) = try gatedFixture()
         let contents = fixture.contents
         StubProtocol.reset { request in .body(status: 200, data: contents[request.url!.lastPathComponent] ?? Data()) }
-        let services = makeServices(fixture, account: try signedInAccount())
+        let services = makeServices(fixture, account: try await signedInAccount())
         let row = try XCTUnwrap(services.modelRows.first { $0.id == gated.id })
         XCTAssertEqual(row.action, .download(bytes: Int64(contents["weights-2.bin"]!.count)))
         XCTAssertTrue(row.badges.contains(.needsAccount))
@@ -54,7 +57,7 @@ extension AppServicesTests {
     func testARefusedGatedDownloadOffersTheModelPage() async throws {
         let (fixture, gated) = try gatedFixture()
         StubProtocol.reset { _ in .body(status: 403, data: Data()) }
-        let services = makeServices(fixture, account: try signedInAccount())
+        let services = makeServices(fixture, account: try await signedInAccount())
         try services.download(gated)
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
         XCTAssertEqual(services.downloadFailure(for: gated),
@@ -70,24 +73,49 @@ extension AppServicesTests {
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
     }
 
-    func testSigningOutTurnsAGatedModelBackToNeedsAccount() throws {
+    func testSigningOutTurnsAGatedModelBackToNeedsAccount() async throws {
         let (fixture, gated) = try gatedFixture()
-        let services = makeServices(fixture, account: try signedInAccount())
+        let services = makeServices(fixture, account: try await signedInAccount())
         XCTAssertNotEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
         XCTAssertNil(services.account.remove())
         XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
         XCTAssertThrowsError(try services.download(gated)) { XCTAssertEqual($0 as? SettingsError, .needsAccount) }
     }
 
-    func testTheBannerAsksToSignInForAGatedModel() throws {
+    func testTheBannerAsksToSignInForAGatedModel() async throws {
         let (fixture, gated) = try gatedFixture()
         let signedOut = makeServices(fixture)
+        await signedOut.account.refresh()
         let banner = signedOut.banner(for: .generate, reason: .noModel(recommended: gated))
         XCTAssertEqual(banner.action, .signIn)
         XCTAssertEqual(banner.message, "Generate Image needs \(gated.displayName), which needs a Hugging Face "
                            + "account. Sign in to Hugging Face in Settings → General, then download it.")
 
-        let signedIn = makeServices(fixture, account: try signedInAccount())
+        let signedIn = makeServices(fixture, account: try await signedInAccount())
         XCTAssertEqual(signedIn.banner(for: .generate, reason: .noModel(recommended: gated)).action, .download(gated))
+    }
+
+    /// Before the Keychain is read (launch), a gated download reads it first, off the main actor.
+    func testAGatedDownloadBeforeTheStoreIsReadReadsItFirst() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .body(status: 500, data: Data()) }
+        let services = makeServices(fixture)
+        XCTAssertEqual(services.account.status, .unknown)
+        XCTAssertNoThrow(try services.download(gated))
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertEqual(services.account.status, .signedOut)
+        XCTAssertEqual(services.downloadFailure(for: gated),
+                       "Sign in to Hugging Face in Settings → General to download this model.")
+        XCTAssertTrue(StubProtocol.requests.isEmpty)
+
+        let store = InMemoryTokenStore()
+        try store.save(try HuggingFaceToken(validating: Self.accountToken))
+        let contents = fixture.contents
+        StubProtocol.reset { request in .body(status: 200, data: contents[request.url!.lastPathComponent] ?? Data()) }
+        let signedIn = makeServices(fixture, account: HuggingFaceAccount(store: store) { _ in .unreachable })
+        try signedIn.download(gated)
+        try await waitFor({ signedIn.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertEqual(signedIn.account.status, .signedIn(name: nil))
+        XCTAssertEqual(signedIn.installed.map(\.id), [gated.id])
     }
 }

@@ -37,7 +37,7 @@ public extension AppServices {
             return FeatureBannerContent(message: StudioState.uncheckedMessage(feature, model: recommended),
                                         action: .checkModels, downloadFraction: nil)
         }
-        if recommended.needsAccount == true, !account.isSignedIn {
+        if recommended.needsAccount == true, account.isSignedOut {
             return FeatureBannerContent(message: StudioState.signInMessage(feature, model: recommended), action: .signIn,
                                         downloadFraction: nil)
         }

@@ -8,6 +8,8 @@ struct AccountSettingsSection: View {
     let account: HuggingFaceAccount
     @State private var tokenText = ""
     @State private var message: String?
+    /// Counts Save and Remove presses, so a Save overtaken by a newer one doesn't change the message.
+    @State private var actions = 0
 
     var body: some View {
         LGSettingsSection("Hugging Face account",
@@ -16,6 +18,7 @@ struct AccountSettingsSection: View {
             LGSettingsRow("Account", description: account.statusText) {
                 if account.isSignedIn {
                     Button("Remove") {
+                        actions += 1
                         message = account.remove()
                         tokenText = ""
                     }
@@ -54,11 +57,15 @@ struct AccountSettingsSection: View {
 
     private func save() {
         guard !account.isChecking else { return }
+        actions += 1
+        let mine = actions
         let text = tokenText
         Task { @MainActor in
-            message = await account.save(text)
+            let result = await account.save(text)
+            guard mine == actions else { return }
+            message = result
             // Saved (checked or not): don't keep the token in the field.
-            if account.isSignedIn, message == nil || message == HuggingFaceAccount.unreachableMessage { tokenText = "" }
+            if account.isSignedIn, result == nil || result == HuggingFaceAccount.unreachableMessage { tokenText = "" }
         }
     }
 }

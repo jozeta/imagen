@@ -18,6 +18,8 @@ struct SettingsView: View {
                 .tag(SettingsNavigation.Tab.models)
         }
         .onAppear { services.refreshInstalled() }
+        // The Keychain is read here, off the main actor, never at launch.
+        .task { await services.account.refresh() }
     }
 }
 

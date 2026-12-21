@@ -206,17 +206,26 @@ public enum SettingsError: Error, Equatable, Sendable {
 
     /// Starts downloading the model (Settings → Models, or the studio's banner); progress shows in `downloads`.
     /// Nothing happens if it is installed or downloading already. Refused while a job runs, and for a model marked
-    /// "Needs account" while no one is signed in to Hugging Face.
+    /// "Needs account" while no one is signed in to Hugging Face. Before the Keychain has been read (`.unknown`), such
+    /// a download reads it first (off the main actor) and ends with the sign-in message when there is no token.
     public func download(_ variant: ModelVariant) throws {
         guard !isJobRunning else { throw SettingsError.jobRunning }
-        guard variant.needsAccount != true || account.isSignedIn else { throw SettingsError.needsAccount }
+        let gated = variant.needsAccount == true
+        guard !gated || !account.isSignedOut else { throw SettingsError.needsAccount }
         guard downloads[variant.id] == nil, !store.isInstalled(variant, in: catalog) else { return }
         let token = UUID()
         downloads[variant.id] = 0
         downloadFailures[variant.id] = nil
         modelPages[variant.id] = nil
-        let (downloader, catalog) = (downloader, catalog)
+        let (downloader, catalog, account) = (downloader, catalog, account)
         let task = Task { [weak self] in
+            if gated, !account.isSignedIn {
+                await account.refresh()
+                guard account.isSignedIn else {
+                    self?.downloadEnded(variant, token: token, failure: SettingsError.needsAccount)
+                    return
+                }
+            }
             let (stream, progress) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
             let consumer = Task { @MainActor [weak self] in
                 for await fraction in stream { self?.progressed(variant.id, token: token, fraction: fraction) }
@@ -252,6 +261,8 @@ public enum SettingsError: Error, Equatable, Sendable {
         switch failure {
         case nil, DownloadError.cancelled?, is CancellationError:
             break
+        case let error as SettingsError:
+            downloadFailures[variant.id] = StudioState.message(for: error)
         case let error as DownloadError:
             downloadFailures[variant.id] = StudioState.message(for: error)
             if case let .needsAccess(repo) = error { modelPages[variant.id] = ModelDownloader.modelPage(repo: repo) }

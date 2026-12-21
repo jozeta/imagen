@@ -120,10 +120,11 @@ extension AppServicesTests {
         try await waitFor({ !services.isBusy }, timeout: .seconds(5))
     }
 
-    func testAModelThatNeedsAnAccountIsNotDownloaded() throws {
+    func testAModelThatNeedsAnAccountIsNotDownloaded() async throws {
         let fixture = try makeFixture()
         StubProtocol.reset { _ in .body(status: 500, data: Data()) }
         let services = makeServices(fixture)
+        await services.account.refresh()
         var gated = try variant("flux2-klein-4b-bf16", fixture)
         gated.needsAccount = true
         XCTAssertThrowsError(try services.download(gated)) { XCTAssertEqual($0 as? SettingsError, .needsAccount) }

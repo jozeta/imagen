@@ -51,6 +51,11 @@ struct FeatureBanner: View {
         .accessibilityLabel("\(feature.displayName) is turned off")
         // A refusal is about the model it was for (a tier change can recommend another).
         .onChange(of: recommended?.id) { refusal = nil }
+        // Whether to ask for signing in depends on a stored token: read the Keychain (off the main actor) only for a
+        // model marked "Needs account".
+        .task(id: recommended?.id) {
+            if recommended?.needsAccount == true, services.account.status == .unknown { await services.account.refresh() }
+        }
     }
 
     @ViewBuilder private func buttons(_ action: FeatureBannerContent.Action) -> some View {
