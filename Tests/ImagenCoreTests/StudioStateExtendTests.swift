@@ -155,4 +155,23 @@ final class StudioStateExtendTests: XCTestCase {
         XCTAssertEqual(StudioState.historyLabel(item(.extend, "a pier", .wider)), "a pier")
         XCTAssertEqual(StudioState.historyLabel(item(.remove, "")), "Image")
     }
+
+    func testADisabledLayoutSaysWhy() {
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.wider, reason: .alreadyThatShape),
+                       "This image is already 16:9 or wider.")
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.taller, reason: .alreadyThatShape),
+                       "This image is already 9:16 or taller.")
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.square, reason: .alreadyThatShape),
+                       "This image is already square.")
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.taller, reason: .imageTooThin),
+                       "This image is too wide and thin to grow this way.")
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.wider, reason: .imageTooThin),
+                       "This image is too tall and thin to grow this way.")
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.zoomOut, reason: .imageTooThin),
+                       "This image is too thin to grow this way.")
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.zoomOut, reason: .imageTooSmall),
+                       "This image is too small to extend: it needs at least 64 pixels on each side.")
+        XCTAssertEqual(StudioState.extendGrowthLabel(CGSize(width: 1820, height: 1024)),
+                       "The image will grow to 1820 × 1024.")
+    }
 }

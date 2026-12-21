@@ -2,9 +2,9 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// Below the edit canvas: Replace, Remove or Instruct; the brush (tool, size, undo, clear) for the masked edits; the
-/// text for the edit and the button that runs it (⌘↩). The brush keys ([ ] E) are handled by the canvas, ⌘Z by the
-/// app's Edit menu (`EditKeys` decides what each does).
+/// Below the edit canvas: Replace, Remove, Instruct or Extend; the brush (tool, size, undo, clear) for the masked
+/// edits, or Extend's layouts; the text for the edit and the button that runs it (⌘↩). The brush keys ([ ] E) are
+/// handled by the canvas, ⌘Z by the app's Edit menu (`EditKeys` decides what each does).
 struct EditToolbar: View {
     @Bindable var state: StudioState
     /// "Edits by instruction work at about … megapixels." for this Mac; nil when it can't edit.
@@ -20,12 +20,15 @@ struct EditToolbar: View {
             }
             if let note = state.sizeNote {
                 LGChip(note)
+            } else if let note = state.extendNote {
+                LGChip(note)
             }
             HStack(spacing: LadaGlass.Spacing.s) {
                 Picker("Edit", selection: $state.editTask) {
                     segment("Replace", .replace)
                     segment("Remove", .remove)
                     segment("Instruct", .instruct)
+                    segment("Extend", .extend)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -38,7 +41,13 @@ struct EditToolbar: View {
                     .buttonStyle(.lg(.ghost))
                     .accessibilityHint("Opens another image to edit. Command-O.")
             }
-            if state.editTask != .instruct {
+            switch state.editTask {
+            case .extend:
+                ExtendLayoutButtons(state: state)
+                    .disabled(!available || state.isRunning)
+            case .instruct:
+                EmptyView()
+            case .create, .replace, .remove:
                 brushControls
                     .disabled(!available)
             }
@@ -54,7 +63,8 @@ struct EditToolbar: View {
                     .accessibilityLabel(fieldLabel)
                     .onSubmit { state.edit() }
                     .disabled(!available)
-                if state.editTask != .remove {
+                // Remove uses its own fill; Extend takes its look from the opened image.
+                if state.editTask != .remove, state.editTask != .extend {
                     StyleMenu(state: state)
                         .disabled(!available)
                 }
@@ -79,7 +89,7 @@ struct EditToolbar: View {
         }
     }
 
-    private static let editFeatures: [AppFeature] = [.replace, .remove, .instruct]
+    private static let editFeatures: [AppFeature] = [.replace, .remove, .instruct, .extend]
 
     /// The chosen edit has a model (otherwise the banner above the canvas says why).
     private var available: Bool { state.isAvailable(state.currentFeature) }
@@ -173,6 +183,44 @@ struct EditToolbar: View {
         case .instruct: return "Changes the whole image as described. Command-Return."
         case .extend: return "Grows the image to the chosen layout and draws the new area. Command-Return."
         case .create, .replace: return "Replaces what you brushed over with the description. Command-Return."
+        }
+    }
+}
+
+/// Extend's four layouts, as a labelled group of buttons: the chosen one highlighted, one the image doesn't allow greyed
+/// out with the reason as its help and hint.
+private struct ExtendLayoutButtons: View {
+    @Bindable var state: StudioState
+
+    var body: some View {
+        HStack(spacing: LadaGlass.Spacing.s) {
+            ForEach(state.extendLayouts, id: \.layout) { option in
+                let selected = state.extendLayout == option.layout
+                let help = option.unavailable.map { StudioState.extendUnavailableHelp(option.layout, reason: $0) }
+                Button { state.chooseExtendLayout(option.layout) } label: {
+                    Label(option.layout.displayName, systemImage: option.layout.symbol)
+                }
+                .buttonStyle(.lg(selected ? .primary : .ghost))
+                .disabled(option.unavailable != nil)
+                .help(help ?? "")
+                .accessibilityLabel(option.layout.displayName)
+                .accessibilityHint(help ?? "Grows the image to this layout.")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Layout")
+    }
+}
+
+private extension ExtendLayout {
+    var symbol: String {
+        switch self {
+        case .wider: return "rectangle.ratio.16.to.9"
+        case .taller: return "rectangle.ratio.9.to.16"
+        case .square: return "square"
+        case .zoomOut: return "arrow.up.left.and.arrow.down.right"
         }
     }
 }

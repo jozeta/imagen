@@ -23,8 +23,8 @@ struct HistoryStrip: View {
                     ForEach(items) { item in
                         Button { select(item) } label: { Thumbnail(url: item.file) }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(item.prompt.isEmpty ? "Image" : item.prompt)
-                            .help(item.prompt)
+                            .accessibilityLabel(StudioState.historyLabel(item))
+                            .help(item.prompt.isEmpty && item.task != .extend ? "" : StudioState.historyLabel(item))
                             .contextMenu {
                                 if item.task == .create {
                                     Button("Use again") { useAgain(item) }

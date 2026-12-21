@@ -40,6 +40,14 @@ public extension StudioState {
             restoreStyle(chosen)
             self.prompt = prompt
             improvement = Improvement(original: original, improved: prompt)
+        case let .extend(url, prompt, layout):
+            let load = loadImage
+            let image = try await Task.detached(priority: .userInitiated) { try load(url) }.value
+            mode = .edit
+            editTask = .extend
+            editPrompt = prompt
+            stageSource(image, name: url.lastPathComponent, strokes: [])
+            chooseExtendLayout(layout)
         case let .styles(url, prompt, chosen):
             mode = .create
             // Not reported: a screenshot doesn't change the user's saved choice.

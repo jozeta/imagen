@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The image being edited, fitted to the canvas, with its mask as a translucent accent overlay. In Replace and Remove
 /// a drag paints (or erases) the mask; strokes are stored in image pixels, so the mask fits the full-size image.
-/// Edit by instruction shows the image without the brush. The canvas takes keyboard focus when an image opens and
+/// Edit by instruction shows the image without the brush; Extend shows it inside a dashed outline of the size it will
+/// grow to, the new area hatched. The canvas takes keyboard focus when an image opens and
 /// when a stroke starts, and then handles the brush keys: [ and ] (size) and E (brush or eraser).
 struct EditCanvas: View {
     @Bindable var state: StudioState
@@ -17,19 +18,30 @@ struct EditCanvas: View {
     /// The pointer over the image, in view points, for the brush outline.
     @State private var pointer: CGPoint?
 
-    private var brushes: Bool { state.editTask != .instruct && !state.isRunning }
+    private var masks: Bool { state.editTask != .instruct && state.editTask != .extend }
+    private var brushes: Bool { masks && !state.isRunning }
+    /// Extend's plan for the chosen layout, while Extend is chosen.
+    private var extendPlan: ExtendGeometry? { state.editTask == .extend ? state.extendGeometry : nil }
+    /// The size the image grows to, while Extend is chosen.
+    private var growth: CGSize? { extendPlan?.finalSize }
 
     var body: some View {
         GeometryReader { proxy in
             let geometry = CanvasGeometry(imageSize: CGSize(width: source.width, height: source.height), viewSize: proxy.size)
-            let frame = geometry.imageFrame
+            let preview = extendPlan.map {
+                ExtendPreview.frames(final: $0.finalSize, original: $0.originalRect, viewSize: proxy.size)
+            }
+            let frame = preview?.image ?? geometry.imageFrame
             ZStack(alignment: .topLeading) {
+                if let preview {
+                    ExtendOutline(canvas: preview.canvas, image: preview.image)
+                }
                 Image(decorative: source, scale: 1)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: frame.width, height: frame.height)
                     .position(x: frame.midX, y: frame.midY)
-                if state.editTask != .instruct {
+                if masks {
                     MaskOverlay(strokes: shownStrokes, geometry: geometry)
                     if brushes, let pointer {
                         BrushOutline(diameter: geometry.viewLength(state.brushRadius) * 2, erasing: state.erasing)
@@ -73,6 +85,7 @@ struct EditCanvas: View {
 
     private var maskDescription: String {
         guard state.editTask != .instruct else { return "Edit by instruction changes the whole image" }
+        guard state.editTask != .extend else { return growth.map(StudioState.extendGrowthLabel) ?? "No layout fits this image" }
         switch state.strokes.count {
         case 0: return "Nothing brushed yet"
         case 1: return "1 brush stroke"
@@ -120,6 +133,49 @@ struct EditCanvas: View {
                 points = []
                 ignoringDrag = false
             }
+    }
+}
+
+/// Where the image sits in its grown canvas (`ExtendGeometry.originalRect`, in final pixels), and both fitted to the view.
+private enum ExtendPreview {
+    static func frames(final: CGSize, original: CGRect, viewSize: CGSize) -> (canvas: CGRect, image: CGRect) {
+        let fit = CanvasGeometry(imageSize: final, viewSize: viewSize)
+        let canvas = fit.imageFrame
+        let scale = canvas.width / max(final.width, 1)
+        let image = CGRect(x: canvas.minX + original.minX * scale, y: canvas.minY + original.minY * scale,
+                           width: original.width * scale, height: original.height * scale)
+        return (canvas, image)
+    }
+}
+
+/// The grown canvas: the new area hatched, a dashed outline around it. Fixed white and black (not theme tokens), as the
+/// brush outline, so it shows over the backdrop in both themes.
+private struct ExtendOutline: View {
+    let canvas: CGRect
+    let image: CGRect
+
+    var body: some View {
+        Canvas { context, _ in
+            var area = Path(canvas)
+            area.addRect(image)
+            context.clip(to: area, style: FillStyle(eoFill: true))
+            var hatch = Path()
+            for start in stride(from: canvas.minX - canvas.height, to: canvas.maxX, by: 10) {
+                hatch.move(to: CGPoint(x: start, y: canvas.maxY))
+                hatch.addLine(to: CGPoint(x: start + canvas.height, y: canvas.minY))
+            }
+            context.fill(Path(canvas), with: .color(.black.opacity(0.25)))
+            context.stroke(hatch, with: .color(.white.opacity(0.22)), lineWidth: 1)
+        }
+        .overlay {
+            Rectangle()
+                .strokeBorder(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                .background(Rectangle().strokeBorder(Color.black.opacity(0.4), lineWidth: 3))
+                .frame(width: canvas.width, height: canvas.height)
+                .position(x: canvas.midX, y: canvas.midY)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

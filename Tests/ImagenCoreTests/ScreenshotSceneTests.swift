@@ -200,5 +200,38 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertTrue(state.canUndoImprove)
         XCTAssertFalse(state.isImproving)
     }
+
+    func testReadsTheExtendScene() {
+        let image = URL(fileURLWithPath: "/photos/bench.png")
+        XCTAssertNil(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "extend"]), "needs an image")
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "extend",
+                                                          "IMAGEN_SCREENSHOT_IMAGE": image.path]),
+                       .extend(image: image, prompt: "", layout: .wider))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "extend",
+                                                          "IMAGEN_SCREENSHOT_IMAGE": image.path,
+                                                          "IMAGEN_SCREENSHOT_PROMPT": "a park at dusk",
+                                                          "IMAGEN_SCREENSHOT_LAYOUT": "zoomOut"]),
+                       .extend(image: image, prompt: "a park at dusk", layout: .zoomOut))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "extend",
+                                                          "IMAGEN_SCREENSHOT_IMAGE": image.path,
+                                                          "IMAGEN_SCREENSHOT_LAYOUT": "Wider"]),
+                       .extend(image: image, prompt: "", layout: .wider), "a bad raw value falls back to the default")
+    }
+
+    func testExtendSceneShowsTheLayoutWithoutAJob() async throws {
+        let fake = FakeJob()
+        let state = try await studio(fake)
+        try await state.stage(.extend(image: try png(), prompt: "a park", layout: .square))
+        XCTAssertEqual(state.mode, .edit)
+        XCTAssertEqual(state.editTask, .extend)
+        XCTAssertEqual(state.extendLayout, .square)
+        XCTAssertEqual(state.editPrompt, "a park")
+        XCTAssertEqual(state.strokes, [])
+        XCTAssertEqual(state.source?.width, 400)
+        XCTAssertNotNil(state.extendPreviewSize)
+        XCTAssertTrue(state.canEdit)
+        XCTAssertEqual(fake.count, 0)
+        XCTAssertEqual(state.history, [])
+    }
 }
 #endif

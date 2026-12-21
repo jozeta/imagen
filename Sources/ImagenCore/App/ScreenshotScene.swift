@@ -3,9 +3,10 @@ import Foundation
 
 /// Debug builds only: a state the window opens in for the README screenshots, so they can be taken without using the
 /// window by hand. Set with `IMAGEN_SCREENSHOT_STATE` (`edit-mask`, `edit-empty`, `no-models`, `done`, `styles`,
-/// `create-references` or `improve`); `IMAGEN_SCREENSHOT_IMAGE` names the image, `IMAGEN_SCREENSHOT_PROMPT` the
+/// `create-references`, `improve` or `extend`); `IMAGEN_SCREENSHOT_IMAGE` names the image, `IMAGEN_SCREENSHOT_PROMPT` the
 /// description, `IMAGEN_SCREENSHOT_STYLE` (a `Style` raw value) the style, `IMAGEN_SCREENSHOT_REFERENCES` the reference
-/// images (paths separated by `:`) and `IMAGEN_SCREENSHOT_ORIGINAL` the text before Improve. No scene starts a job or
+/// images (paths separated by `:`), `IMAGEN_SCREENSHOT_ORIGINAL` the text before Improve and `IMAGEN_SCREENSHOT_LAYOUT`
+/// (an `ExtendLayout` raw value, default `wider`) Extend's layout. No scene starts a job or
 /// a download. Release builds don't contain this.
 public enum ScreenshotScene: Equatable, Sendable {
     /// Edit, Replace: the image open, brushed over its lower middle (the bench in the README's photo), and what goes
@@ -24,6 +25,8 @@ public enum ScreenshotScene: Equatable, Sendable {
     case references(images: [URL], prompt: String, style: Style)
     /// Generate Image with an improved description and the way back to `original`.
     case improve(prompt: String, original: String, style: Style)
+    /// Edit, Extend: the image open with `layout` chosen (if the image allows it) and its new size outlined.
+    case extend(image: URL, prompt: String, layout: ExtendLayout)
 
     public static let stateVariable = "IMAGEN_SCREENSHOT_STATE"
     public static let imageVariable = "IMAGEN_SCREENSHOT_IMAGE"
@@ -31,6 +34,7 @@ public enum ScreenshotScene: Equatable, Sendable {
     public static let styleVariable = "IMAGEN_SCREENSHOT_STYLE"
     public static let referencesVariable = "IMAGEN_SCREENSHOT_REFERENCES"
     public static let originalVariable = "IMAGEN_SCREENSHOT_ORIGINAL"
+    public static let layoutVariable = "IMAGEN_SCREENSHOT_LAYOUT"
     /// `general` or `models`: also opens Settings on that tab.
     public static let settingsVariable = "IMAGEN_SCREENSHOT_SETTINGS"
 
@@ -64,6 +68,9 @@ public enum ScreenshotScene: Equatable, Sendable {
                                 + "reflecting warm streetlights.",
                             original: environment[originalVariable].flatMap { $0.isEmpty ? nil : $0 } ?? "a black dog",
                             style: style ?? .standard)
+        case "extend":
+            return image.map { .extend(image: $0, prompt: prompt ?? "",
+                                       layout: environment[layoutVariable].flatMap(ExtendLayout.init(rawValue:)) ?? .wider) }
         default:
             return nil
         }

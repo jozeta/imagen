@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The user-facing text: messages for failed jobs and opens, and the notes and captions the views show.
@@ -19,6 +20,26 @@ public extension StudioState {
         case .square: return "Extended to a square"
         case .zoomOut: return "Zoomed out"
         }
+    }
+
+    /// Why a layout button is greyed out (its help and accessibility hint).
+    nonisolated static func extendUnavailableHelp(_ layout: ExtendLayout, reason: ExtendUnavailable) -> String {
+        switch (reason, layout) {
+        case (.alreadyThatShape, .wider): return "This image is already 16:9 or wider."
+        case (.alreadyThatShape, .taller): return "This image is already 9:16 or taller."
+        case (.alreadyThatShape, .square): return "This image is already square."
+        case (.alreadyThatShape, .zoomOut): return "This image can't grow this way."
+        case (.imageTooThin, .wider): return "This image is too tall and thin to grow this way."
+        case (.imageTooThin, .taller): return "This image is too wide and thin to grow this way."
+        case (.imageTooThin, _): return "This image is too thin to grow this way."
+        case (.imageTooSmall, _):
+            return "This image is too small to extend: it needs at least \(Compositor.minimumSourceSide) pixels on each side."
+        }
+    }
+
+    /// The edit canvas's label while Extend previews the new size.
+    nonisolated static func extendGrowthLabel(_ size: CGSize) -> String {
+        "The image will grow to \(Int(size.width)) × \(Int(size.height))."
     }
 
     /// A history thumbnail's label: its text, or for an Extend without one the layout used.
