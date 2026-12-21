@@ -123,7 +123,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `HuggingFaceToken` (validated `hf_` + 20–200 ASCII letters/digits, redacted descriptions), `TokenStore`
   (`KeychainTokenStore` over `KeychainAPI`: data protection keychain with update-in-place; the login keychain only on
   `errSecMissingEntitlement`, where each save deletes and adds a fresh item; delete clears both; `InMemoryTokenStore`
-  for tests and screenshot runs; every store call runs on the account's serial queue, off the main actor), `HuggingFaceWhoAmI` (the Save check, no redirects) and
+  for tests and screenshot runs; writes, migration and the status reads after them run on the account's serial queue, off the main actor;
+  a download's `tokenProvider` read runs on its own and only reads), `HuggingFaceWhoAmI` (the Save check, no redirects) and
   `HuggingFaceAccount` (`AppServices.account`; `.unknown` until `refresh()` reads the store off the main actor, never
   at launch; each Save/Remove is a new generation, so a late check changes nothing). `ModelDownloader` sends
   `Authorization: Bearer` only for a `needsAccount` variant and only to `https://huggingface.co`; `FileTransfer`
@@ -134,7 +135,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading: at download
   and when a models folder is first used (`ModelCheck`); the `.imagen-complete` marker stamps each verified file's size
   and modification date, and a file whose stamp no longer matches is hashed again before it counts as installed.
-- The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
+- The only network traffic is model downloads and the optional Hugging Face token check
+  (`huggingface.co/api/whoami-v2`) when the user presses Save in Settings → General (reasoned SEC-3P-1 waiver in
+  `.claude-standards`). Removing the token cancels running downloads of `needsAccount` models.
 - Memory guard: never load a model that won't fit in free memory; use a smaller work size first
   (… → 1024 → 768 → 512), then a smaller variant, or stop with a message. Peaks are for a fresh load, so when the
   preferred plan doesn't fit, `ImageEngine.releaseMemory()` frees the model kept from the previous job and the guard

@@ -42,10 +42,12 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
 
 ### Trust boundaries
 
-- **imagen ↔ huggingface.co.** The only network traffic. Every request goes to
+- **imagen ↔ huggingface.co.** The only network traffic: model downloads, and the optional token check when the user
+  presses Save in Settings → General (see below). Every download request goes to
   `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`, with a revision pinned in the model catalog that
   ships inside the app (it is never fetched live). No cookies are sent, and no credentials except the user's own
-  Hugging Face token for models marked "Needs account" (see below). Redirects are followed only to
+  Hugging Face token for models marked "Needs account" (see below; a redirect within huggingface.co keeps it, any
+  other redirect drops it). Redirects are followed only to
   `https` Hugging Face hosts (`huggingface.co`, `*.huggingface.co` and `*.hf.co`, its file CDN). Each file is hashed with SHA-256 while it
   downloads and only moves into place when its size and hash match the catalog. Every model file is checked against
   SHA-256 when downloaded and when a models folder is first used (a folder chosen in Settings, or files from an earlier
@@ -76,12 +78,14 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
     stored. An item an earlier build left in the login keychain moves to the data protection keychain, when that one is
     usable, at the next Save or Remove; reading the token (Settings, a download) never writes, so a download's read
     can't bring a removed token back. Remove deletes the item from both keychains. The Keychain is never read at launch, only when Settings opens,
-    when the studio's banner is about a model marked "Needs account", or when such a download starts; every Keychain
-    call runs off the main thread, one at a time, in order.
+    when the studio's banner is about a model marked "Needs account", or when such a download starts, and always off
+    the main thread. Saves, removals, migration and the status reads that follow them run one at a time, in order, on
+    the account's serial queue; a download reads the token on its own, outside that queue, and only ever reads.
   - *Where it is sent.* Only as `Authorization: Bearer`, only on downloads of models marked "Needs account" (all of
     such a model's files, including parts it shares with public models, such as the VAE), and only to
     `https://huggingface.co` itself on the default port. A redirect keeps it only when it stays there (a cache path, a
-    renamed repository) and strips it, and any cookie, for every other host, including the `*.hf.co` file CDN. Ungated
+    renamed repository) and strips it, and any cookie, for every other host, including the `*.hf.co` file CDN. Remove stops every download of such a model that is running (public models'
+    downloads go on, they never carried the token). Ungated
     downloads never carry it. A 401/403 from huggingface.co on such a download says to accept the model's terms (with a
     button that opens `https://huggingface.co/<repo>`, the repo name checked to be `<owner>/<name>` of letters, digits,
     `-`, `_` and `.`, only when the user clicks it), or, when no token could be read, to sign in again; a 401/403 from

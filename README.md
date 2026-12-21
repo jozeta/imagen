@@ -322,7 +322,8 @@ use, and the licence of imagen (MIT) and of each installed model, with a link to
 ## Privacy and security
 
 Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, only when you press
-Download (in Settings → Models or the studio's banner), from revisions pinned in the app. Every model file is checked against its SHA-256 hash when downloaded and when a models
+Download (in Settings → Models or the studio's banner), from revisions pinned in the app, and, if you add a Hugging
+Face token, one check of it with huggingface.co when you press Save. Every model file is checked against its SHA-256 hash when downloaded and when a models
 folder is first used; re-checked if a file changes. There is no
 telemetry and no account of imagen's own. A Hugging Face token is optional (Settings → General, for models marked
 "Needs account"): it is kept in the Mac's Keychain, sent only to huggingface.co (its account check when you press Save,

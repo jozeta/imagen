@@ -9,8 +9,9 @@ All notable changes to imagen are listed here, newest first.
   Remove deletes it. Models marked "Needs account" in Settings → Models can then be downloaded; the token is sent only
   to huggingface.co, only for those models, and never to the file CDN. When Hugging Face refuses such a download, the
   message says to accept the model's terms, with an **Open model page** button. Without a token, those models say
-  "Sign in to Hugging Face in Settings → General to download this model.", and a feature that only such a model would
-  turn on says so in the studio's banner, with **Open Settings**.
+  "Sign in to Hugging Face in Settings → General to download this model.", and a feature whose recommended model needs
+  an account says so in the studio's banner, with **Sign in…** (Settings → General) and **Open Settings** (Models).
+  Removing the token stops the downloads of those models that are running.
 
 - **Use your own images:** Generate Image takes up to three reference images (**Add images…** next to the text
   field, or drop image files on the prompt bar), shown as numbered thumbnails above the prompt with a remove button;
