@@ -6,7 +6,8 @@ import Foundation
 /// `ProfilePreset.styledPrompt`). `seed` is random unless given (tests give one to be deterministic).
 public struct JobRequest: Sendable {
     public var task: ImageTask
-    public var profile: Profile
+    /// The look; its profile is `style.profile`.
+    public var style: Style
     public var prompt: String
     public var aspect: AspectRatio
     public var source: CGImage?
@@ -14,10 +15,10 @@ public struct JobRequest: Sendable {
     public var removeTarget: String?
     public var seed: UInt64?
 
-    public init(task: ImageTask, profile: Profile, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
+    public init(task: ImageTask, style: Style, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
                 strokes: [BrushStroke] = [], removeTarget: String? = nil, seed: UInt64? = nil) {
         self.task = task
-        self.profile = profile
+        self.style = style
         self.prompt = prompt
         self.aspect = aspect
         self.source = source
@@ -112,11 +113,11 @@ public actor JobRunner {
 
     private func perform(_ request: JobRequest, confirm: @escaping @Sendable (ModelVariant) async -> Bool,
                          events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
-        let prompt = try ProfilePreset.styledPrompt(request.prompt, profile: request.profile, task: request.task,
+        let prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
                                                     removeTarget: request.removeTarget)
         let edit = try EditInput(request)
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), forced: forcedTier)
-        let selection = try ModelSelector.select(profile: request.profile, task: request.task, tier: tier, catalog: catalog)
+        let selection = try ModelSelector.select(style: request.style, task: request.task, tier: tier, catalog: catalog)
 
         var plan = try decide(selection, events: events)
         if try await install(plan.variant, confirm: confirm, events: events) {
@@ -210,7 +211,8 @@ public actor JobRunner {
     private func save(_ image: CGImage, request: JobRequest, variant: ModelVariant, seed: UInt64) async throws -> URL {
         let date = Date()
         let metadata = [
-            "prompt": request.prompt, "profile": request.profile.rawValue, "task": request.task.rawValue,
+            "prompt": request.prompt, "profile": request.style.profile.rawValue, "style": request.style.recordedName,
+            "task": request.task.rawValue,
             "variant": variant.id, "seed": String(seed), "size": "\(image.width)x\(image.height)",
         ]
         let url: URL
@@ -220,7 +222,7 @@ public actor JobRunner {
             throw JobError.save(error.localizedDescription)
         }
         do {
-            try await history.add(HistoryItem(file: url, date: date, task: request.task, profile: request.profile,
+            try await history.add(HistoryItem(file: url, date: date, task: request.task, style: request.style,
                                               prompt: request.prompt, variantID: variant.id, seed: seed,
                                               width: image.width, height: image.height))
         } catch {

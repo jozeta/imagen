@@ -1,7 +1,7 @@
 import ImagenCore
 import SwiftUI
 
-/// Create or Edit, the profile, the size (Create), the history, and the memory tier the app works at (this Mac's own,
+/// Create or Edit, the profile and its style, the size (Create), the history, and the memory tier the app works at (this Mac's own,
 /// or the lower one forced in Settings).
 struct SidebarView: View {
     @Bindable var state: StudioState
@@ -22,6 +22,9 @@ struct SidebarView: View {
                     ForEach(Profile.allCases, id: \.self) { profile in
                         choice(profile.displayName, symbol: profile.symbolName, selected: state.profile == profile) {
                             state.profile = profile
+                        }
+                        if state.profile == profile, profile.hasStyleMenu {
+                            styleMenu(profile)
                         }
                     }
                 }
@@ -44,6 +47,32 @@ struct SidebarView: View {
         .background(LadaGlass.Colors.sidebar.opacity(0.55))
     }
 
+    /// The chosen profile's styles, in a menu with a section per group (when it has more than one).
+    private func styleMenu(_ profile: Profile) -> some View {
+        Picker("Style", selection: $state.style) {
+            ForEach(profile.groups, id: \.self) { group in
+                if profile.groups.count > 1 {
+                    Section(group.displayName) { styleItems(group) }
+                } else {
+                    styleItems(group)
+                }
+            }
+        }
+        .pickerStyle(.menu)
+        .font(LadaGlass.Typography.body)
+        .tint(LadaGlass.accent.color)
+        .padding(.leading, LadaGlass.Spacing.l)
+        .help("The look of the image, on the same model")
+        .accessibilityLabel("Style")
+        .accessibilityValue(state.style.displayName)
+    }
+
+    private func styleItems(_ group: StyleGroup) -> some View {
+        ForEach(group.styles, id: \.self) { style in
+            Text(style.displayName).tag(style)
+        }
+    }
+
     /// The shape buttons, with the chosen shape and its pixel size written under them.
     private var sizes: some View {
         section("Size") {
@@ -60,7 +89,7 @@ struct SidebarView: View {
                         .accessibilityAddTraits(state.aspect == aspect ? .isSelected : [])
                     }
                 }
-                Text(StudioState.sizeCaption(state.aspect, profile: state.profile, tier: tier))
+                Text(StudioState.sizeCaption(state.aspect, style: state.style, tier: tier))
                     .font(LadaGlass.Typography.body)
                     .foregroundStyle(LadaGlass.Colors.muted)
             }
@@ -92,9 +121,7 @@ private extension Profile {
     var symbolName: String {
         switch self {
         case .photo: return "camera"
-        case .cartoon: return "face.smiling"
-        case .mangaAnime: return "sparkles"
-        case .art: return "paintpalette"
+        case .artCartoon: return "paintpalette"
         case .text: return "textformat"
         }
     }

@@ -85,7 +85,7 @@ final class StudioStateEditTests: XCTestCase {
     func testEditingAHistoryItemOpensItsFile() async throws {
         let state = StudioState(run: FakeJob().runner)
         let file = try png(width: 96, height: 64, name: "made.png")
-        let item = HistoryItem(file: file, date: Date(), task: .create, profile: .photo, prompt: "a fox",
+        let item = HistoryItem(file: file, date: Date(), task: .create, style: .standard, prompt: "a fox",
                                variantID: "flux2-klein-4b-q4", seed: 1, width: 96, height: 64)
 
         state.edit(item)
@@ -209,7 +209,7 @@ extension StudioStateEditTests {
     func testReplaceSendsTheMaskAndTheDescription() async throws {
         let fake = FakeJob()
         let state = try await openedState(fake)
-        state.profile = .art
+        state.style = .art
         state.editTask = .replace
         state.editPrompt = "a small wooden boat"
         state.addStroke(stroke)
@@ -220,7 +220,7 @@ extension StudioStateEditTests {
         try await waitFor { fake.started }
         let request = try XCTUnwrap(fake.requests.first)
         XCTAssertEqual(request.task, .replace)
-        XCTAssertEqual(request.profile, .art)
+        XCTAssertEqual(request.style, .art)
         XCTAssertEqual(request.prompt, "a small wooden boat")
         XCTAssertEqual(request.strokes, [stroke])
         XCTAssertEqual(request.source?.width, 300)
@@ -360,10 +360,10 @@ extension StudioStateEditTests {
         XCTAssertEqual(StudioState.instructNote(side: 1024), "Edits by instruction work at about 1 megapixel.")
         XCTAssertEqual(StudioState.instructNote(side: 1536), "Edits by instruction work at about 2.4 megapixels.")
         XCTAssertEqual(StudioState.instructNote(side: 768), "Edits by instruction work at about 0.6 megapixels.")
-        XCTAssertEqual(StudioState.instructNote(profile: .photo, tier: .xlarge, catalog: .bundled),
+        XCTAssertEqual(StudioState.instructNote(style: .standard, tier: .xlarge, catalog: .bundled),
                        "Edits by instruction work at about 2.4 megapixels.")
-        XCTAssertEqual(StudioState.instructNote(profile: .photo, tier: .medium, catalog: .bundled),
+        XCTAssertEqual(StudioState.instructNote(style: .standard, tier: .medium, catalog: .bundled),
                        "Edits by instruction work at about 1 megapixel.")
-        XCTAssertNil(StudioState.instructNote(profile: .photo, tier: .unsupported, catalog: .bundled))
+        XCTAssertNil(StudioState.instructNote(style: .standard, tier: .unsupported, catalog: .bundled))
     }
 }

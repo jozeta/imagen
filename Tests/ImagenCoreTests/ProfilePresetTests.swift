@@ -3,72 +3,72 @@ import XCTest
 
 final class ProfilePresetTests: XCTestCase {
     func testUserTextComesFirst() throws {
-        let styled = try ProfilePreset.styledPrompt("  a fox  ", profile: .mangaAnime, task: .create)
+        let styled = try ProfilePreset.styledPrompt("  a fox  ", style: .mangaAnime, task: .create)
         XCTAssertTrue(styled.hasPrefix("a fox"))
         XCTAssertNotEqual(styled, "a fox")                 // style was added
     }
 
     func testEmptyPromptRejectedExceptRemove() throws {
-        XCTAssertThrowsError(try ProfilePreset.styledPrompt(" ", profile: .photo, task: .create)) {
+        XCTAssertThrowsError(try ProfilePreset.styledPrompt(" ", style: .standard, task: .create)) {
             XCTAssertEqual($0 as? PromptError, .empty) }
-        XCTAssertFalse(try ProfilePreset.styledPrompt("", profile: .photo, task: .remove).isEmpty)
+        XCTAssertFalse(try ProfilePreset.styledPrompt("", style: .standard, task: .remove).isEmpty)
     }
 
     func testEmptyPromptRejectedForReplaceAndInstruct() {
         for task in [ImageTask.replace, .instruct] {
-            XCTAssertThrowsError(try ProfilePreset.styledPrompt("\n\t ", profile: .art, task: task)) {
+            XCTAssertThrowsError(try ProfilePreset.styledPrompt("\n\t ", style: .art, task: task)) {
                 XCTAssertEqual($0 as? PromptError, .empty) }
         }
     }
 
     func testReplacePlacesObjectInCentre() throws {
-        let styled = try ProfilePreset.styledPrompt(" a small wooden boat ", profile: .photo, task: .replace)
+        let styled = try ProfilePreset.styledPrompt(" a small wooden boat ", style: .standard, task: .replace)
         XCTAssertTrue(styled.hasPrefix("a small wooden boat, in the centre of the picture"))
         XCTAssertTrue(styled.contains("in the centre of the picture"))
         XCTAssertTrue(styled.contains("matching the surrounding scene's light and perspective"))
     }
 
     func testRemoveIgnoresUserTextAndUsesFillPrompt() throws {
-        let styled = try ProfilePreset.styledPrompt("a dog", profile: .photo, task: .remove)
+        let styled = try ProfilePreset.styledPrompt("a dog", style: .standard, task: .remove)
         XCTAssertFalse(styled.contains("a dog"))
         XCTAssertTrue(styled.hasPrefix("empty background that continues the surrounding scene seamlessly"))
     }
 
     func testRemoveWithATargetAsksToRemoveIt() throws {
-        let styled = try ProfilePreset.styledPrompt("ignored", profile: .photo, task: .remove, removeTarget: "  bench \n")
+        let styled = try ProfilePreset.styledPrompt("ignored", style: .standard, task: .remove, removeTarget: "  bench \n")
         XCTAssertEqual(styled, "remove the bench")
     }
 
     func testRemoveTargetIsCutToAHundredCharacters() throws {
-        let styled = try ProfilePreset.styledPrompt("", profile: .photo, task: .remove,
+        let styled = try ProfilePreset.styledPrompt("", style: .standard, task: .remove,
                                                     removeTarget: String(repeating: "b", count: 150))
         XCTAssertEqual(styled, "remove the " + String(repeating: "b", count: 100))
     }
 
     func testEmptyRemoveTargetUsesTheFillPrompt() throws {
-        let fill = try ProfilePreset.styledPrompt("", profile: .photo, task: .remove)
-        XCTAssertEqual(try ProfilePreset.styledPrompt("", profile: .photo, task: .remove, removeTarget: "  "), fill)
-        XCTAssertEqual(try ProfilePreset.styledPrompt("", profile: .photo, task: .remove, removeTarget: nil), fill)
+        let fill = try ProfilePreset.styledPrompt("", style: .standard, task: .remove)
+        XCTAssertEqual(try ProfilePreset.styledPrompt("", style: .standard, task: .remove, removeTarget: "  "), fill)
+        XCTAssertEqual(try ProfilePreset.styledPrompt("", style: .standard, task: .remove, removeTarget: nil), fill)
     }
 
     func testRemoveTargetOnlyCountsForRemove() throws {
-        let plain = try ProfilePreset.styledPrompt("a boat", profile: .photo, task: .replace)
-        XCTAssertEqual(try ProfilePreset.styledPrompt("a boat", profile: .photo, task: .replace, removeTarget: "bench"), plain)
+        let plain = try ProfilePreset.styledPrompt("a boat", style: .standard, task: .replace)
+        XCTAssertEqual(try ProfilePreset.styledPrompt("a boat", style: .standard, task: .replace, removeTarget: "bench"), plain)
     }
 
     func testEveryProfileHasItsOwnStyle() throws {
-        let styled = try Profile.allCases.map { try ProfilePreset.styledPrompt("a fox", profile: $0, task: .create) }
-        XCTAssertEqual(Set(styled).count, Profile.allCases.count)
+        let styled = try Style.allCases.map { try ProfilePreset.styledPrompt("a fox", style: $0, task: .create) }
+        XCTAssertEqual(Set(styled).count, Style.allCases.count)
     }
 
     func testTooLong() {
-        XCTAssertThrowsError(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2001), profile: .art, task: .create)) {
+        XCTAssertThrowsError(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2001), style: .art, task: .create)) {
             XCTAssertEqual($0 as? PromptError, .tooLong(max: 2000)) }
-        XCTAssertNoThrow(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2000), profile: .art, task: .create))
+        XCTAssertNoThrow(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2000), style: .art, task: .create))
     }
 
     func testDisplayNames() {
-        XCTAssertEqual(Profile.allCases.map(\.displayName), ["Photo", "Cartoon", "Manga/Anime", "Art", "Text"])
+        XCTAssertEqual(Profile.allCases.map(\.displayName), ["Photo", "Art & Cartoon", "Text"])
     }
 
     func testRemoveUsesReplaceWork() {

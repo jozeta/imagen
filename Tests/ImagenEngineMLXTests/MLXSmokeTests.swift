@@ -126,7 +126,7 @@ final class MLXSmokeTests: XCTestCase {
             let runner = try makeRunner(engine: engine, tier: tier, work: work.appendingPathComponent(name))
             for task in [ImageTask.replace, .remove] {
                 for seed: UInt64 in [1, 2] {
-                    let request = JobRequest(task: task, profile: .photo, prompt: task == .replace ? "a small wooden boat" : "",
+                    let request = JobRequest(task: task, style: .standard, prompt: task == .replace ? "a small wooden boat" : "",
                                              source: image, strokes: strokes, seed: seed)
                     let started = Date()
                     let url = try await runner.run(request, confirmDownload: { _ in false }, events: { _ in })

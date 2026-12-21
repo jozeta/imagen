@@ -11,7 +11,8 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var file: URL
     public var date: Date
     public var task: ImageTask
-    public var profile: Profile
+    /// The look it was made with; its profile is `style.profile`.
+    public var style: Style
     /// The user's own text (not the styled prompt the model got); empty for Remove.
     public var prompt: String
     public var variantID: String
@@ -19,18 +20,55 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var width: Int
     public var height: Int
 
-    public init(id: UUID = UUID(), file: URL, date: Date, task: ImageTask, profile: Profile, prompt: String,
+    public init(id: UUID = UUID(), file: URL, date: Date, task: ImageTask, style: Style, prompt: String,
                 variantID: String, seed: UInt64, width: Int, height: Int) {
         self.id = id
         self.file = file
         self.date = date
         self.task = task
-        self.profile = profile
+        self.style = style
         self.prompt = prompt
         self.variantID = variantID
         self.seed = seed
         self.width = width
         self.height = height
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, file, date, task, style, prompt, variantID, seed, width, height
+        /// Written by earlier versions in place of `style`: one of five profiles.
+        case profile
+    }
+
+    /// Reads items earlier versions wrote with a `profile` and no `style`; a style that can't be read is Photo's.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        file = try container.decode(URL.self, forKey: .file)
+        date = try container.decode(Date.self, forKey: .date)
+        task = try container.decode(ImageTask.self, forKey: .task)
+        let stored = try container.decodeIfPresent(String.self, forKey: .style).flatMap(Style.init(rawValue:))
+        let legacy = try container.decodeIfPresent(String.self, forKey: .profile)
+        style = stored ?? Style(legacyProfile: legacy) ?? Profile.photo.defaultStyle
+        prompt = try container.decode(String.self, forKey: .prompt)
+        variantID = try container.decode(String.self, forKey: .variantID)
+        seed = try container.decode(UInt64.self, forKey: .seed)
+        width = try container.decode(Int.self, forKey: .width)
+        height = try container.decode(Int.self, forKey: .height)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(file, forKey: .file)
+        try container.encode(date, forKey: .date)
+        try container.encode(task, forKey: .task)
+        try container.encode(style, forKey: .style)
+        try container.encode(prompt, forKey: .prompt)
+        try container.encode(variantID, forKey: .variantID)
+        try container.encode(seed, forKey: .seed)
+        try container.encode(width, forKey: .width)
+        try container.encode(height, forKey: .height)
     }
 }
 

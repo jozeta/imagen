@@ -5,7 +5,7 @@ public enum PromptError: Error, Equatable {
     case tooLong(max: Int)
 }
 
-/// Turns the user's text into the prompt the model gets: the user's words first, then the profile's style.
+/// Turns the user's text into the prompt the model gets: the user's words first, then the style's look.
 public enum ProfilePreset {
     public static let maxPromptLength = 2000
 
@@ -16,28 +16,22 @@ public enum ProfilePreset {
     /// outside the mask, where it is discarded (spike "Replace recipe").
     static let replacePlacement = "in the centre of the picture, matching the surrounding scene's light and perspective"
 
-    static func style(for profile: Profile) -> String {
-        switch profile {
-        case .photo: return "photograph, natural light, sharp detail"
-        case .cartoon: return "cartoon illustration, bold clean outlines, flat colours"
-        case .mangaAnime: return "anime style illustration, clean line art, cel shading"
-        case .art: return "fine art painting, expressive brushwork"
-        case .text: return "clean legible typography, correct spelling"
-        }
-    }
+    /// The words that give a style its look (`Style.look`).
+    static func style(for style: Style) -> String { style.look }
 
     /// The longest object name Remove sends; longer names are cut.
     public static let maxRemoveTargetLength = 100
 
     /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
     /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
-    public static func styledPrompt(_ prompt: String, profile: Profile, task: ImageTask,
+    /// Remove ignores the chosen style: the fill continues the scene, with its profile's own look.
+    public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
                                     removeTarget: String? = nil) throws -> String {
-        let style = style(for: profile)
         if task == .remove {
             if let target = removeInstructionTarget(removeTarget) { return "remove the \(target)" }
-            return "\(removeFill), \(style)"
+            return "\(removeFill), \(style(for: chosen.profile.defaultStyle))"
         }
+        let style = style(for: chosen)
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw PromptError.empty }
         guard text.count <= maxPromptLength else { throw PromptError.tooLong(max: maxPromptLength) }
@@ -51,5 +45,86 @@ public enum ProfilePreset {
     public static func removeInstructionTarget(_ target: String?) -> String? {
         let text = (target ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : String(text.prefix(maxRemoveTargetLength))
+    }
+}
+
+extension Style {
+    /// The words that give a style its look, in concrete visual terms (medium, line, colour, light, composition). No
+    /// artist, character, studio, brand or franchise names: users may type those themselves.
+    var look: String {
+        switch self {
+        case .standard: return "photograph, natural light, sharp detail"
+        case .portrait:
+            return "portrait photograph, shallow depth of field, soft directional window light, natural skin texture, "
+                + "softly blurred background"
+        case .cinematic:
+            return "cinematic film still, widescreen framing, dramatic moody lighting, teal and orange colour grade, "
+                + "atmospheric haze, shallow depth of field"
+        case .productShot:
+            return "studio product photograph, clean seamless backdrop, softbox lighting, crisp reflections, "
+                + "sharp focus, commercial catalogue look"
+        case .vintageFilm:
+            return "vintage 1970s film photograph, warm faded colours, visible film grain, soft contrast, "
+                + "slight light leaks"
+        case .blackAndWhite:
+            return "black and white photograph, rich monochrome tones, deep blacks, high contrast, fine grain"
+        case .cartoon: return "cartoon illustration, bold clean outlines, flat colours"
+        case .mangaAnime: return "anime style illustration, clean line art, cel shading"
+        case .animation3D:
+            return "3D animated film still, soft global illumination, rounded stylised shapes, expressive features, "
+                + "rich saturated colour"
+        case .modernSuperhero:
+            return "modern superhero comic book art, dynamic heroic pose, clean confident inked outlines, "
+                + "vibrant digital colouring with gradients and highlights, dramatic action lighting"
+        case .darkAntihero:
+            return "1990s dark antihero comic book art, heavy black shadows, gritty crosshatched ink detail, "
+                + "dramatic rim lighting, flowing tattered cape and chains, dark saturated palette, "
+                + "dynamic low-angle pose"
+        case .silverAge:
+            return "1960s comic book art, bold simple ink outlines, flat bright primary colours, "
+                + "halftone dot shading, printed newsprint paper texture"
+        case .noirGraphicNovel:
+            return "noir graphic novel art, stark black and white ink, heavy solid black shadows, "
+                + "high contrast chiaroscuro, hard light through rain"
+        case .ligneClaire:
+            return "ligne claire comic art, clear uniform ink outlines of equal weight, flat even colours, "
+                + "no hatching, detailed clean backgrounds"
+        case .indieComics:
+            return "indie comic art, hand-drawn expressive ink lines, limited muted colour palette, "
+                + "risograph print texture, quirky simplified shapes"
+        case .art: return "fine art painting, expressive brushwork"
+        case .watercolour:
+            return "watercolour painting on textured paper, soft translucent washes, colours bleeding at the edges, "
+                + "white paper showing through, loose brushstrokes"
+        case .oilPainting:
+            return "oil painting on canvas, thick impasto brushstrokes, rich layered colour, visible canvas texture, "
+                + "classical lighting"
+        case .pencilSketch:
+            return "graphite pencil sketch on white paper, hand-drawn hatching and shading, loose construction lines, "
+                + "monochrome grey"
+        case .lineArt:
+            return "clean black line art on a white background, uniform ink outlines, no shading, no colour fill"
+        case .pixelArt:
+            return "pixel art, 16-bit retro video game graphics, limited colour palette, crisp square pixels, "
+                + "no anti-aliasing"
+        case .isometric:
+            return "isometric 3D illustration, viewed from above at an isometric angle, clean geometry, "
+                + "soft shadows, miniature diorama"
+        case .lowPoly:
+            return "low poly 3D render, flat shaded faceted polygons, simple geometric shapes, soft gradient lighting"
+        case .logoIcon:
+            return "minimal flat vector logo icon, simple bold geometric shapes, two or three solid colours, "
+                + "centred on a plain background"
+        case .sticker:
+            return "die-cut sticker design, bold outlines, thick white border around the subject, "
+                + "flat vibrant colours, plain background"
+        case .poster:
+            return "graphic poster design, strong bold composition, large clean legible typography, "
+                + "limited colour palette, screen print texture"
+        case .conceptArt:
+            return "digital concept art, painterly environment design, dramatic scale and atmosphere, "
+                + "cinematic lighting, detailed matte painting"
+        case .text: return "clean legible typography, correct spelling"
+        }
     }
 }

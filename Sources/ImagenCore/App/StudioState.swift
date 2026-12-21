@@ -27,7 +27,14 @@ import Observation
     public static let brushRadii: ClosedRange<CGFloat> = 5...200
 
     public var mode: Mode = .create
-    public var profile: Profile = .photo
+    /// The chosen profile; it shows its own last chosen style.
+    public var profile: Profile = .photo {
+        didSet { if profile != oldValue { onChoiceChange?(style) } }
+    }
+    /// Each profile's last chosen style; a profile not in here has its default.
+    public internal(set) var chosenStyles: [Profile: Style] = [:]
+    /// Told the new style (and so its profile) whenever the profile or style changes (the app saves it).
+    @ObservationIgnored public var onChoiceChange: ((Style) -> Void)?
     public var aspect: AspectRatio = .square
     /// Create's description.
     public var prompt = ""
@@ -103,10 +110,10 @@ import Observation
         history = await loadHistory()
     }
 
-    /// Starts a Create job with the current profile, size and description; does nothing if `canGenerate` is false.
+    /// Starts a Create job with the current style, size and description; does nothing if `canGenerate` is false.
     public func generate() {
         guard canGenerate else { return }
-        start(JobRequest(task: .create, profile: profile, prompt: prompt, aspect: aspect), shownPrompt: prompt)
+        start(JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect), shownPrompt: prompt)
     }
 
     /// Starts the chosen edit on the open image; does nothing if `canEdit` is false. Replace and Remove without a painted
@@ -119,7 +126,7 @@ import Observation
             return
         }
         let target = task == .remove ? ProfilePreset.removeInstructionTarget(removeTarget) : nil
-        let request = JobRequest(task: task, profile: profile, prompt: task == .remove ? "" : editPrompt, source: source,
+        let request = JobRequest(task: task, style: style, prompt: task == .remove ? "" : editPrompt, source: source,
                                  strokes: task == .instruct ? [] : strokes, removeTarget: target)
         start(request, shownPrompt: task == .remove ? target.map { "Removed the \($0)" } ?? "Removed part of the image"
             : editPrompt)
@@ -357,8 +364,17 @@ public extension StudioState {
             self.prompt = prompt
             shownPrompt = prompt
             phase = .done(url)
-            history = [HistoryItem(file: url, date: Date(), task: .create, profile: profile, prompt: prompt,
+            history = [HistoryItem(file: url, date: Date(), task: .create, style: style, prompt: prompt,
                                    variantID: "", seed: 0, width: 0, height: 0)]
+        case let .styles(url, prompt):
+            mode = .create
+            // Not reported: a screenshot doesn't change the user's saved choice.
+            restoreChoices(profile: .artCartoon, styles: chosenStyles.merging([.artCartoon: .darkAntihero]) { $1 })
+            self.prompt = prompt
+            shownPrompt = prompt
+            phase = url.map { .done($0) } ?? .idle
+            history = url.map { [HistoryItem(file: $0, date: Date(), task: .create, style: style, prompt: prompt,
+                                             variantID: "", seed: 0, width: 0, height: 0)] } ?? []
         }
     }
 

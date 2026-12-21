@@ -14,7 +14,7 @@ final class JobRunnerTests: XCTestCase {
         let recorder = Recorder()
         let (runner, history) = makeRunner(fixture, engine: engine, recorder: recorder)
 
-        let request = JobRequest(task: .create, profile: .photo, prompt: "a red barn", aspect: .landscape, seed: 7)
+        let request = JobRequest(task: .create, style: .standard, prompt: "a red barn", aspect: .landscape, seed: 7)
         let url = try await runner.run(request) { recorder.record($0) }
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
@@ -29,7 +29,7 @@ final class JobRunnerTests: XCTestCase {
         XCTAssertEqual(sent.first?.seed, 7)
         XCTAssertEqual(sent.first?.steps, 4)
         XCTAssertEqual(sent.first?.modelDirectory, fixture.store.root)
-        XCTAssertEqual(sent.first?.prompt, try ProfilePreset.styledPrompt("a red barn", profile: .photo, task: .create))
+        XCTAssertEqual(sent.first?.prompt, try ProfilePreset.styledPrompt("a red barn", style: .standard, task: .create))
 
         let items = await history.all()
         XCTAssertEqual(items.count, 1)
@@ -39,7 +39,7 @@ final class JobRunnerTests: XCTestCase {
         XCTAssertEqual(item.prompt, "a red barn")
         XCTAssertEqual(item.seed, 7)
         XCTAssertEqual(item.task, .create)
-        XCTAssertEqual(item.profile, .photo)
+        XCTAssertEqual(item.style, .standard)
         XCTAssertEqual([item.width, item.height], [expected.width, expected.height])
 
         // The PNG carries the user's text, not the styled prompt, and the job's settings.
@@ -49,7 +49,7 @@ final class JobRunnerTests: XCTestCase {
         XCTAssertEqual(png[kCGImagePropertyPNGDescription] as? String, "a red barn")
         let title = try XCTUnwrap(png[kCGImagePropertyPNGTitle] as? String)
         XCTAssertEqual(title.split(separator: "\n").map(String.init), [
-            "profile=photo", "seed=7", "size=\(expected.width)x\(expected.height)", "task=create",
+            "profile=photo", "seed=7", "size=\(expected.width)x\(expected.height)", "style=Photo / Standard", "task=create",
             "variant=flux2-klein-4b-bf16",
         ])
 
@@ -64,7 +64,7 @@ final class JobRunnerTests: XCTestCase {
         let (runner, _) = makeRunner(fixture, engine: engine)
         let source = Self.solid(3000, 2000, red: 0, green: 0, blue: 1)
 
-        let request = JobRequest(task: .replace, profile: .photo, prompt: "a small wooden boat", source: source,
+        let request = JobRequest(task: .replace, style: .standard, prompt: "a small wooden boat", source: source,
                                  strokes: [centreStroke], seed: 1)
         let url = try await runner.run(request) { _ in }
 
@@ -97,13 +97,13 @@ final class JobRunnerTests: XCTestCase {
         let (runner, history) = makeRunner(fixture, engine: engine)
         let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
 
-        let request = JobRequest(task: .remove, profile: .photo, prompt: "", source: source, strokes: [centreStroke])
+        let request = JobRequest(task: .remove, style: .standard, prompt: "", source: source, strokes: [centreStroke])
         let url = try await runner.run(request) { _ in }
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         let sentRequests = await engine.requests
         let sent = try XCTUnwrap(sentRequests.first)
-        XCTAssertEqual(sent.prompt, try ProfilePreset.styledPrompt("", profile: .photo, task: .remove))
+        XCTAssertEqual(sent.prompt, try ProfilePreset.styledPrompt("", style: .standard, task: .remove))
         let items = await history.all()
         XCTAssertEqual(items.first?.task, .remove)
     }
@@ -115,7 +115,7 @@ final class JobRunnerTests: XCTestCase {
         let (runner, _) = makeRunner(fixture, engine: engine)
         let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
 
-        let request = JobRequest(task: .instruct, profile: .art, prompt: "make it night", source: source)
+        let request = JobRequest(task: .instruct, style: .art, prompt: "make it night", source: source)
         let url = try await runner.run(request) { _ in }
 
         let size = Compositor.modelSize(for: CGSize(width: 3000, height: 2000), side: 1536)
@@ -133,7 +133,7 @@ final class JobRunnerTests: XCTestCase {
         try install("flux2-klein-4b-bf16", in: fixture)
         let (runner, _) = makeRunner(fixture)
         await assertJobError(.missingSource) {
-            try await runner.run(JobRequest(task: .replace, profile: .photo, prompt: "a boat", strokes: [self.centreStroke])) { _ in }
+            try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a boat", strokes: [self.centreStroke])) { _ in }
         }
     }
 
@@ -143,7 +143,7 @@ final class JobRunnerTests: XCTestCase {
         let (runner, _) = makeRunner(fixture)
         let source = Self.solid(300, 200, red: 0, green: 1, blue: 0)
         await assertJobError(.mask(.empty)) {
-            try await runner.run(JobRequest(task: .replace, profile: .photo, prompt: "a boat", source: source)) { _ in }
+            try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a boat", source: source)) { _ in }
         }
     }
 
@@ -152,7 +152,7 @@ final class JobRunnerTests: XCTestCase {
         try install("flux2-klein-4b-bf16", in: fixture)
         let (runner, _) = makeRunner(fixture)
         await assertJobError(.prompt(.empty)) {
-            try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "   ")) { _ in }
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "   ")) { _ in }
         }
     }
 
@@ -164,7 +164,7 @@ final class JobRunnerTests: XCTestCase {
         let (runner, history) = makeRunner(fixture, engine: engine, recorder: recorder, confirm: false)
 
         await assertJobError(.downloadDeclined) {
-            try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { recorder.record($0) }
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
         }
         XCTAssertEqual(StubProtocol.requests.count, 0)
         XCTAssertEqual(recorder.confirmations, ["flux2-klein-4b-bf16"])
@@ -184,7 +184,7 @@ final class JobRunnerTests: XCTestCase {
         let recorder = Recorder()
         let (runner, _) = makeRunner(fixture, recorder: recorder)
 
-        let url = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { recorder.record($0) }
+        let url = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         let variant = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
@@ -200,7 +200,7 @@ final class JobRunnerTests: XCTestCase {
         let recorder = Recorder()
         let (runner, _) = makeRunner(fixture, recorder: recorder)
 
-        _ = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { recorder.record($0) }
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
         XCTAssertEqual(recorder.confirmations, [])
         XCTAssertEqual(StubProtocol.requests.count, 0)
@@ -216,7 +216,7 @@ final class JobRunnerTests: XCTestCase {
         let (runner, _) = makeRunner(fixture, engine: engine,
                                      probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 24 * Self.gib), recorder: recorder)
 
-        _ = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { recorder.record($0) }
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
         XCTAssertTrue(recorder.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@1536", from: "flux2-klein-4b-bf16@2048")))
         let sentRequests = await engine.requests
@@ -232,7 +232,7 @@ final class JobRunnerTests: XCTestCase {
         // The cheapest option is q4 at 512: 512² × 4000 B + 3 GiB headroom.
         let needed = Int64(512 * 512) * 4000 + (Int64(3) << 30)
         await assertJobError(.memory(neededBytes: needed, availableBytes: available)) {
-            try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
         }
     }
 
@@ -240,7 +240,7 @@ final class JobRunnerTests: XCTestCase {
         let fixture = try makeFixture(peaks: false)
         let (runner, _) = makeRunner(fixture)
         await assertJobError(.sizeUnavailable) {
-            try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
         }
     }
 
@@ -248,7 +248,7 @@ final class JobRunnerTests: XCTestCase {
         let fixture = try makeFixture()
         let (runner, _) = makeRunner(fixture, probe: FakeProbe(physicalMemory: 8 * Self.gib, available: 6 * Self.gib))
         await assertJobError(.selection(.unsupportedMac)) {
-            try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
         }
     }
 
@@ -258,7 +258,7 @@ final class JobRunnerTests: XCTestCase {
         let engine = FakeEngine(.waitForCancel)
         let (runner, history) = makeRunner(fixture, engine: engine)
 
-        let job = Task { try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in } }
+        let job = Task { try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in } }
         for _ in 0..<500 where !(await engine.started) {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -277,7 +277,7 @@ final class JobRunnerTests: XCTestCase {
         try install("flux2-klein-4b-bf16", in: fixture)
         let (runner, history) = makeRunner(fixture, engine: FakeEngine(.fail(.boom)))
         await assertJobError(.engine("boom")) {
-            try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
         }
         XCTAssertEqual(outputFiles(fixture), [])
         let items = await history.all()
@@ -294,7 +294,7 @@ extension JobRunnerTests {
         let (runner, history) = makeRunner(fixture, engine: engine)
         let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
 
-        let request = JobRequest(task: .remove, profile: .photo, prompt: "", source: source, strokes: [centreStroke],
+        let request = JobRequest(task: .remove, style: .standard, prompt: "", source: source, strokes: [centreStroke],
                                  removeTarget: " bench ")
         let url = try await runner.run(request) { _ in }
 
@@ -326,7 +326,7 @@ extension JobRunnerTests {
         let (runner, _) = makeRunner(fixture, engine: engine)
         let source = Self.solid(300, 200, red: 0, green: 1, blue: 0)
 
-        _ = try await runner.run(JobRequest(task: .instruct, profile: .photo, prompt: "make it night", source: source,
+        _ = try await runner.run(JobRequest(task: .instruct, style: .standard, prompt: "make it night", source: source,
                                             removeTarget: "bench")) { _ in }
 
         let sentRequests = await engine.requests

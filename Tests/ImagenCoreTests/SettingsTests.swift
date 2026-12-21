@@ -142,4 +142,52 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(fixture.store.installedVariants(in: fixture.catalog).map(\.id),
                        ["flux2-klein-4b-q4", "flux2-klein-4b-bf16"])
     }
+
+    // MARK: - Profile and styles
+
+    func testProfileAndStylesDefaultAndRoundTrip() {
+        let store = defaults()
+        var settings = AppSettings(defaults: store)
+        XCTAssertEqual(settings.profile, .photo)
+        for profile in Profile.allCases { XCTAssertEqual(settings.style(for: profile), profile.defaultStyle) }
+
+        settings.profile = .artCartoon
+        settings.setStyle(.noirGraphicNovel)
+        settings.setStyle(.vintageFilm)
+        let reread = AppSettings(defaults: store)
+        XCTAssertEqual(reread.profile, .artCartoon)
+        XCTAssertEqual(reread.style(for: .artCartoon), .noirGraphicNovel)
+        XCTAssertEqual(reread.style(for: .photo), .vintageFilm)
+        XCTAssertEqual(reread.style(for: .text), .text)
+    }
+
+    func testUnknownProfileOrStyleFallsBack() {
+        let store = defaults()
+        store.set("purple", forKey: "profile")
+        store.set("spiderman", forKey: "style.artCartoon")
+        store.set("watercolour", forKey: "style.photo")      // a style of another profile
+        let settings = AppSettings(defaults: store)
+        XCTAssertEqual(settings.profile, .photo)
+        XCTAssertEqual(settings.style(for: .artCartoon), .cartoon)
+        XCTAssertEqual(settings.style(for: .photo), .standard)
+    }
+
+    func testOldProfileValuesMigrate() {
+        // swiftlint:disable:next large_tuple
+        let expected: [(String, Profile, Style)] = [
+            ("photo", .photo, .standard), ("cartoon", .artCartoon, .cartoon),
+            ("mangaAnime", .artCartoon, .mangaAnime), ("art", .artCartoon, .art), ("text", .text, .text),
+        ]
+        for (old, profile, style) in expected {
+            let store = defaults()
+            store.set(old, forKey: "profile")
+            let settings = AppSettings(defaults: store)
+            XCTAssertEqual(settings.profile, profile, old)
+            XCTAssertEqual(settings.style(for: profile), style, old)
+        }
+        let store = defaults()
+        store.set("art", forKey: "profile")
+        store.set("watercolour", forKey: "style.artCartoon")
+        XCTAssertEqual(AppSettings(defaults: store).style(for: .artCartoon), .watercolour, "a stored style wins")
+    }
 }

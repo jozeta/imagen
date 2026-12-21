@@ -19,7 +19,7 @@ extension JobRunnerTests {
         let probe = QueueProbe(physicalMemory: 64 * Self.gib, available: [60 * Self.gib, 24 * Self.gib])
         let (runner, _) = makeRunner(fixture, engine: engine, probe: probe, recorder: recorder)
 
-        _ = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { recorder.record($0) }
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
         XCTAssertEqual(probe.reads, 2)
         XCTAssertTrue(recorder.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@1536", from: "flux2-klein-4b-bf16@2048")))
@@ -39,7 +39,7 @@ extension JobRunnerTests {
         let needed = Int64(512 * 512) * 8000 + (Int64(3) << 30)
 
         await assertJobError(.memory(neededBytes: needed, availableBytes: Int64(Self.gib))) {
-            try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
         }
         let started = await engine.started
         XCTAssertFalse(started)
@@ -54,7 +54,7 @@ extension JobRunnerTests {
         let probe = QueueProbe(physicalMemory: 64 * Self.gib, available: [60 * Self.gib, Self.gib])
         let (runner, _) = makeRunner(fixture, probe: probe)
 
-        _ = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
 
         XCTAssertEqual(probe.reads, 1)
     }
@@ -65,7 +65,7 @@ extension JobRunnerTests {
         let engine = FakeEngine()
         let (runner, history) = makeRunner(fixture, engine: engine)
 
-        let job = Task { try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in } }
+        let job = Task { try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in } }
         for _ in 0..<500 where StubProtocol.requests.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -79,7 +79,7 @@ extension JobRunnerTests {
         XCTAssertEqual(none, [])
 
         serveFixtureFiles(fixture)
-        let url = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+        let url = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
@@ -92,7 +92,7 @@ extension JobRunnerTests {
         let (runner, history) = makeRunner(fixture, historyFile: blocker.appendingPathComponent("history.json"))
 
         do {
-            _ = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+            _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
             XCTFail("Expected a save error")
         } catch {
             guard case .save = error as? JobError else { return XCTFail("Expected .save, got \(error)") }
@@ -111,7 +111,7 @@ extension JobRunnerTests {
         let (runner, _) = makeRunner(fixture)
 
         do {
-            _ = try await runner.run(JobRequest(task: .create, profile: .photo, prompt: "a cat")) { _ in }
+            _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
             XCTFail("Expected a download error")
         } catch {
             guard case .download(.network) = error as? JobError else { return XCTFail("Expected .download(.network), got \(error)") }
@@ -132,7 +132,7 @@ extension JobRunnerTests {
         let source = try XCTUnwrap(ctx.makeImage())
         let stroke = BrushStroke(points: [CGPoint(x: 500, y: 400)], radius: 100, erases: false)
 
-        let url = try await runner.run(JobRequest(task: .replace, profile: .photo, prompt: "a boat", source: source,
+        let url = try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a boat", source: source,
                                                   strokes: [stroke], seed: 3)) { _ in }
 
         let saved = try ImageLoader.load(url)

@@ -37,7 +37,7 @@ final class StudioGPUTests: XCTestCase {
 
     func testCreatesALighthouseThroughTheStudio() async throws {
         let (state, history) = makeStudio()
-        state.profile = .photo
+        state.style = .standard
         state.aspect = .square
         state.prompt = "a lighthouse at dusk"
         var phases = [Self.name(state.phase)]
@@ -85,7 +85,7 @@ final class StudioGPUTests: XCTestCase {
         try await waitUntil(timeout: .seconds(30)) { !state.isOpening }
         let source = try XCTUnwrap(state.source, "the photo didn't open: \(state.phase)")
         Self.fill(maskRect).forEach(state.addStroke)
-        state.profile = .photo
+        state.style = .standard
 
         struct Edit {
             let name: String, task: ImageTask, text: String, target: String

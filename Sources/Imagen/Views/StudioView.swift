@@ -2,7 +2,7 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// The one window: the sidebar (mode, profile, size, history) beside the canvas and the prompt bar (Create) or the
+/// The one window: the sidebar (mode, profile and style, size, history) beside the canvas and the prompt bar (Create) or the
 /// edit toolbar (Edit). An image dropped on the canvas opens for editing.
 struct StudioView: View {
     let services: AppServices
@@ -34,7 +34,7 @@ struct StudioView: View {
                     PromptBar(state: state)
                 } else if state.source != nil, state.editResult == nil {
                     EditToolbar(state: state,
-                                instructNote: StudioState.instructNote(profile: state.profile, tier: services.tier,
+                                instructNote: StudioState.instructNote(style: state.style, tier: services.tier,
                                                                          catalog: services.catalog),
                                 focus: $focus)
                 }
@@ -113,7 +113,7 @@ private struct CanvasView: View {
             }
         default:
             LGStateView(.empty, title: "Describe an image to create it",
-                        message: "Pick a profile and a size, type a description below and press Create.")
+                        message: "Pick a profile, a style and a size, type a description below and press Create.")
         }
     }
 

@@ -122,9 +122,9 @@ public extension StudioState {
         return "Edits by instruction work at about \(number) \(number == "1" ? "megapixel" : "megapixels")."
     }
 
-    /// The instruct note for this profile on this Mac; nil when the Mac can't edit at all.
-    static func instructNote(profile: Profile, tier: MemoryTier, catalog: ModelCatalog) -> String? {
-        guard let selection = try? ModelSelector.select(profile: profile, task: .instruct, tier: tier, catalog: catalog) else {
+    /// The instruct note for this style on this Mac; nil when the Mac can't edit at all.
+    static func instructNote(style: Style, tier: MemoryTier, catalog: ModelCatalog) -> String? {
+        guard let selection = try? ModelSelector.select(style: style, task: .instruct, tier: tier, catalog: catalog) else {
             return nil
         }
         return instructNote(side: selection.maxSide)
@@ -132,8 +132,8 @@ public extension StudioState {
 
     /// The caption under the size buttons: the shape and the pixel size Create makes on this Mac ("Square · 2048 × 2048"),
     /// or only the shape when the Mac can't create.
-    static func sizeCaption(_ aspect: AspectRatio, profile: Profile, tier: MemoryTier) -> String {
-        guard let side = WorkSizes.maxSide(tier: tier, kind: .create, profile: profile) else { return aspect.displayName }
+    static func sizeCaption(_ aspect: AspectRatio, style: Style, tier: MemoryTier) -> String {
+        guard let side = WorkSizes.maxSide(tier: tier, kind: .create, style: style) else { return aspect.displayName }
         let size = aspect.size(side: side)
         return "\(aspect.displayName) · \(size.width) × \(size.height)"
     }

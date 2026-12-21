@@ -20,23 +20,28 @@ model files, no sampler settings, no account.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/create-result.png" alt="The Create screen showing a photo of a lighthouse at dusk made from the description “a lighthouse at dusk”"><br>Create: pick a profile and a size, describe the image, and press Create</td>
+    <td width="50%"><img src="docs/screenshots/create-result.png" alt="The Create screen showing a photo of a lighthouse at dusk made from the description “a lighthouse at dusk”"><br>Create: pick a profile, a style and a size, describe the image, and press Create (made at the Large tier: 1536 × 1536)</td>
     <td width="50%"><img src="docs/screenshots/edit.png" alt="The Edit screen with a photo of a park bench, the bench brushed over and “a small wooden boat” typed in"><br>Edit: brush over a part and describe what goes there (Replace), or erase it (Remove)</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/consent.png" alt="The download question: FLUX.2 Klein 4B (bf16), 12.2 GB, licence Apache-2.0, with Not now and Download buttons"><br>The first time a model is needed, imagen asks first and shows its size and licence</td>
-    <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Create screen with the five profiles and three sizes"><br>The five profiles and three sizes; the caption under the sizes gives the pixel size on this Mac</td>
+    <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Create screen with the three profiles, the Style menu under Art &amp; Cartoon, and three sizes"><br>The three profiles with the Style menu, and three sizes; the caption under the sizes gives the pixel size on this Mac</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings window: folders, theme, models on disk and this Mac's memory tier"><br>Settings: folders, theme, models on disk and this Mac's memory tier</td>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/styles.png" alt="Create with the Art &amp; Cartoon profile and the style 90s dark antihero: a black dog in a tattered cape and chain on a night street, drawn as a gritty comic"><br>Styles: Art &amp; Cartoon with 90s dark antihero, one of 28 styles in the Style menu</td>
+    <td width="50%"></td>
+  </tr>
 </table>
 
 ## Features
 
-- **Create:** text to image with five profiles: Photo, Cartoon, Manga/Anime, Art and Text (lettering in the
-  image). Square, landscape or portrait.
+- **Create:** text to image with three profiles, Photo, Art & Cartoon and Text (lettering in the image), and a
+  Style menu with 28 looks, from cinematic photos to watercolour, comics, pixel art and stickers (see
+  [Profiles and styles](#profiles-and-styles)). Square, landscape or portrait.
 - **Replace:** brush over part of an image and type what should be there instead.
 - **Remove:** brush over an object and it's erased, with the background filled in. Naming the object is optional.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
@@ -68,7 +73,8 @@ memory:
 | 64 GB or more | Extra large | FLUX.2 Klein 4B (bf16) | 12.2 GB | 2048×2048 | 1536×1536 |
 
 The sizes are for square images; landscape and portrait (about 19:13) have about the same number of pixels.
-Images with lettering (the Text profile) are made at up to 1024×1024 on every Mac, because larger sizes garble
+Images that often carry lettering (the Text profile, and the Logo / icon, Sticker and Poster styles) are made at up
+to 1024×1024 on every Mac, because larger sizes garble
 the letters. Replace and Remove work on the brushed area at these sizes and blend the result into the full-size
 photo. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
 
@@ -158,10 +164,25 @@ Other places and switches:
 | Command-Z | undo the last brush stroke (while you type in a text field, it undoes typing; brushing on the image brings it back) |
 | Command-comma | Settings |
 
+## Profiles and styles
+
+Every style runs on the same model, so a new style downloads nothing. A style adds a description of its look
+(medium, lines, colour, light) after your own words; no style names an artist, character or brand, but you can type
+such names yourself. Each profile remembers its last style, and imagen remembers the last profile, across launches.
+
+| Profile | Styles (Style menu) |
+|---|---|
+| Photo | Standard (default), Portrait, Cinematic, Product shot, Vintage film, Black & white |
+| Art & Cartoon | **Cartoon:** Cartoon (default), Manga/Anime, 3D animation · **Comics:** Modern superhero, 90s dark antihero, Silver Age, Noir graphic novel, Ligne claire, Indie comics · **Painting & drawing:** Art, Watercolour, Oil painting, Pencil sketch, Line art · **Game:** Pixel art, Isometric, Low poly · **Design:** Logo / icon, Sticker, Poster, Concept art |
+| Text | one style, no menu: clean, correctly spelled lettering |
+
+Replace and Edit by instruction use the chosen style; Remove ignores it and fills the area with the surrounding
+scene. Text and the Logo / icon, Sticker and Poster styles are made at up to 1024×1024.
+
 ## How to
 
-**Create an image.** Choose **Create** at the top of the sidebar, then a profile (Photo, Cartoon, Manga/Anime, Art
-or Text) and a size (square, landscape or portrait; the caption under the size buttons shows the pixel size on this
+**Create an image.** Choose **Create** at the top of the sidebar, then a profile (Photo, Art & Cartoon or Text),
+its style in the **Style** menu under it, and a size (square, landscape or portrait; the caption under the size buttons shows the pixel size on this
 Mac). Describe the image in the text field and press **Create** (Command-Return). The first time, imagen asks to
 download the model (see below). A progress bar shows while the image is made; **Cancel** (Esc) stops it. The finished
 image shows on the canvas with **Show in Finder** and **Edit this**, is saved in the output folder and appears in the
@@ -206,7 +227,7 @@ use, and the licence of imagen (MIT) and of each installed model, with a link to
 
 Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, after you agree, from
 revisions pinned in the app, with every file checked against its SHA-256 hash before it is used. There is no
-telemetry, no account and no token. Each saved PNG stores its prompt, profile, model and seed in its metadata, so you
+telemetry, no account and no token. Each saved PNG stores its prompt, profile and style, model and seed in its metadata, so you
 can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. The threat model is
 in [SECURITY.md](SECURITY.md).
 
@@ -219,7 +240,8 @@ The imagen code is MIT-licensed. Each model has its own licence, which imagen sh
 
 ### Upcoming release (0.2.0, the first version)
 
-- Create images from a description with five profiles: Photo, Cartoon, Manga/Anime, Art and Text.
+- Create images from a description with three profiles, Photo, Art & Cartoon and Text, each with a style menu:
+  28 styles in all, from cinematic photos to watercolour, comics, pixel art and stickers.
 - Edit an opened image: Replace and Remove with a brush, Edit by instruction without one; brushed edits keep the
   photo's full resolution.
 - Automatic model setup: the model and sizes are picked from your Mac's memory and downloaded after asking, with
@@ -235,7 +257,6 @@ Next, in no fixed order and without dates:
 
 - **Reference images:** add one or more pictures for the model to use, such as a face to put in a new scene.
 - **Prompt helper:** a small local model that turns a short idea into a detailed prompt and a negative prompt.
-- **More styles:** more profiles on the same model, such as photo, painting, 3D and comic styles.
 - **An optional, less filtered text encoder**, downloaded only if you choose it.
 - **Milestone 2:** extend the canvas past the image edges, upscale, click an object to select it, and the
   Qwen-Image models for better lettering and instruction edits.
@@ -271,6 +292,7 @@ shows only the state's own image:
 | `edit-mask` | Edit, Replace: the image `IMAGEN_SCREENSHOT_IMAGE` names, brushed over its lower middle, with a description |
 | `consent` | Create with a description, and the download question for the model this Mac would download (use an empty `IMAGEN_MODELS_ROOT` to see the full size) |
 | `done` | Create showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
+| `styles` | Create with Art & Cartoon and the 90s dark antihero style, showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
 `IMAGEN_SCREENSHOT_PROMPT` sets the description. For example:
 
@@ -279,7 +301,8 @@ swift build
 IMAGEN_MODELS_ROOT="$(mktemp -d)" IMAGEN_SCREENSHOT_STATE=consent .build/debug/Imagen
 ```
 
-Then capture only the app's window (`screencapture -o -l <window id>`).
+Then capture only the app's window (`screencapture -o -l <window id>`). To make the size caption match the image,
+pass the tier as an argument for that launch only (it isn't saved): `.build/debug/Imagen -forcedTier large`.
 
 ## License
 

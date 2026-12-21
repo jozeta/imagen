@@ -5,7 +5,7 @@ import XCTest
 final class HistoryStoreTests: XCTestCase {
     private func item(_ seconds: TimeInterval, prompt: String = "a cat") -> HistoryItem {
         HistoryItem(id: UUID(), file: URL(fileURLWithPath: "/tmp/imagen-\(seconds).png"),
-                    date: Date(timeIntervalSince1970: 1_800_000_000 + seconds), task: .create, profile: .photo,
+                    date: Date(timeIntervalSince1970: 1_800_000_000 + seconds), task: .create, style: .standard,
                     prompt: prompt, variantID: "flux2-klein-4b-bf16", seed: 42, width: 1024, height: 1024)
     }
 
@@ -108,5 +108,34 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), corrupt)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         XCTAssertEqual(names, ["history.json"])
+    }
+
+    func testOldItemsWithAProfileReadAsItsStyle() async throws {
+        let file = try historyFile()
+        let store = HistoryStore(file: file)
+        try await store.add(item(1))
+        try await store.add(item(2))
+        try await store.add(item(3))
+        // Rewrite the file as an earlier version wrote it: "profile" in place of "style".
+        let data = try Data(contentsOf: file)
+        var objects = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        for (index, old) in ["mangaAnime", "art", "photo"].enumerated() {
+            objects[index].removeValue(forKey: "style")
+            objects[index]["profile"] = old
+        }
+        try JSONSerialization.data(withJSONObject: objects).write(to: file)
+
+        let reread = await HistoryStore(file: file).all()
+        XCTAssertEqual(reread.map(\.style), [.mangaAnime, .art, .standard])
+        XCTAssertEqual(reread.map(\.style.profile), [.artCartoon, .artCartoon, .photo])
+    }
+
+    func testAnItemKeepsItsStyle() async throws {
+        let file = try historyFile()
+        var entry = item(1)
+        entry.style = .isometric
+        try await HistoryStore(file: file).add(entry)
+        let reread = await HistoryStore(file: file).all()
+        XCTAssertEqual(reread.first?.style, .isometric)
     }
 }

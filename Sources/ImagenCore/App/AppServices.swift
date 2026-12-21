@@ -66,6 +66,12 @@ public enum SettingsError: Error, Equatable, Sendable {
         if let forced = settings.forcedTier, !AppSettings.forcedTierChoices(below: physicalTier).contains(forced) {
             self.settings.forcedTier = nil
         }
+        studio.restoreChoices(profile: settings.profile,
+                              styles: Dictionary(uniqueKeysWithValues: Profile.allCases.map { ($0, settings.style(for: $0)) }))
+        studio.onChoiceChange = { [weak self] style in
+            self?.settings.profile = style.profile
+            self?.settings.setStyle(style)
+        }
         rebuildRunner()
         refreshInstalled()
     }

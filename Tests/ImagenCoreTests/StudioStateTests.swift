@@ -9,10 +9,10 @@ final class StudioStateTests: XCTestCase {
 
     func testGenerateGoesThroughPhases() async throws {
         let fake = FakeJob()
-        let item = HistoryItem(file: output, date: Date(), task: .create, profile: .photo, prompt: "a lighthouse at dusk",
+        let item = HistoryItem(file: output, date: Date(), task: .create, style: .standard, prompt: "a lighthouse at dusk",
                                variantID: "flux2-klein-4b-q4", seed: 1, width: 1024, height: 1024)
         let state = StudioState(run: fake.runner, loadHistory: { [item] })
-        state.profile = .cartoon
+        state.style = .cartoon
         state.aspect = .portrait
         state.prompt = "a lighthouse at dusk"
         XCTAssertEqual(state.phase, .idle)
@@ -23,7 +23,7 @@ final class StudioStateTests: XCTestCase {
         XCTAssertTrue(state.isRunning)
         try await waitFor { fake.started }
         XCTAssertEqual(fake.requests.first?.task, .create)
-        XCTAssertEqual(fake.requests.first?.profile, .cartoon)
+        XCTAssertEqual(fake.requests.first?.style, .cartoon)
         XCTAssertEqual(fake.requests.first?.aspect, .portrait)
         XCTAssertEqual(fake.requests.first?.prompt, "a lighthouse at dusk")
 
@@ -174,7 +174,7 @@ final class StudioStateTests: XCTestCase {
 
     func testShowingAHistoryItem() async throws {
         let state = StudioState(run: FakeJob().runner)
-        let item = HistoryItem(file: output, date: Date(), task: .create, profile: .art, prompt: "a fox",
+        let item = HistoryItem(file: output, date: Date(), task: .create, style: .art, prompt: "a fox",
                                variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512)
 
         state.mode = .edit
@@ -187,7 +187,7 @@ final class StudioStateTests: XCTestCase {
     }
 
     func testRefreshHistoryLoadsTheStore() async {
-        let item = HistoryItem(file: output, date: Date(), task: .create, profile: .art, prompt: "a fox",
+        let item = HistoryItem(file: output, date: Date(), task: .create, style: .art, prompt: "a fox",
                                variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512)
         let state = StudioState(run: FakeJob().runner, loadHistory: { [item] })
 
@@ -274,7 +274,7 @@ extension StudioStateTests {
         try await waitFor { state.steppedDown }
         fake.succeed(output)
         try await waitFor { !state.isRunning }
-        state.show(HistoryItem(file: output, date: Date(), task: .create, profile: .art, prompt: "a fox",
+        state.show(HistoryItem(file: output, date: Date(), task: .create, style: .art, prompt: "a fox",
                                variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512))
 
         XCTAssertFalse(state.steppedDown)
@@ -328,10 +328,60 @@ extension StudioStateTests {
     }
 
     func testSizeCaptionNamesTheShapeAndItsPixels() {
-        XCTAssertEqual(StudioState.sizeCaption(.square, profile: .photo, tier: .xlarge), "Square · 2048 × 2048")
-        XCTAssertEqual(StudioState.sizeCaption(.landscape, profile: .photo, tier: .medium), "Landscape · 1216 × 832")
-        XCTAssertEqual(StudioState.sizeCaption(.portrait, profile: .photo, tier: .medium), "Portrait · 832 × 1216")
-        XCTAssertEqual(StudioState.sizeCaption(.square, profile: .text, tier: .xlarge), "Square · 1024 × 1024")
-        XCTAssertEqual(StudioState.sizeCaption(.square, profile: .photo, tier: .unsupported), "Square")
+        XCTAssertEqual(StudioState.sizeCaption(.square, style: .standard, tier: .xlarge), "Square · 2048 × 2048")
+        XCTAssertEqual(StudioState.sizeCaption(.landscape, style: .standard, tier: .medium), "Landscape · 1216 × 832")
+        XCTAssertEqual(StudioState.sizeCaption(.portrait, style: .standard, tier: .medium), "Portrait · 832 × 1216")
+        XCTAssertEqual(StudioState.sizeCaption(.square, style: .text, tier: .xlarge), "Square · 1024 × 1024")
+        XCTAssertEqual(StudioState.sizeCaption(.square, style: .standard, tier: .unsupported), "Square")
+    }
+
+    // MARK: - Profiles and styles
+
+    func testEachProfileRemembersItsOwnStyle() {
+        let state = StudioState(run: FakeJob().runner)
+        XCTAssertEqual(state.profile, .photo)
+        XCTAssertEqual(state.style, .standard)
+
+        state.style = .watercolour
+        XCTAssertEqual(state.profile, .artCartoon, "a style selects its profile")
+        state.profile = .photo
+        XCTAssertEqual(state.style, .standard)
+        state.style = .cinematic
+        state.profile = .artCartoon
+        XCTAssertEqual(state.style, .watercolour)
+        state.profile = .photo
+        XCTAssertEqual(state.style, .cinematic)
+        state.profile = .text
+        XCTAssertEqual(state.style, .text)
+    }
+
+    func testRestoredChoicesAndReportedChanges() {
+        let state = StudioState(run: FakeJob().runner)
+        state.restoreChoices(profile: .artCartoon, styles: [.photo: .portrait, .artCartoon: .pixelArt])
+        XCTAssertEqual(state.style, .pixelArt)
+        state.profile = .photo
+        XCTAssertEqual(state.style, .portrait)
+
+        var reported: [Style] = []
+        state.onChoiceChange = { reported.append($0) }
+        state.style = .sticker
+        state.profile = .text
+        state.profile = .photo
+        XCTAssertEqual(reported, [.sticker, .text, .portrait])
+    }
+
+    func testCreateSendsTheChosenStyle() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.style = .darkAntihero
+        state.prompt = "a black dog"
+        state.generate()
+        try await waitFor { fake.started }
+        XCTAssertEqual(fake.requests.first?.style, .darkAntihero)
+    }
+
+    func testSizeCaptionForALetteringStyle() {
+        XCTAssertEqual(StudioState.sizeCaption(.square, style: .poster, tier: .xlarge), "Square · 1024 × 1024")
+        XCTAssertEqual(StudioState.sizeCaption(.square, style: .watercolour, tier: .xlarge), "Square · 2048 × 2048")
     }
 }

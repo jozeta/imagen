@@ -1,5 +1,6 @@
 /// The work-size table of the Global Constraints, in one place: which variant a tier prefers and the largest side
-/// (of the ~square pixel budget) it may work at. Text creation stays at 1024 because larger sizes garble lettering.
+/// (of the ~square pixel budget) it may work at. Styles that carry lettering (`Style.carriesLettering`: Text, Logo / icon,
+/// Sticker, Poster) create at 1024 at most, because larger sizes garble lettering.
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -18,14 +19,14 @@ public enum WorkSizes {
         }
     }
 
-    /// The maximum side for a kind and profile on a tier; nil for `.unsupported`.
-    public static func maxSide(tier: MemoryTier, kind: WorkKind, profile: Profile) -> Int? {
+    /// The maximum side for a kind and style on a tier; nil for `.unsupported`.
+    public static func maxSide(tier: MemoryTier, kind: WorkKind, style: Style) -> Int? {
         switch (tier, kind) {
         case (.unsupported, _): return nil
         case (.small, _): return 768
         case (.medium, _): return 1024
-        case (.large, .create): return profile == .text ? 1024 : 1536
-        case (.xlarge, .create): return profile == .text ? 1024 : 2048
+        case (.large, .create): return style.carriesLettering ? 1024 : 1536
+        case (.xlarge, .create): return style.carriesLettering ? 1024 : 2048
         case (.large, _): return 1024
         case (.xlarge, .replace), (.xlarge, .instruct): return 1536
         }
@@ -47,13 +48,13 @@ public enum SelectionError: Error, Equatable {
 }
 
 public enum ModelSelector {
-    /// (profile, task, memory tier) → variant, fallbacks, work kind and maximum side. Variants missing from the
+    /// (style, task, memory tier) → variant, fallbacks, work kind and maximum side. Variants missing from the
     /// catalog or not supporting the task are skipped; when none remains the feature is unavailable.
-    public static func select(profile: Profile, task: ImageTask, tier: MemoryTier,
+    public static func select(style: Style, task: ImageTask, tier: MemoryTier,
                               catalog: ModelCatalog) throws -> Selection {
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
-              let maxSide = WorkSizes.maxSide(tier: tier, kind: task.workKind, profile: profile) else {
+              let maxSide = WorkSizes.maxSide(tier: tier, kind: task.workKind, style: style) else {
             throw SelectionError.unsupportedMac
         }
         let usable = WorkSizes.variantLadder[...top].reversed().compactMap { id in

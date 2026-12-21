@@ -5,9 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 A simple local AI image generator and editor for Apple Silicon Macs: text to image with profiles
-(Photo, Cartoon, Manga/Anime, Art, Text), and editing an opened image (Replace and Remove with a
-brush mask, Edit by instruction). The app picks, sizes and downloads models itself, so the user never
-configures models. Public and open source (MIT code); images are for non-commercial use.
+(Photo, Art & Cartoon, Text), each with a style menu (`Style`, 28 in all, one model), and editing an opened image
+(Replace and Remove with a brush mask, Edit by instruction). The app picks, sizes and downloads models itself, so the
+user never configures models. Public and open source (MIT code); images are for non-commercial use.
 
 Project type: Swift / macOS app. Created 2026-12-21. **The approved design is
 `docs/superpowers/specs/2026-12-21-imagen-design.md`**: read it before planning or building.
@@ -69,7 +69,8 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   (AppKit's own handling of command-line files is off: it would launch with no window)
 - `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
   `HardwareProfile` (RAM → tier), `ModelCatalog` (bundled JSON, pinned revisions + SHA-256),
-  `ModelSelector` (profile × task × tier → model variant: the core rule), `ProfilePreset`,
+  `ModelSelector` (style × task × tier → model variant: the core rule), `Profile` → `StyleGroup` → `Style`
+  (a new `Style` case won't compile without a group, name, preset in `ProfilePreset` and lettering rule),
   `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
 - `Sources/ImagenEngineMLX/`: `MLXImageEngine` (the `ImageEngine` on flux-2-swift-mlx; one instance
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
@@ -81,7 +82,7 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 
 ## Architecture rules
 
-- The UI never names a model. It asks for a task with a profile; `ModelSelector` picks the model and
+- The UI never names a model. It asks for a task with a style (of a profile); `ModelSelector` picks the model and
   `ImageEngine` runs it. Engine packages stay swappable behind that protocol.
 - Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; M1 runs only FLUX.2 Klein 4B (q4 / q8 / bf16 by tier).
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
@@ -91,7 +92,7 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 - The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
 - Memory guard: never load a model that won't fit in free memory; step down a variant, then a work size
   (1024 → 768 → 512), or stop with a message. Work sizes per tier: small 768, medium 1024, large
-  1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; Text profile 1024 max everywhere. A hidden "force tier" setting exists for testing the lower tiers.
+  1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; Lettering styles (Text, Logo / icon, Sticker, Poster) 1024 max everywhere. Style presets never name artists, characters, studios or brands (a test checks). A hidden "force tier" setting exists for testing the lower tiers.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = profiles + Create, Replace, Remove, Edit by instruction, automatic model setup,

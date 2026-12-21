@@ -4,6 +4,11 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- Three profiles — Photo, Art & Cartoon and Text — each with a style menu; 23 new styles in groups (photo,
+  cartoon, comics, painting & drawing, game, design) beside the earlier five looks, all on the same model, so
+  nothing new downloads. Each profile remembers its last style. History and PNG metadata record the profile and
+  style ("Art & Cartoon / Watercolour"). Earlier history items keep their look (Cartoon, Manga/Anime and Art are
+  now styles of Art & Cartoon).
 - README: how-tos for every task, every setting with its default, the keyboard shortcuts, the model and image sizes
   for each memory tier with their download sizes, a roadmap, and new screenshots (a finished image, a brushed mask
   and the download question).
@@ -16,7 +21,7 @@ All notable changes to imagen are listed here, newest first.
   model.
 - `--version` prints the version and quits.
 - Undo stays available while typing in a text field.
-- Create images from a description with five profiles (Photo, Cartoon, Manga/Anime, Art, Text).
+- Create images from a description with profiles.
 - Images are generated on this Mac with FLUX.2 Klein 4B (MLX).
 - Edit an opened image: brush over something to replace or remove it, or describe a change.
 - Open images with Command-O, by dropping them on the canvas, from the history ("Edit this"), from Finder

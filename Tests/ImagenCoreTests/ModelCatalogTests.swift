@@ -136,8 +136,8 @@ final class ModelCatalogTests: XCTestCase {
             for id in WorkSizes.variantLadder[...top] {
                 let variant = try XCTUnwrap(catalog.variant(id: id))
                 for kind in WorkKind.allCases {
-                    for profile in Profile.allCases {
-                        let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: kind, profile: profile))
+                    for style in Style.allCases {
+                        let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: kind, style: style))
                         for side in ladder where side <= maxSide {
                             XCTAssertNoThrow(try variant.requirePeak(kind: kind, side: side), "\(id) \(kind) \(side)")
                         }

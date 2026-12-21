@@ -238,4 +238,24 @@ final class AppServicesTests: XCTestCase {
         XCTAssertFalse(services.isBusy)
     }
     #endif
+
+    func testTheStudioStartsWithTheStoredChoicesAndSavesNewOnes() throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture) { settings in
+            settings.profile = .artCartoon
+            settings.setStyle(.silverAge)
+            settings.setStyle(.blackAndWhite)
+        }
+        XCTAssertEqual(services.studio.profile, .artCartoon)
+        XCTAssertEqual(services.studio.style, .silverAge)
+        services.studio.profile = .photo
+        XCTAssertEqual(services.studio.style, .blackAndWhite)
+
+        services.studio.style = .lowPoly
+        XCTAssertEqual(services.settings.profile, .artCartoon)
+        XCTAssertEqual(services.settings.style(for: .artCartoon), .lowPoly)
+        services.studio.profile = .text
+        XCTAssertEqual(services.settings.profile, .text)
+        XCTAssertEqual(services.settings.style(for: .photo), .blackAndWhite)
+    }
 }

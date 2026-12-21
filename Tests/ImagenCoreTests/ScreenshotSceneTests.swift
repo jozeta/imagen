@@ -49,6 +49,11 @@ final class ScreenshotSceneTests: XCTestCase {
                                                           "IMAGEN_SCREENSHOT_IMAGE": image,
                                                           "IMAGEN_SCREENSHOT_PROMPT": "a lighthouse"]),
                        .done(image: URL(fileURLWithPath: image), prompt: "a lighthouse"))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles"]),
+                       .styles(image: nil, prompt: "a black dog sitting on a city street at night"))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles",
+                                                          "IMAGEN_SCREENSHOT_IMAGE": image]),
+                       .styles(image: URL(fileURLWithPath: image), prompt: "a black dog sitting on a city street at night"))
     }
 
     // MARK: - Staging the studio
@@ -56,7 +61,7 @@ final class ScreenshotSceneTests: XCTestCase {
     /// A studio whose stored history isn't empty, as on a Mac that has made images.
     private func studio(_ fake: FakeJob? = nil) async throws -> StudioState {
         let theirs = HistoryItem(file: URL(fileURLWithPath: "/elsewhere/theirs.png"), date: Date(), task: .create,
-                                 profile: .art, prompt: "their image", variantID: "v", seed: 1, width: 8, height: 8)
+                                 style: .art, prompt: "their image", variantID: "v", seed: 1, width: 8, height: 8)
         let state = StudioState(run: (fake ?? FakeJob()).runner, loadHistory: { [theirs] })
         await state.refreshHistory()
         XCTAssertEqual(state.history.count, 1)
@@ -127,6 +132,26 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertEqual(state.phase, .done(image))
         XCTAssertEqual(state.history.map(\.file), [image], "only the scene's image is in the history")
         XCTAssertFalse(state.isRunning)
+    }
+
+    func testStylesShowsArtAndCartoonWithAComicsStyle() async throws {
+        let fake = FakeJob()
+        let state = try await studio(fake)
+        let image = try png()
+
+        try await state.stage(.styles(image: image, prompt: "a black dog"), consentVariant: nil)
+
+        XCTAssertEqual(state.mode, .create)
+        XCTAssertEqual(state.profile, .artCartoon)
+        XCTAssertEqual(state.style, .darkAntihero)
+        XCTAssertEqual(state.prompt, "a black dog")
+        XCTAssertEqual(state.phase, .done(image))
+        XCTAssertEqual(state.history.map(\.style), [.darkAntihero])
+        XCTAssertEqual(fake.count, 0)
+
+        try await state.stage(.styles(image: nil, prompt: "a black dog"), consentVariant: nil)
+        XCTAssertEqual(state.phase, .idle)
+        XCTAssertEqual(state.history, [])
     }
 }
 #endif

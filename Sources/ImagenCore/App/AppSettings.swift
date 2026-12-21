@@ -12,6 +12,8 @@ public struct AppSettings {
         static let modelFolder = "modelFolder"
         static let appearance = "appearance"
         static let forcedTier = "forcedTier"
+        static let profile = "profile"
+        static func style(_ profile: Profile) -> String { "style.\(profile.rawValue)" }
     }
 
     /// Names another models folder (for tests and development); wins over the setting.
@@ -55,6 +57,30 @@ public struct AppSettings {
                 defaults.removeObject(forKey: Key.forcedTier)
             }
         }
+    }
+
+    /// The last chosen profile. Default Photo; an earlier version's profile value (photo, cartoon, mangaAnime, art,
+    /// text) reads as the profile it is now part of, and anything else as Photo.
+    public var profile: Profile {
+        get {
+            let stored = defaults.string(forKey: Key.profile)
+            return stored.flatMap(Profile.init(rawValue:)) ?? Style(legacyProfile: stored)?.profile ?? .photo
+        }
+        set { defaults.set(newValue.rawValue, forKey: Key.profile) }
+    }
+
+    /// The profile's last chosen style. Default the profile's own (Standard, Cartoon, Text); when none is stored, an
+    /// earlier version's profile value counts (art → Art); a stored value that isn't one of the profile's styles is
+    /// ignored.
+    public func style(for profile: Profile) -> Style {
+        let stored = defaults.string(forKey: Key.style(profile)).flatMap(Style.init(rawValue:))
+        let legacy = Style(legacyProfile: defaults.string(forKey: Key.profile))
+        return [stored, legacy].compactMap { $0 }.first { $0.profile == profile } ?? profile.defaultStyle
+    }
+
+    /// Stores `style` as its profile's last chosen style.
+    public mutating func setStyle(_ style: Style) {
+        defaults.set(style.rawValue, forKey: Key.style(style.profile))
     }
 
     private func folder(_ key: String) -> URL? {
