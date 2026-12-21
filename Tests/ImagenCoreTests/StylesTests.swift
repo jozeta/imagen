@@ -125,16 +125,26 @@ final class StylesTests: XCTestCase {
         XCTAssertNil(Style(legacyProfile: nil))
     }
 
-    func testRemoveIgnoresTheChosenStyle() throws {
+    func testRemoveIsTheSameNeutralFillForEveryStyle() throws {
+        let prompts = try Style.allCases.map { try ProfilePreset.styledPrompt("x", style: $0, task: .remove) }
+        XCTAssertEqual(Set(prompts).count, 1, "one fill prompt for all \(Style.allCases.count) styles")
+        let fill = try XCTUnwrap(prompts.first)
+        XCTAssertEqual(fill, ProfilePreset.removeFill)
+        XCTAssertTrue(fill.contains("continues the surrounding scene"))
+        XCTAssertTrue(fill.contains("style"), "it asks to match the image's own style")
         for style in Style.allCases {
-            XCTAssertEqual(try ProfilePreset.styledPrompt("x", style: style, task: .remove),
-                           try ProfilePreset.styledPrompt("x", style: style.profile.defaultStyle, task: .remove))
+            XCTAssertFalse(fill.contains(style.look), "\(style)'s look")
         }
-        // The fill prompt the engine check measured, with the profile's own look.
-        XCTAssertEqual(try ProfilePreset.styledPrompt("x", style: .sticker, task: .remove),
-                       "\(ProfilePreset.removeFill), \(ProfilePreset.style(for: .cartoon))")
-        XCTAssertEqual(try ProfilePreset.styledPrompt("x", style: .cinematic, task: .remove),
-                       "\(ProfilePreset.removeFill), \(ProfilePreset.style(for: .standard))")
+        XCTAssertFalse(fill.lowercased().contains("photograph"))
+        XCTAssertEqual(try ProfilePreset.styledPrompt("x", style: .sticker, task: .remove, removeTarget: "bench"),
+                       "remove the bench", "naming the object is unchanged")
+    }
+
+    func testPixelArtAsksForAPixelGrid() {
+        let look = Style.pixelArt.look
+        for words in ["pixel art", "pixel grid", "stair-stepped", "no anti-aliasing", "limited 16-colour palette"] {
+            XCTAssertTrue(look.contains(words), words)
+        }
     }
 
     func testReplaceAndInstructUseTheStyle() throws {

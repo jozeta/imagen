@@ -9,8 +9,10 @@ public enum PromptError: Error, Equatable {
 public enum ProfilePreset {
     public static let maxPromptLength = 2000
 
-    /// Remove ignores the user's text: the masked area is filled with background.
-    static let removeFill = "empty background that continues the surrounding scene seamlessly, matching its light and texture"
+    /// Remove ignores the user's text and the chosen style: the masked area is filled with background that continues
+    /// the image, whatever it is (a photo, a drawing), so the fill names no look of its own.
+    static let removeFill = "empty background that continues the surrounding scene seamlessly, "
+        + "matching the surrounding image's style, light and texture"
 
     /// Replace works on a crop centred on the mask, so the object must be placed in the centre or the model draws it
     /// outside the mask, where it is discarded (spike "Replace recipe").
@@ -24,12 +26,12 @@ public enum ProfilePreset {
 
     /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
     /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
-    /// Remove ignores the chosen style: the fill continues the scene, with its profile's own look.
+    /// Remove ignores the chosen style: one fill prompt for every style.
     public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
                                     removeTarget: String? = nil) throws -> String {
         if task == .remove {
             if let target = removeInstructionTarget(removeTarget) { return "remove the \(target)" }
-            return "\(removeFill), \(style(for: chosen.profile.defaultStyle))"
+            return removeFill
         }
         let style = style(for: chosen)
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -105,8 +107,9 @@ extension Style {
         case .lineArt:
             return "clean black line art on a white background, uniform ink outlines, no shading, no colour fill"
         case .pixelArt:
-            return "pixel art, 16-bit retro video game graphics, limited colour palette, crisp square pixels, "
-                + "no anti-aliasing"
+            return "retro 8-bit pixel art, very coarse pixel grid with each pixel a big visible square block, "
+                + "simple shapes made of few pixels, flat colour areas from a limited 16-colour palette, "
+                + "stair-stepped outlines, no anti-aliasing, no smooth gradients, no fine detail, old video game screen"
         case .isometric:
             return "isometric 3D illustration, viewed from above at an isometric angle, clean geometry, "
                 + "soft shadows, miniature diorama"

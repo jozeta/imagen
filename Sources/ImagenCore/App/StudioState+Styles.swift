@@ -4,6 +4,7 @@ extension StudioState {
         get { chosenStyles[profile] ?? profile.defaultStyle }
         set {
             chosenStyles[newValue.profile] = newValue
+            // Reported once: here when the profile stays, else by `profile`'s didSet, which reads this new style.
             if profile == newValue.profile { onChoiceChange?(newValue) } else { profile = newValue.profile }
         }
     }

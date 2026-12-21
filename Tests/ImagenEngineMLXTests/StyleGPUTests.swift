@@ -9,7 +9,8 @@ import XCTest
 ///
 /// Runs at the Medium tier (q8, 1024 × 1024) with one seed, and never downloads: the q8 model must be installed.
 /// `IMAGEN_CHECK_STYLES` picks the styles (comma-separated raw values; default six that cover every group); the images
-/// are copied to `IMAGEN_CHECK_OUTPUT` as `style-<raw value>.png`.
+/// are copied to `IMAGEN_CHECK_OUTPUT` as `style-<raw value>.png` (`-s<seed>` added for seeds other than 1).
+/// `IMAGEN_CHECK_SEEDS` (comma-separated, default 1) runs each style with each seed.
 final class StyleGPUTests: XCTestCase {
     private var environment: [String: String] { ProcessInfo.processInfo.environment }
 
@@ -33,18 +34,24 @@ final class StyleGPUTests: XCTestCase {
         let styles = environment["IMAGEN_CHECK_STYLES"].map { $0.split(separator: ",").compactMap { Style(rawValue: String($0)) } }
             ?? Self.defaultStyles
         let prompt = environment["IMAGEN_CHECK_PROMPT"] ?? "a black dog sitting on a city street at night"
+        let seeds: [UInt64] = environment["IMAGEN_CHECK_SEEDS"].map { $0.split(separator: ",").compactMap { UInt64(String($0)) } }
+            ?? [1]
         for style in styles {
-            let start = ContinuousClock.now
-            let url = try await runner.run(JobRequest(task: .create, style: style, prompt: prompt, seed: 1),
-                                           confirmDownload: { _ in false }, events: { _ in })
-            let image = try ImageLoader.load(url)
-            print("check style \(style.rawValue): \(image.width)x\(image.height) in \(ContinuousClock.now - start)")
-            XCTAssertEqual([image.width, image.height], [1024, 1024])
-            if let output = environment["IMAGEN_CHECK_OUTPUT"] {
-                let copy = URL(fileURLWithPath: output).appendingPathComponent("style-\(style.rawValue).png")
-                try? FileManager.default.removeItem(at: copy)
-                try FileManager.default.copyItem(at: url, to: copy)
-            }
+            for seed in seeds { try await check(style, seed: seed, prompt: prompt, runner: runner) }
         }
+    }
+
+    private func check(_ style: Style, seed: UInt64, prompt: String, runner: JobRunner) async throws {
+        let start = ContinuousClock.now
+        let url = try await runner.run(JobRequest(task: .create, style: style, prompt: prompt, seed: seed),
+                                       confirmDownload: { _ in false }, events: { _ in })
+        let image = try ImageLoader.load(url)
+        print("check style \(style.rawValue) seed \(seed): \(image.width)x\(image.height) in \(ContinuousClock.now - start)")
+        XCTAssertEqual([image.width, image.height], [1024, 1024])
+        guard let output = environment["IMAGEN_CHECK_OUTPUT"] else { return }
+        let name = "style-\(style.rawValue)\(seed == 1 ? "" : "-s\(seed)").png"
+        let copy = URL(fileURLWithPath: output).appendingPathComponent(name)
+        try? FileManager.default.removeItem(at: copy)
+        try FileManager.default.copyItem(at: url, to: copy)
     }
 }

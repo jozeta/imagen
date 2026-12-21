@@ -171,23 +171,4 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(settings.style(for: .artCartoon), .cartoon)
         XCTAssertEqual(settings.style(for: .photo), .standard)
     }
-
-    func testOldProfileValuesMigrate() {
-        // swiftlint:disable:next large_tuple
-        let expected: [(String, Profile, Style)] = [
-            ("photo", .photo, .standard), ("cartoon", .artCartoon, .cartoon),
-            ("mangaAnime", .artCartoon, .mangaAnime), ("art", .artCartoon, .art), ("text", .text, .text),
-        ]
-        for (old, profile, style) in expected {
-            let store = defaults()
-            store.set(old, forKey: "profile")
-            let settings = AppSettings(defaults: store)
-            XCTAssertEqual(settings.profile, profile, old)
-            XCTAssertEqual(settings.style(for: profile), style, old)
-        }
-        let store = defaults()
-        store.set("art", forKey: "profile")
-        store.set("watercolour", forKey: "style.artCartoon")
-        XCTAssertEqual(AppSettings(defaults: store).style(for: .artCartoon), .watercolour, "a stored style wins")
-    }
 }

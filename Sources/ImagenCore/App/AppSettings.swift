@@ -59,23 +59,17 @@ public struct AppSettings {
         }
     }
 
-    /// The last chosen profile. Default Photo; an earlier version's profile value (photo, cartoon, mangaAnime, art,
-    /// text) reads as the profile it is now part of, and anything else as Photo.
+    /// The last chosen profile. Default Photo; a value that can't be read is Photo.
     public var profile: Profile {
-        get {
-            let stored = defaults.string(forKey: Key.profile)
-            return stored.flatMap(Profile.init(rawValue:)) ?? Style(legacyProfile: stored)?.profile ?? .photo
-        }
+        get { defaults.string(forKey: Key.profile).flatMap(Profile.init(rawValue:)) ?? .photo }
         set { defaults.set(newValue.rawValue, forKey: Key.profile) }
     }
 
-    /// The profile's last chosen style. Default the profile's own (Standard, Cartoon, Text); when none is stored, an
-    /// earlier version's profile value counts (art → Art); a stored value that isn't one of the profile's styles is
-    /// ignored.
+    /// The profile's last chosen style. Default the profile's own (Standard, Cartoon, Text); a stored value that can't
+    /// be read or isn't one of the profile's styles is ignored.
     public func style(for profile: Profile) -> Style {
         let stored = defaults.string(forKey: Key.style(profile)).flatMap(Style.init(rawValue:))
-        let legacy = Style(legacyProfile: defaults.string(forKey: Key.profile))
-        return [stored, legacy].compactMap { $0 }.first { $0.profile == profile } ?? profile.defaultStyle
+        return stored.flatMap { $0.profile == profile ? $0 : nil } ?? profile.defaultStyle
     }
 
     /// Stores `style` as its profile's last chosen style.
