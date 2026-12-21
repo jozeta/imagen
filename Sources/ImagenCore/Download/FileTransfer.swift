@@ -47,6 +47,13 @@ final class ProgressMeter: @unchecked Sendable {
     }
 }
 
+/// A 401 or 403 answer, and whether `huggingface.co` itself gave it (not the file CDN): the downloader decides what
+/// it means for the model.
+struct HTTPRefusal: Error, Equatable {
+    let status: Int
+    let fromHuggingFace: Bool
+}
+
 /// One file's request: streams the body into the partial file and the hasher, and enforces the host policy.
 final class FileTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSLock()
@@ -168,6 +175,9 @@ final class FileTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable 
                 fail(error, dataTask)
                 completionHandler(.cancel)
             }
+        case 401, 403:
+            fail(HTTPRefusal(status: http.statusCode, fromHuggingFace: ModelDownloader.mayCarryToken(url)), dataTask)
+            completionHandler(.cancel)
         default:
             fail(DownloadError.badStatus(http.statusCode), dataTask)
             completionHandler(.cancel)

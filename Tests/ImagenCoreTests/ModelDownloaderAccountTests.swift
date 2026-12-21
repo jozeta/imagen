@@ -60,17 +60,45 @@ extension ModelDownloaderTests {
             .allSatisfy { authorization($0) == "Bearer \(Self.fakeToken)" })
     }
 
-    func testAGatedModelWithoutATokenSendsNoneAndNeedsAccess() async throws {
+    /// Signed in, but the token couldn't be read when the download started: a refusal says to sign in again, not to
+    /// accept terms that may already be accepted.
+    func testAGatedModelWithoutAReadableTokenSendsNoneAndAsksToSignInAgain() async throws {
         for status in [401, 403] {
             StubProtocol.reset { _ in .body(status: status, data: Data("Access to model is restricted".utf8)) }
             do {
                 try await downloadWithToken("gated", token: nil)
-                XCTFail("expected needsAccess")
+                XCTFail("expected needsSignIn")
             } catch {
-                XCTAssertEqual(error as? DownloadError, .needsAccess(repo: "org/repo"))
+                XCTAssertEqual(error as? DownloadError, .needsSignIn)
             }
             XCTAssertNil(StubProtocol.requests.compactMap(authorization).first)
         }
+    }
+
+    func testARefusalFromTheFileCDNStaysABadStatus() async throws {
+        StubProtocol.reset { request in
+            request.url?.host == "huggingface.co" ? .redirect("https://cdn.hf.co\(request.url!.path)")
+                : .body(status: 403, data: Data())
+        }
+        do {
+            try await downloadWithToken("gated", token: Self.fakeToken)
+            XCTFail("expected badStatus")
+        } catch {
+            XCTAssertEqual(error as? DownloadError, .badStatus(403))
+        }
+    }
+
+    @MainActor func testTheSignInAgainMessage() {
+        XCTAssertEqual(StudioState.message(for: DownloadError.needsSignIn),
+                       "imagen couldn't read your Hugging Face token. Sign in again in Settings → General.")
+    }
+
+    func testTheDefaultSessionKeepsNothing() {
+        let config = ModelDownloader.makeSession().configuration
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
+        XCTAssertNil(config.urlCredentialStorage)
+        XCTAssertFalse(config.httpShouldSetCookies)
     }
 
     @MainActor func testARefusalWithATokenNeedsAccessAndNeverCarriesIt() async throws {

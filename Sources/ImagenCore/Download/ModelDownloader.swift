@@ -11,6 +11,9 @@ public enum DownloadError: Error, Equatable {
     /// Hugging Face refused a model marked "Needs account" (401/403): the user isn't signed in, or hasn't accepted
     /// the model's terms on its page. Never carries the token.
     case needsAccess(repo: String)
+    /// Hugging Face refused a model marked "Needs account" and no token could be read for it (signed out meanwhile, or
+    /// an unreadable Keychain): the user should sign in again.
+    case needsSignIn
 }
 
 /// The app's only network code: downloads a variant's pinned model files from Hugging Face into a `ModelStore`.
@@ -44,7 +47,17 @@ public actor ModelDownloader {
         let meter: ProgressMeter
     }
 
-    public init(store: ModelStore, session: URLSession = .shared, token: @escaping @Sendable () -> String? = { nil },
+    /// A session that keeps nothing: no cache, no cookies, no stored credentials.
+    public static func makeSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        return URLSession(configuration: config)
+    }
+
+    public init(store: ModelStore, session: URLSession = ModelDownloader.makeSession(), token: @escaping @Sendable () -> String? = { nil },
                 diskSpace: @escaping @Sendable (URL) -> Int64 = { ModelDownloader.availableDiskSpace($0) }) {
         self.init(store: store, session: session, token: token, diskSpace: diskSpace) { try $0.write(contentsOf: $1) }
     }
@@ -213,8 +226,8 @@ public actor ModelDownloader {
             do {
                 (hasher, length) = try await transfer(file, request: request, to: partial, from: (hasher, length),
                                                       meter: meter)
-            } catch DownloadError.badStatus(let status) where access.gated && (status == 401 || status == 403) {
-                throw DownloadError.needsAccess(repo: component.repo)
+            } catch let refusal as HTTPRefusal {
+                throw Self.error(for: refusal, access: access, repo: component.repo)
             }
         }
 
@@ -228,6 +241,13 @@ public actor ModelDownloader {
             try? fileManager.removeItem(at: final)
             throw DownloadError.hashMismatch(file: file.path)
         }
+    }
+
+    /// What a 401/403 means: for a model marked "Needs account", answered by huggingface.co itself, either its terms
+    /// aren't accepted (a token was sent) or no token could be read (sign in again); anything else is a bad status.
+    private static func error(for refusal: HTTPRefusal, access: Access, repo: String) -> DownloadError {
+        guard access.gated, refusal.fromHuggingFace else { return .badStatus(refusal.status) }
+        return access.token == nil ? .needsSignIn : .needsAccess(repo: repo)
     }
 
     /// The file's pinned request: no cookies, a `Range` when resuming from `offset`, and the token only for a model
@@ -259,6 +279,8 @@ public actor ModelDownloader {
         } catch let error as DownloadError {
             if case .hashMismatch = error { try? FileManager.default.removeItem(at: partial) }
             throw error
+        } catch let refusal as HTTPRefusal {
+            throw refusal
         } catch is CancellationError {
             throw DownloadError.cancelled
         } catch {
