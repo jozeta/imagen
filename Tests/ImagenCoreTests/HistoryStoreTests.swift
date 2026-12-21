@@ -253,6 +253,7 @@ final class HistoryStoreTests: XCTestCase {
         let file = try historyFile()
         var entry = item(1, prompt: "")
         entry.task = .extend
+        entry.layout = .zoomOut
         try await HistoryStore(file: file).add(entry)
         let data = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(data.contains("\"extend\""), "the raw value is stored")
@@ -262,6 +263,7 @@ final class HistoryStoreTests: XCTestCase {
         let reread = try XCTUnwrap(rereadValue)
         XCTAssertEqual(reread.task, .extend)
         XCTAssertEqual(reread.prompt, "")
+        XCTAssertEqual(reread.layout, .zoomOut)
     }
 
     /// A history written before Extend (every task it knew) still decodes.
@@ -277,5 +279,6 @@ final class HistoryStoreTests: XCTestCase {
         let reread = await HistoryStore(file: file).all()
 
         XCTAssertEqual(reread.map(\.task), [.create, .replace, .remove, .instruct])
+        XCTAssertEqual(reread.map(\.layout), [nil, nil, nil, nil])
     }
 }

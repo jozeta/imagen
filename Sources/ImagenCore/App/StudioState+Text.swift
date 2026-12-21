@@ -11,6 +11,23 @@ public extension StudioState {
         return largestSide.map { "Made at \($0) × \($0), the largest size for this model" }
     }
 
+    /// What an Extend without a description shows (canvas and history).
+    nonisolated static func extendedCaption(_ layout: ExtendLayout) -> String {
+        switch layout {
+        case .wider: return "Extended to 16:9"
+        case .taller: return "Extended to 9:16"
+        case .square: return "Extended to a square"
+        case .zoomOut: return "Zoomed out"
+        }
+    }
+
+    /// A history thumbnail's label: its text, or for an Extend without one the layout used.
+    nonisolated static func historyLabel(_ item: HistoryItem) -> String {
+        guard item.prompt.isEmpty else { return item.prompt }
+        guard item.task == .extend else { return "Image" }
+        return item.layout.map(extendedCaption) ?? "Extended"
+    }
+
     /// The user-facing text for a failed job. Never includes the raw error. (One flat, exhaustive case per error reads
     /// best here, so the case count is the complexity.)
     static func message(for error: JobError) -> String { // swiftlint:disable:this cyclomatic_complexity

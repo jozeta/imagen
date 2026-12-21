@@ -95,6 +95,24 @@ extension AppServicesTests {
         XCTAssertEqual(services.banner(for: .generate, reason: .unsupportedMac).action, .none)
     }
 
+    func testExtendsBannerOffersTheDownloadLikeOtherEdits() throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture, memory: 36 * (1 << 30))
+        let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
+        let banner = services.banner(for: .extend, reason: .noModel(recommended: eightBit))
+        XCTAssertEqual(banner.action, .download(eightBit))
+        XCTAssertTrue(banner.message.hasPrefix("Extend needs an image model. Download "), banner.message)
+    }
+
+    func testTheStudioWorksOutExtendLayoutsAtTheTiersEditSize() throws {
+        let fixture = try makeFixture()
+        XCTAssertEqual(makeServices(fixture, memory: 36 * (1 << 30)).studio.extendSide, 1024)
+        XCTAssertEqual(makeServices(fixture, memory: 64 * (1 << 30)).studio.extendSide, 1536)
+        let services = makeServices(fixture, memory: 64 * (1 << 30))
+        services.setChosenTier(.small)
+        XCTAssertEqual(services.studio.extendSide, 768)
+    }
+
     /// With a tier chosen in Settings, the banner's model is the one recommended for that tier, as in Settings → Models.
     func testTheBannerNamesTheChosenTier() throws {
         let fixture = try makeFixture()

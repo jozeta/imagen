@@ -71,19 +71,23 @@ import os
 
     // MARK: Edit
 
-    /// Replace, Remove or Instruct (Create is not an edit).
+    /// Replace, Remove, Instruct or Extend (Create is not an edit).
     public var editTask: ImageTask = .replace
+    /// Extend's layout: one the opened image allows at `extendSide` (`chooseExtendLayout`), nil when none does.
+    public internal(set) var extendLayout: ExtendLayout?
+    /// The work size Extend's layouts are judged at: the tier's edit size (`AppServices` keeps it current).
+    public internal(set) var extendSide = 1024
     /// What goes in the mask (Replace) or the instruction (Instruct).
     public var editPrompt = ""
     /// What Remove takes away (optional).
     public var removeTarget = ""
     /// The image being edited, full size.
-    public private(set) var source: CGImage?
+    public internal(set) var source: CGImage?
     /// The opened file's name (for the canvas's accessibility label).
-    public private(set) var sourceName = ""
+    public internal(set) var sourceName = ""
     public private(set) var isOpening = false
     /// The mask, in image pixels, in the order painted.
-    public private(set) var strokes: [BrushStroke] = []
+    public internal(set) var strokes: [BrushStroke] = []
     public var erasing = false
     /// In image pixels, held within `brushRadii`.
     public var brushRadius: CGFloat {
@@ -125,11 +129,13 @@ import os
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The edit button is enabled: the edit's model is installed, an image is open and, except for Remove, there is
-    /// text. A missing mask is reported by `edit()` instead, so the user learns what to do.
+    /// The edit button is enabled: the edit's model is installed, an image is open and, except for Remove and Extend,
+    /// there is text; Extend needs a layout the image allows. A missing mask is reported by `edit()` instead, so the
+    /// user learns what to do.
     public var canEdit: Bool {
         mode == .edit && !isRunning && !isImproving && !isOpening && source != nil && isAvailable(currentFeature)
-            && (editTask == .remove || !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            && (editTask == .extend ? extendLayout != nil
+                : editTask == .remove || !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     public func refreshHistory() async {
@@ -149,6 +155,7 @@ import os
     public func edit() {
         guard canEdit, let source else { return }
         let task = editTask == .create ? .replace : editTask
+        if task == .extend { return startExtend(source) }
         if task != .instruct, !strokes.contains(where: { !$0.erases }) {
             phase = .failed(Self.message(for: .mask(.empty)))
             return
@@ -214,6 +221,7 @@ import os
                 self.source = image
                 self.sourceName = url.lastPathComponent
                 self.strokes = []
+                self.updateExtendLayout(keepingChoice: false)
                 if !jobRunning {
                     self.editResult = nil
                     self.phase = .idle
@@ -241,28 +249,6 @@ import os
         if case .done = phase { phase = .idle }
     }
 
-    // MARK: - Brush
-
-    public func addStroke(_ stroke: BrushStroke) {
-        guard !stroke.points.isEmpty else { return }
-        strokes.append(stroke)
-        dismissMessage()
-    }
-
-    /// `[` and `]`: about a tenth of the current size (at least 5 pixels), held within `brushRadii`.
-    public func adjustBrush(larger: Bool) {
-        let step = max(5, (brushRadius / 10).rounded())
-        brushRadius += larger ? step : -step
-    }
-
-    public func undoStroke() {
-        _ = strokes.popLast()
-    }
-
-    public func clearMask() {
-        strokes = []
-    }
-
     // MARK: - Job
 
     /// Makes a new job current: clears the last job's notes, shows `phase` and tells the app (`onJobStart`).
@@ -284,7 +270,7 @@ import os
         openPending()
     }
 
-    private func start(_ request: JobRequest, shownPrompt: String) {
+    func start(_ request: JobRequest, shownPrompt: String) {
         editResult = nil
         self.shownPrompt = shownPrompt
         let (stream, events) = AsyncStream.makeStream(of: JobEvent.self)
@@ -349,6 +335,29 @@ import os
     }
 }
 
+/// The brush on the Edit screen.
+public extension StudioState {
+    func addStroke(_ stroke: BrushStroke) {
+        guard !stroke.points.isEmpty else { return }
+        strokes.append(stroke)
+        dismissMessage()
+    }
+
+    /// `[` and `]`: about a tenth of the current size (at least 5 pixels), held within `brushRadii`.
+    func adjustBrush(larger: Bool) {
+        let step = max(5, (brushRadius / 10).rounded())
+        brushRadius += larger ? step : -step
+    }
+
+    func undoStroke() {
+        _ = strokes.popLast()
+    }
+
+    func clearMask() {
+        strokes = []
+    }
+}
+
 public extension StudioState {
     /// Checks the models folder like a job (progress shown, Cancel stops it, no job meanwhile); nothing while a job runs.
     /// Ends idle either way: a model that failed its check shows as not installed, with Download.
@@ -383,13 +392,6 @@ extension StudioState {
         phase = url.map { .done($0) } ?? .idle
         history = url.map { [HistoryItem(file: $0, date: Date(), task: .create, style: style, prompt: prompt,
                                          variantID: "", seed: 0, width: 0, height: 0)] } ?? []
-    }
-
-    /// Debug builds only (`stage`): the image to edit and its mask.
-    func stageSource(_ image: CGImage, name: String, strokes: [BrushStroke]) {
-        source = image
-        sourceName = name
-        self.strokes = strokes
     }
 }
 #endif

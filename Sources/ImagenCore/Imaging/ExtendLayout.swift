@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// The shape Extend grows the opened image to. Raw values are stored (PNG metadata): never rename one.
-public enum ExtendLayout: String, CaseIterable, Sendable {
+public enum ExtendLayout: String, Codable, CaseIterable, Sendable {
     case wider, taller, square, zoomOut
 
     public var displayName: String {

@@ -49,6 +49,14 @@ public extension StudioState {
         }
     }
 
+    /// The image to edit and its mask.
+    internal func stageSource(_ image: CGImage, name: String, strokes: [BrushStroke]) {
+        source = image
+        sourceName = name
+        self.strokes = strokes
+        updateExtendLayout(keepingChoice: false)
+    }
+
     /// Five horizontal strokes over the lower middle of the image.
     private static func screenshotStrokes(width: CGFloat, height: CGFloat) -> [BrushStroke] {
         let radius = min(max(height * 0.045, brushRadii.lowerBound), brushRadii.upperBound)

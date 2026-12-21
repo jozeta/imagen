@@ -326,7 +326,8 @@ public actor JobRunner {
             try await history.add(HistoryItem(file: url, date: date, task: request.task, style: request.style,
                                               prompt: request.prompt, variantID: variant.id, seed: seed,
                                               width: image.width, height: image.height,
-                                              originalPrompt: request.originalPrompt),
+                                              originalPrompt: request.originalPrompt,
+                                              layout: request.task == .extend ? request.layout : nil),
                                   references: references)
         } catch HistoryError.readOnly(let file) {
             // The image is the user's work and is kept; only the history misses it.

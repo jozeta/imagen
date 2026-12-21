@@ -75,6 +75,7 @@ extension JobRunnerTests {
         let items = await history.all()
         XCTAssertEqual(items.first?.task, .extend)
         XCTAssertEqual(items.first?.prompt, "")
+        XCTAssertEqual(items.first?.layout, .wider)
         XCTAssertEqual([items.first?.width, items.first?.height], [saved.width, saved.height])
     }
 

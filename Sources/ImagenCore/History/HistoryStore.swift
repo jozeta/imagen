@@ -25,10 +25,12 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var references: [String]
     /// The user's text before ✨ Improve rewrote it into `prompt`; nil when the prompt wasn't improved.
     public var originalPrompt: String?
+    /// Extend's layout (its label when the prompt is empty); nil for other tasks and items from before Extend.
+    public var layout: ExtendLayout?
 
     public init(id: UUID = UUID(), file: URL, date: Date, task: ImageTask, style: Style, prompt: String,
                 variantID: String, seed: UInt64, width: Int, height: Int, references: [String] = [],
-                originalPrompt: String? = nil) {
+                originalPrompt: String? = nil, layout: ExtendLayout? = nil) {
         self.id = id
         self.file = file
         self.date = date
@@ -41,10 +43,11 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         self.height = height
         self.references = references
         self.originalPrompt = originalPrompt
+        self.layout = layout
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, file, date, task, style, prompt, variantID, seed, width, height, references, originalPrompt
+        case id, file, date, task, style, prompt, variantID, seed, width, height, references, originalPrompt, layout
         /// Written by earlier versions in place of `style`: one of five profiles.
         case profile
     }
@@ -67,6 +70,8 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         height = try container.decode(Int.self, forKey: .height)
         references = try container.decodeIfPresent([String].self, forKey: .references) ?? []
         originalPrompt = try container.decodeIfPresent(String.self, forKey: .originalPrompt)
+        // An unknown layout (from a later version) reads as none rather than failing the whole history.
+        layout = try? container.decodeIfPresent(ExtendLayout.self, forKey: .layout)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -83,6 +88,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         try container.encode(height, forKey: .height)
         try container.encode(references, forKey: .references)
         try container.encodeIfPresent(originalPrompt, forKey: .originalPrompt)
+        try container.encodeIfPresent(layout, forKey: .layout)
     }
 }
 
