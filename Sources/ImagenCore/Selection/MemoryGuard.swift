@@ -25,6 +25,9 @@ public enum MemoryDecision: Equatable, Sendable {
 public enum MemoryGuard {
     private static let sides = [2048, 1536, 1024, 768, 512]
 
+    /// Free memory kept beyond a plan's peak (the spike saw peaks vary ~1 GB with the input).
+    public static let defaultHeadroomBytes = Int64(3) << 30
+
     /// A plan fits when its measured peak plus `headroomBytes` (the spike saw peaks vary ~1 GB with the input)
     /// is at most `availableBytes`. A size without a measured peak, or one the work can't use (`allows`, e.g. an
     /// Extend layout that would be too thin there), counts as not fitting.
@@ -32,7 +35,7 @@ public enum MemoryGuard {
     /// `selection.fullSizeOnly` variants (Klein 9B) are tried first at the full size only; when none fits there, the
     /// other candidates are judged as usual, from their own full size. When no other candidate is left, they step down
     /// like any other.
-    public static func decide(_ selection: Selection, availableBytes: Int64, headroomBytes: Int64 = Int64(3) << 30,
+    public static func decide(_ selection: Selection, availableBytes: Int64, headroomBytes: Int64 = defaultHeadroomBytes,
                               allows: (Int) -> Bool = { _ in true }) -> MemoryDecision {
         let candidates = [selection.preferred] + selection.fallbacks
         let others = candidates.filter { !selection.fullSizeOnly.contains($0.id) }

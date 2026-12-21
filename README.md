@@ -99,21 +99,19 @@ the letters. Replace and Remove work on the brushed area at these sizes and blen
 photo. Extend works on the grown picture at these sizes (its longer side) and scales the result to the photo's own
 scale. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
 
-**Optional: FLUX.2 Klein 9B.** A larger model from Black Forest Labs, under the FLUX Non-Commercial licence. Hugging
-Face gives it only to a signed-in account that accepted its terms, so it is never the recommended model and shows
-"Needs account" in Settings → Models (see [How to](#how-to): use a model that needs a Hugging Face account). Both
-variants use the Qwen3-8B text encoder (8-bit) and the same image sizes as the table above:
+**Optional: FLUX.2 Klein 9B.** A larger model from Black Forest Labs, under the FLUX Non-Commercial licence: a 27.0 GB
+download with the Qwen3-8B text encoder (8-bit); the full-precision weights are made 8-bit when it loads. Hugging Face
+gives it only to a signed-in account that accepted its terms, so it is never the recommended model and shows "Needs
+account" in Settings → Models (see [How to](#how-to): use a model that needs a Hugging Face account). Its recommended
+memory is that of the smallest tier whose memory holds a full-size image from it with room to spare: 48 GB with
+today's estimate. On a Mac with less, it shows "Needs more memory" (it can still be downloaded, after a warning).
 
-| Model | Listed for | Download | Notes |
-|---|---|---|---|
-| FLUX.2 Klein 9B (8-bit) | Medium and up (24 GB or more) | 27.0 GB | downloads the full-precision weights and makes them 8-bit when it loads |
-| FLUX.2 Klein 9B (bf16) | Large and up (48 GB or more) | 27.0 GB | the same files as the 8-bit one, used at full precision |
-
-Once installed, a 9B model is used instead of 4B on a tier it's listed for (the bf16 one first on Large and up), but
-only at the full image size: when it doesn't fit in free memory at that size, the image is made with an installed 4B
-model at the full size instead, never a smaller 9B image. With only 9B installed, it is made smaller to fit, as with
-any model. On other Macs 9B is only a last resort. Its memory use is an estimate for now ("Memory use estimated" in
-Settings → Models), set on the safe side, so until its real peaks are measured 4B will often be used instead.
+Once installed, it is used instead of 4B on a tier it's recommended for and up, at the same image sizes as the table
+above, but only at the full image size: when it doesn't fit in free memory at that size, the image is made with an
+installed 4B model at the full size instead, never a smaller 9B image. With only 9B installed, it is made smaller to
+fit, as with any model. On smaller Macs 9B is only a last resort. Its memory use is an estimate for now ("Memory use
+estimated" in Settings → Models), set on the safe side, so until its real peaks are measured 4B will often be used
+instead.
 
 ## Installation
 
@@ -330,7 +328,7 @@ original** returns to the image and mask you started from. Every result is saved
 size, description and reference images back in Generate Image), **Edit this** and **Show in Finder**.
 
 **Use a model that needs a Hugging Face account.** Some models are only given to people who have accepted their
-terms on Hugging Face: FLUX.2 Klein 9B (8-bit and bf16) are. They show "Needs account" in Settings → Models. To
+terms on Hugging Face: FLUX.2 Klein 9B is. They show "Needs account" in Settings → Models. To
 download one:
 
 1. Sign in on [huggingface.co](https://huggingface.co) (or make a free account) and open your **Settings → Access
@@ -385,8 +383,8 @@ Download button (FLUX.2 Klein 4B: Apache-2.0; FLUX.2 Klein 9B: FLUX Non-Commerci
   which stays as it was.
 - Optional Hugging Face account (Settings → General): with your own token, kept in the Keychain, imagen can download
   models marked "Needs account" once you've accepted their terms on Hugging Face.
-- FLUX.2 Klein 9B (8-bit and bf16), an optional larger model under the FLUX Non-Commercial licence, for Macs with
-  24 GB (8-bit) or 48 GB (bf16) or more; it needs a Hugging Face account and is used instead of 4B once installed.
+- FLUX.2 Klein 9B, an optional larger model under the FLUX Non-Commercial licence, for Macs with 48 GB or more (an
+  estimate until measured); it needs a Hugging Face account and, once installed, is used instead of 4B at full size.
 - Use your own images: up to three numbered reference images in Generate Image ("the woman from image 1 as a manga
   character"), kept with the history item for **Use again**.
 - ✨ Improve prompt (Command-I) rewrites a short description for the chosen style, streaming in; Esc or Command-Z
@@ -449,11 +447,11 @@ IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> IMAGEN_CHECK_OUTPUT=<folder> swif
 ```
 
 `Klein9BPeakTests` measures FLUX.2 Klein 9B's peak memory for one catalog cell (kind × side) per process, straight
-through the engine; `scripts/measure-9b-peaks.sh` runs every cell of a variant and prints the `peaks` array for
+through the engine; `scripts/measure-9b-peaks.sh` runs every cell and prints the `peaks` array for
 `catalog.json`. It needs the variant installed and downloads nothing:
 
 ```sh
-scripts/measure-9b-peaks.sh flux2-klein-9b-q8     # then flux2-klein-9b-bf16
+scripts/measure-9b-peaks.sh
 ```
 
 ### Screenshots

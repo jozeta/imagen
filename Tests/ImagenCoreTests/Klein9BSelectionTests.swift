@@ -2,12 +2,14 @@ import XCTest
 @testable import ImagenCore
 
 /// Klein 9B in model selection, Settings → Models and the studio's availability: preferred over 4B on a tier that lists
-/// it once it is installed; never the recommended download (it needs an account).
+/// it once it is installed; never the recommended download (it needs an account). The tiers that list it follow from
+/// its peaks: the smallest tier whose memory covers its full-size Generate Image peak plus the guard's headroom.
 final class Klein9BSelectionTests: XCTestCase {
     let q4 = "flux2-klein-4b-q4", q8 = "flux2-klein-4b-q8", bf16 = "flux2-klein-4b-bf16" // swiftlint:disable:this identifier_name
-    let nine8 = "flux2-klein-9b-q8", nine16 = "flux2-klein-9b-bf16"
+    let nineB = "flux2-klein-9b-q8"
     let gib: UInt64 = 1 << 30
-    var all: Set<String> { [q4, q8, bf16, nine8, nine16] }
+    var all: Set<String> { [q4, q8, bf16, nineB] }
+    var variant: ModelVariant { ModelCatalog.bundled.variant(id: nineB)! }
 
     func select(_ tier: MemoryTier, installed: Set<String>?, task: ImageTask = .create) throws -> [String] {
         let selection = try ModelSelector.select(style: .standard, task: task, tier: tier, catalog: .bundled,
@@ -15,30 +17,43 @@ final class Klein9BSelectionTests: XCTestCase {
         return [selection.preferred.id] + selection.fallbacks.map(\.id)
     }
 
+    /// With the provisional peaks: Generate Image at 1024 needs 31.1 + 3.2 GB (more than Medium's 24 GiB), at 1536
+    /// 45.0 + 3.2 GB (within Large's 48 GiB).
+    func testTheRecommendedTierFollowsTheFullSizePeak() {
+        XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .large)
+        XCTAssertEqual(WorkSizes.recommendedTier(for: ModelCatalog.bundled.variant(id: q8)!), .medium, "4B: the ladder")
+        var cheaper = variant
+        cheaper.peaks = cheaper.peaks.map { PeakMemory(kind: $0.kind, side: $0.side, bytes: $0.bytes * 3 / 5) }
+        XCTAssertEqual(WorkSizes.recommendedTier(for: cheaper), .medium, "measured peaks move it")
+        var unmeasured = variant
+        unmeasured.peaks = []
+        XCTAssertNil(WorkSizes.recommendedTier(for: unmeasured))
+    }
+
     func testTheTiersThatList9B() {
-        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .unsupported), [])
-        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .small), [])
-        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .medium), [nine8])
-        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .large), [nine16, nine8])
-        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .xlarge), [nine16, nine8])
+        let catalog = ModelCatalog.bundled
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .unsupported, catalog: catalog), [])
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .small, catalog: catalog), [])
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .medium, catalog: catalog), [])
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .large, catalog: catalog), [nineB])
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .xlarge, catalog: catalog), [nineB])
     }
 
     func testInstalled9BIsPreferredOnATierThatListsIt() throws {
-        XCTAssertEqual(try select(.medium, installed: all), [nine8, q8, q4, bf16, nine16])
-        XCTAssertEqual(try select(.large, installed: all), [nine16, nine8, bf16, q8, q4])
-        XCTAssertEqual(try select(.xlarge, installed: all), [nine16, nine8, bf16, q8, q4])
-        XCTAssertEqual(try select(.large, installed: [q8, nine8]), [nine8, q8])
+        XCTAssertEqual(try select(.large, installed: all), [nineB, bf16, q8, q4])
+        XCTAssertEqual(try select(.xlarge, installed: all), [nineB, bf16, q8, q4])
+        XCTAssertEqual(try select(.large, installed: [q8, nineB]), [nineB, q8])
         for task in ImageTask.allCases {
-            XCTAssertEqual(try select(.large, installed: all, task: task).first, nine16, "\(task)")
+            XCTAssertEqual(try select(.large, installed: all, task: task).first, nineB, "\(task)")
         }
     }
 
-    /// A tier that doesn't list a 9B variant keeps the 4B order; an installed 9B comes last, for the memory guard to
-    /// judge, as a larger 4B does.
+    /// A tier that doesn't list 9B keeps the 4B order; an installed 9B comes last, for the memory guard to judge, as a
+    /// larger 4B does.
     func testOtherwiseTheOrderIsUnchanged() throws {
-        XCTAssertEqual(try select(.small, installed: all), [q4, q8, bf16, nine8, nine16])
-        XCTAssertEqual(try select(.medium, installed: [q4, q8, nine16]), [q8, q4, nine16])
-        XCTAssertEqual(try select(.small, installed: [nine8]), [nine8])
+        XCTAssertEqual(try select(.small, installed: all), [q4, q8, bf16, nineB])
+        XCTAssertEqual(try select(.medium, installed: all), [q8, q4, bf16, nineB])
+        XCTAssertEqual(try select(.medium, installed: [nineB]), [nineB])
         XCTAssertEqual(try select(.large, installed: [q4, q8, bf16]), [bf16, q8, q4])
     }
 
@@ -51,7 +66,7 @@ final class Klein9BSelectionTests: XCTestCase {
 
     func testFeaturesUse9BWhenInstalledAndOtherwiseRecommend4B() {
         XCTAssertEqual(FeatureAvailability.of(.generate, tier: .large, installed: all, catalog: .bundled),
-                       .available(ModelCatalog.bundled.variant(id: nine16)!))
+                       .available(variant))
         guard case let .unavailable(.noModel(recommended)) = FeatureAvailability.of(.generate, tier: .large, installed: [],
                                                                                    catalog: .bundled) else {
             return XCTFail("expected no model")
@@ -59,45 +74,74 @@ final class Klein9BSelectionTests: XCTestCase {
         XCTAssertEqual(recommended.id, bf16)
     }
 
-    func testRecommendedMemoryOf9B() {
-        XCTAssertEqual(WorkSizes.recommendedTier(forVariantID: nine8), .medium)
-        XCTAssertEqual(WorkSizes.recommendedTier(forVariantID: nine16), .large)
-        XCTAssertEqual(WorkSizes.recommendedTier(forVariantID: q4), .small)
-    }
-
-    func testSettingsRowsFor9B() {
-        let rows = ModelTable.rows(catalog: .bundled, store: ModelStore(root: URL(fileURLWithPath: "/nonexistent-imagen")),
-                                   physicalMemory: 36 * gib, tier: .medium, downloads: [:])
-        let nine = rows.filter { $0.variant.family == .klein9B }
-        XCTAssertEqual(nine.map(\.id), [nine8, nine16])
-        XCTAssertEqual(nine.map(\.badges), [[.needsAccount], [.needsMoreMemory, .needsAccount]])
-        XCTAssertEqual(nine.map(\.recommendedMemoryText), ["24 GB", "48 GB"])
-        XCTAssertEqual(nine.map(\.action), [.needsAccount, .needsAccount])
-        XCTAssertEqual(nine.map(\.memoryNote), ["Memory use estimated", "Memory use estimated"])
-        XCTAssertEqual(rows.filter { $0.variant.family == .klein4B }.map(\.memoryNote), [nil, nil, nil])
-        XCTAssertEqual(rows.first { $0.badges.contains(.recommended) }?.id, q8)
+    func testSettingsRowFor9B() throws {
+        let store = ModelStore(root: URL(fileURLWithPath: "/nonexistent-imagen"))
+        let medium = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 36 * gib, tier: .medium, downloads: [:])
+        let row = try XCTUnwrap(medium.last)
+        XCTAssertEqual(row.id, nineB)
+        XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount])
+        XCTAssertEqual(row.recommendedMemoryText, "48 GB")
+        XCTAssertEqual(row.action, .needsAccount)
+        XCTAssertEqual(row.memoryNote, "Memory use estimated")
+        XCTAssertEqual(medium.dropLast().map(\.memoryNote), [nil, nil, nil])
+        XCTAssertEqual(medium.first { $0.badges.contains(.recommended) }?.id, q8)
+        let large = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 48 * gib, tier: .large, downloads: [:])
+        XCTAssertEqual(large.last?.badges, [.needsAccount], "enough memory: no warning")
     }
 
     @MainActor func testTheMemoryWarningNamesTheTierThatLists9B() {
-        XCTAssertTrue(StudioState.moreMemoryWarning(ModelCatalog.bundled.variant(id: nine16)!, physicalMemory: 36 * gib)
+        XCTAssertTrue(StudioState.moreMemoryWarning(variant, physicalMemory: 36 * gib)
             .contains("meant for Macs with 48 GB"))
     }
 
-    /// Every (9B variant, kind, side) the guard can reach on a tier where it is used has a peak.
+    /// Every (kind, side) the guard can reach with 9B on a tier where it is used has a peak.
     func testEveryReachableSizeOf9BHasAPeak() throws {
         let ladder = [2048, 1536, 1024, 768, 512]
-        for tier in MemoryTier.allCases {
-            for id in WorkSizes.largerModelIDs(tier: tier) {
-                let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: id))
-                for kind in WorkKind.allCases where kind != .reference {
-                    for style in Style.allCases {
-                        let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: kind, style: style))
-                        for side in ladder where side <= maxSide {
-                            XCTAssertNoThrow(try variant.requirePeak(kind: kind, side: side), "\(id) \(kind) \(side)")
-                        }
+        for tier in MemoryTier.allCases where tier != .unsupported {
+            for kind in WorkKind.allCases where kind != .reference {
+                for style in Style.allCases {
+                    let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: kind, style: style))
+                    for side in ladder where side <= maxSide {
+                        XCTAssertNoThrow(try variant.requirePeak(kind: kind, side: side), "\(tier) \(kind) \(side)")
                     }
                 }
             }
         }
+    }
+
+    /// The model's files sparse on disk (no real bytes): removing the only installed 9B frees its whole download, and
+    /// with a 4B model installed the shared VAE stays.
+    func testRemovingThe9BFreesItsFiles() throws {
+        let root = try DownloadFixtures.temporaryRoot(self)
+        let store = ModelStore(root: root)
+        let catalog = ModelCatalog.bundled
+        for component in catalog.components(of: variant) { try Self.installSparse(component, in: store) }
+        XCTAssertTrue(store.isInstalled(variant, in: catalog))
+        let rows = ModelTable.rows(catalog: catalog, store: store, physicalMemory: 64 * gib, tier: .xlarge, downloads: [:],
+                                   signedIn: true)
+        XCTAssertEqual(rows.last?.action, .remove(freedBytes: 27_042_645_686))
+
+        let fourB = try XCTUnwrap(catalog.variant(id: bf16))
+        for component in catalog.components(of: fourB) { try Self.installSparse(component, in: store) }
+        XCTAssertEqual(store.freedSize(variant, in: catalog), 27_042_645_686 - 168_121_699, "the VAE is shared")
+
+        try store.delete(variant, in: catalog)
+        XCTAssertFalse(store.isInstalled(variant, in: catalog))
+        XCTAssertTrue(store.isInstalled(fourB, in: catalog))
+        let transformer = try XCTUnwrap(catalog.components.first { $0.id == "transformer-9b-bf16" })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.directory(for: transformer).path))
+    }
+
+    static func installSparse(_ component: ModelComponent, in store: ModelStore) throws {
+        let directory = store.directory(for: component)
+        for file in component.files {
+            let url = directory.appendingPathComponent(file.installRelativePath)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: url.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.truncate(atOffset: UInt64(file.size))
+            try handle.close()
+        }
+        try store.writeVerifiedMarker(for: component)
     }
 }

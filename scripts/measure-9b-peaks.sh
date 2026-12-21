@@ -1,10 +1,9 @@
 #!/bin/sh
-# Measures FLUX.2 Klein 9B's peak memory for every cell (kind × side) the catalog lists for a variant, one process per
-# cell, as the engine spike measured Klein 4B, and prints a "peaks" array to paste into
+# Measures FLUX.2 Klein 9B's peak memory for every cell (kind × side) the catalog lists for it, one process per cell,
+# as the engine spike measured Klein 4B, and prints a "peaks" array to paste into
 # Sources/ImagenCore/Resources/catalog.json (then drop the variant's "provisionalPeaks").
 #
-#   scripts/measure-9b-peaks.sh flux2-klein-9b-q8
-#   scripts/measure-9b-peaks.sh flux2-klein-9b-bf16
+#   scripts/measure-9b-peaks.sh [variant ID, default flux2-klein-9b-q8]
 #
 # Needs the variant installed (Settings → Models, signed in to Hugging Face); downloads nothing. IMAGEN_MODELS_ROOT
 # overrides the models folder; IMAGEN_PEAK_LIMIT_GB and IMAGEN_PEAK_TIMEOUT the watchdog (see Klein9BPeakTests). A cell
@@ -12,7 +11,7 @@
 # but free memory decides whether a big cell can run at all.
 set -eu
 
-variant="${1:?usage: scripts/measure-9b-peaks.sh flux2-klein-9b-q8|flux2-klein-9b-bf16}"
+variant="${1:-flux2-klein-9b-q8}"
 cd "$(dirname "$0")/.."
 export IMAGEN_MLX_TESTS=1 IMAGEN_PEAK_VARIANT="$variant"
 

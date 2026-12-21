@@ -7,7 +7,7 @@ import XCTest
 
 /// Measures FLUX.2 Klein 9B's peak memory for one catalog cell (kind × side) per process, as the engine spike measured
 /// Klein 4B, so the catalog's provisional 9B peaks can be replaced by measured ones. Opt-in, needs the 9B model installed,
-/// downloads nothing. `scripts/measure-9b-peaks.sh <variant>` runs every cell of a variant, one process each, and prints
+/// downloads nothing. `scripts/measure-9b-peaks.sh` runs every cell, one process each, and prints
 /// the catalog's `peaks` array; one cell by hand:
 ///
 ///     IMAGEN_MLX_TESTS=1 IMAGEN_PEAK_VARIANT=flux2-klein-9b-q8 IMAGEN_PEAK_KIND=create IMAGEN_PEAK_SIDE=1024 \

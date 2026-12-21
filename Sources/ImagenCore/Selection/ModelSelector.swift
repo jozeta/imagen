@@ -4,8 +4,9 @@
 /// 768 / 1024 / 1024 / 1536 (small → extra large; post-M1 spike), and so does Extend, for every style (its work canvas's
 /// long side; Extend spike). ✨ Improve makes no image: side 0 on every tier.
 ///
-/// FLUX.2 Klein 9B sits outside the ladder: it needs a Hugging Face account, so no tier recommends it, but a tier that
-/// lists it (`largerModelIDs`) prefers it over 4B once it is installed.
+/// Every other catalog variant (FLUX.2 Klein 9B) is a larger model outside the ladder: it needs a Hugging Face account,
+/// so no tier recommends it, but a tier that lists it (`largerModelIDs`) prefers it over 4B once it is installed. A tier
+/// lists it when that tier's memory covers its full-size Generate Image peak (`recommendedTier(for:)`).
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -14,20 +15,20 @@ public enum WorkSizes {
     private static let q8ID = "flux2-klein-4b-q8"
     private static let bf16ID = "flux2-klein-4b-bf16"
 
-    /// The larger models, smallest first, each with the smallest tier that lists it.
-    private static let largerModels: [(id: String, tier: MemoryTier)] = [
-        ("flux2-klein-9b-q8", .medium), ("flux2-klein-9b-bf16", .large),
-    ]
+    /// The catalog's variants outside the ladder, in catalog order (smallest first).
+    private static func largerModels(in catalog: ModelCatalog) -> [ModelVariant] {
+        catalog.variants.filter { !variantLadder.contains($0.id) }
+    }
 
-    /// The larger models a tier prefers over the ladder when installed, best first; empty for small and unsupported.
-    public static func largerModelIDs(tier: MemoryTier) -> [String] {
-        guard tier != .unsupported else { return [] }
-        return largerModels.filter { $0.tier <= tier }.reversed().map(\.id)
+    /// The larger models a tier prefers over the ladder when installed, best first.
+    public static func largerModelIDs(tier: MemoryTier, catalog: ModelCatalog) -> [String] {
+        largerModels(in: catalog).filter { recommendedTier(for: $0).map { $0 <= tier } ?? false }.reversed().map(\.id)
     }
 
     /// The larger models a tier doesn't list, smallest first: tried last, as a larger ladder variant is.
-    static func unlistedLargerModelIDs(tier: MemoryTier) -> [String] {
-        largerModels.filter { $0.tier > tier || tier == .unsupported }.map(\.id)
+    static func unlistedLargerModelIDs(tier: MemoryTier, catalog: ModelCatalog) -> [String] {
+        let listed = largerModelIDs(tier: tier, catalog: catalog)
+        return largerModels(in: catalog).map(\.id).filter { !listed.contains($0) }
     }
 
     /// The variant a tier prefers; nil for `.unsupported`.
@@ -40,9 +41,22 @@ public enum WorkSizes {
         }
     }
 
-    /// The smallest tier that prefers or lists the variant: the memory it is meant for. Nil for a variant no tier uses.
+    /// The smallest tier that prefers the ladder variant: the memory it is meant for. Nil for any other ID.
     public static func recommendedTier(forVariantID id: String) -> MemoryTier? {
-        MemoryTier.allCases.sorted().first { preferredVariantID(tier: $0) == id || largerModelIDs(tier: $0).contains(id) }
+        MemoryTier.allCases.sorted().first { preferredVariantID(tier: $0) == id }
+    }
+
+    /// The memory a variant is meant for: a ladder variant's tier, or for a larger model the smallest tier whose memory
+    /// covers its Generate Image peak at that tier's full size plus the memory guard's headroom. Nil when no tier does
+    /// (or the peak is missing).
+    public static func recommendedTier(for variant: ModelVariant) -> MemoryTier? {
+        if variantLadder.contains(variant.id) { return recommendedTier(forVariantID: variant.id) }
+        return MemoryTier.allCases.sorted().first { tier in
+            guard let gigabytes = tier.minimumMemoryGB,
+                  let side = maxSide(tier: tier, kind: .create, style: .standard),
+                  let peak = variant.peak(kind: .create, side: side) else { return false }
+            return peak + MemoryGuard.defaultHeadroomBytes <= Int64(gigabytes) << 30
+        }
     }
 
     /// The maximum side for a kind and style on a tier; nil for `.unsupported`.
@@ -113,8 +127,8 @@ public enum ModelSelector {
         guard let installed else {
             return Selection(preferred: ladder[0], fallbacks: Array(ladder.dropFirst()), kind: kind, maxSide: maxSide)
         }
-        let listed = WorkSizes.largerModelIDs(tier: tier).compactMap(doesTask)
-        let larger = (WorkSizes.variantLadder[(top + 1)...] + WorkSizes.unlistedLargerModelIDs(tier: tier))
+        let listed = WorkSizes.largerModelIDs(tier: tier, catalog: catalog).compactMap(doesTask)
+        let larger = (WorkSizes.variantLadder[(top + 1)...] + WorkSizes.unlistedLargerModelIDs(tier: tier, catalog: catalog))
             .compactMap(doesTask)
         let usable = (listed + ladder + larger).filter { installed.contains($0.id) }
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }

@@ -139,7 +139,7 @@ public extension StudioState {
 
     /// The warning before downloading a model meant for more memory than this Mac has.
     static func moreMemoryWarning(_ variant: ModelVariant, physicalMemory: UInt64) -> String {
-        let meantFor = WorkSizes.recommendedTier(forVariantID: variant.id)?.minimumMemoryGB.map { "\($0) GB" } ?? "more"
+        let meantFor = WorkSizes.recommendedTier(for: variant)?.minimumMemoryGB.map { "\($0) GB" } ?? "more"
         return "\(variant.displayName) is meant for Macs with \(meantFor) of memory or more, and this Mac has "
             + "\(wholeGB(physicalMemory)) GB. imagen will make images smaller or stop if memory runs short."
     }

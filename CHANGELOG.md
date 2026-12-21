@@ -4,14 +4,14 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
-- **FLUX.2 Klein 9B (optional):** Settings → Models lists two larger models, **FLUX.2 Klein 9B (8-bit)** (recommended
-  memory 24 GB) and **FLUX.2 Klein 9B (bf16)** (48 GB), each a 27.0 GB download with the Qwen3-8B text encoder, under
-  the FLUX Non-Commercial licence. Hugging Face gives them only to a signed-in account that accepted their terms, so
-  they show "Needs account" and are never the recommended model. Once installed, a 9B model is used for every feature
-  instead of 4B on a Mac whose tier lists it (8-bit from Medium, bf16 from Large); elsewhere only as a last resort. Their
-  9B is used only at the full image size: when it doesn't fit there, an installed 4B model makes the image at the full
-  size instead (only a Mac with nothing but 9B makes a smaller 9B image). Its memory use is a safe-side estimate for
-  now ("Memory use estimated"), so 4B will often be used until real peaks are measured.
+- **FLUX.2 Klein 9B (optional):** Settings → Models lists **FLUX.2 Klein 9B**, a larger model under the FLUX
+  Non-Commercial licence: a 27.0 GB download with the Qwen3-8B text encoder, made 8-bit when it loads. Hugging Face
+  gives it only to a signed-in account that accepted its terms, so it shows "Needs account" and is never the
+  recommended model. Its recommended memory comes from its full-size memory use (48 GB with today's estimate; smaller
+  Macs see "Needs more memory"). Once installed, it is used for every feature instead of 4B on those Macs, but only at
+  the full image size: when it doesn't fit there, an installed 4B model makes the image at the full size instead (only
+  a Mac with nothing but 9B makes a smaller 9B image). Elsewhere it is a last resort. Its memory use is a safe-side
+  estimate for now ("Memory use estimated"), so 4B will often be used until real peaks are measured.
 
 - **Extend:** Edit has a fourth action next to Replace, Remove and Instruct. Choose **Wider 16:9**, **Taller 9:16**,
   **Square** or **Zoom out** (1.5 times on every side), optionally describe the whole scene, and press **Extend**:

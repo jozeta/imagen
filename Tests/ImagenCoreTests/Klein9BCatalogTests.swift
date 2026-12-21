@@ -1,23 +1,24 @@
 import XCTest
 @testable import ImagenCore
 
-/// FLUX.2 Klein 9B in the bundled catalog: two variants on the gated BFL transformer (8-bit quantized at load, and
-/// bf16), the shared VAE and the Qwen3-8B 8-bit text encoder, with provisional peaks until they are measured.
+/// FLUX.2 Klein 9B in the bundled catalog: one variant on the gated BFL transformer (8-bit, quantized at load), the
+/// shared VAE and the Qwen3-8B 8-bit text encoder, with provisional peaks until they are measured.
 final class Klein9BCatalogTests: XCTestCase {
     let catalog = ModelCatalog.bundled
-    static let eightBit = "flux2-klein-9b-q8", bf16 = "flux2-klein-9b-bf16"
+    static let nineB = "flux2-klein-9b-q8"
 
-    func testBothVariantsAreListedAfterThe4BOnes() {
+    /// One 9B variant: a bf16 twin on the same files would share every file (so removing either freed nothing) and
+    /// reload the model between jobs.
+    func testOneVariantIsListedAfterThe4BOnes() {
         XCTAssertEqual(catalog.variants.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16",
-                                                    Self.eightBit, Self.bf16])
+                                                    Self.nineB])
     }
 
     func testTheyNeedAnAccountAndCarryTheNonCommercialLicence() throws {
-        for (id, name, quantization) in [(Self.eightBit, "FLUX.2 Klein 9B (8-bit)", Quantization.q8),
-                                         (Self.bf16, "FLUX.2 Klein 9B (bf16)", .bf16)] {
-            let variant = try XCTUnwrap(catalog.variant(id: id))
-            XCTAssertEqual(variant.displayName, name)
-            XCTAssertEqual(variant.quantization, quantization)
+        do {
+            let variant = try XCTUnwrap(catalog.variant(id: Self.nineB))
+            XCTAssertEqual(variant.displayName, "FLUX.2 Klein 9B")
+            XCTAssertEqual(variant.quantization, .q8)
             XCTAssertEqual(variant.family, .klein9B)
             XCTAssertEqual(variant.needsAccount, true)
             XCTAssertEqual(variant.licence, "FLUX Non-Commercial")
@@ -72,26 +73,22 @@ final class Klein9BCatalogTests: XCTestCase {
 
     func testDownloadSizes() throws {
         // Transformer 18,157,185,614 + VAE 168,121,699 + encoder 8,717,338,373.
-        for id in [Self.eightBit, Self.bf16] {
-            XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: id))), 27_042_645_686)
-        }
+        XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: Self.nineB))), 27_042_645_686)
     }
 
-    /// The provisional peaks, until measured on a Mac with the model (`Klein9BPeakTests`): for every cell the 4B row of
-    /// the same quantization has, its measured peak plus the larger transformer and text encoder (bytes from the
-    /// catalog's file sizes; an 8-bit transformer counts half the bf16 file), plus 25 %, rounded up. ✨ Improve loads
-    /// only the encoder, so only the encoder is added there.
+    /// The provisional peaks, until measured on a Mac with the model (`Klein9BPeakTests`): for every cell the 4B 8-bit
+    /// row has, its measured peak plus the larger transformer and text encoder (bytes from the catalog's file sizes; the
+    /// 8-bit transformer counts half the bf16 file), plus 25 %, rounded up. ✨ Improve loads only the encoder, so only
+    /// the encoder is added there.
     func testProvisionalPeaksFollowTheDocumentedRule() throws {
         func bytes(_ id: String) throws -> Int64 {
             try XCTUnwrap(catalog.components.first { $0.id == id }).files.reduce(Int64(0)) { $0 + $1.size }
         }
         let encoder = try bytes("text-encoder-8b-8bit") - bytes("text-encoder-8bit")
         let nineB = try bytes("transformer-9b-bf16")
-        let pairs: [(String, String, Int64)] = [ // swiftlint:disable:this large_tuple
-            (Self.eightBit, "flux2-klein-4b-q8", nineB / 2 - (try bytes("transformer-int8"))),
-            (Self.bf16, "flux2-klein-4b-bf16", nineB - (try bytes("transformer-bf16"))),
-        ]
-        for (id, baseID, transformer) in pairs {
+        let transformer = nineB / 2 - (try bytes("transformer-int8"))
+        do {
+            let (id, baseID) = (Self.nineB, "flux2-klein-4b-q8")
             let variant = try XCTUnwrap(catalog.variant(id: id))
             let base = try XCTUnwrap(catalog.variant(id: baseID))
             XCTAssertEqual(variant.peaks.map { "\($0.kind.rawValue)/\($0.side)" },

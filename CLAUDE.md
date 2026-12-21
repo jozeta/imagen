@@ -41,7 +41,7 @@ swiftlint           # if installed (brew install swiftlint)
 IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need installed models
 IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end through StudioState
 IMAGEN_MLX_TESTS=1 swift test --filter ReferenceImproveGPUTests  # references + Improve through JobRunner (r2-* outputs)
-scripts/measure-9b-peaks.sh flux2-klein-9b-q8   # Klein 9B peaks, one process per cell (needs 9B installed); prints catalog JSON
+scripts/measure-9b-peaks.sh   # Klein 9B peaks, one process per cell (needs 9B installed); prints catalog JSON
 IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> swift test --filter ExtendGPUTests  # Extend layouts, x-* outputs
 ```
 
@@ -124,12 +124,15 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - Jobs never download: models download only when the user presses Download (Settings → Models or the studio's
   banner); a job without an installed model is `JobError.modelMissing` (the UI greys such features out first). Engine packages stay swappable behind that protocol.
 - Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; FLUX.2 Klein 4B (q4 / q8 / bf16 by tier, the recommended model)
-  and the optional, gated FLUX.2 Klein 9B (catalog `family: klein9B`; q8 = the bf16 weights quantized at load, from
-  Medium; bf16 from Large; Qwen3-8B 8-bit; `WorkSizes.largerModelIDs`: preferred over 4B once installed on a tier that
-  lists it, never recommended; used only at the tier's full size, `Selection.fullSizeOnly`: if no 9B fits there the guard
-  judges 4B from the full size, and only a 9B-only Mac steps 9B down). Its peaks are provisional (`provisionalPeaks`, "Memory use estimated"): 4B's measured
-  peak + the larger transformer and encoder + 25 % (`Klein9BCatalogTests`) until `scripts/measure-9b-peaks.sh`
-  (`Klein9BPeakTests`) measures them; pins and method in `docs/superpowers/specs/2026-12-22-klein-9b.md`.
+  and the optional, gated FLUX.2 Klein 9B (one variant `flux2-klein-9b-q8`, catalog `family: klein9B`: the bf16 weights
+  quantized to 8-bit at load, Qwen3-8B 8-bit; a bf16 twin on the same files was dropped: removing either freed nothing).
+  Catalog variants outside `WorkSizes.variantLadder` are larger models: `WorkSizes.recommendedTier(for:)` is the
+  smallest tier whose memory covers the full-size create peak + the guard's headroom; tiers from there list it
+  (`largerModelIDs`), preferring it over 4B once installed; never recommended; used only at the tier's full size
+  (`Selection.fullSizeOnly`: if it doesn't fit there the guard judges 4B from the full size; a 9B-only Mac steps 9B
+  down). Its peaks are provisional (`provisionalPeaks`, "Memory use estimated"): 4B q8's measured peak + the larger
+  transformer and encoder + 25 % (`Klein9BCatalogTests`) until `scripts/measure-9b-peaks.sh` (`Klein9BPeakTests`)
+  measures them; pins and method in `docs/superpowers/specs/2026-12-22-klein-9b.md`.
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.
 - Gated models (catalog `needsAccount`) only with the user's own Hugging Face token: `Account/` holds
