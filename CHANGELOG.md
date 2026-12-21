@@ -4,6 +4,7 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- Packaged as a signed, notarized DMG for macOS 15 or later on Apple Silicon.
 - Settings (Command-comma): output folder, models folder, dark or light theme, and this Mac's memory and tier.
   Changes apply to the next image.
 - Models on disk: see each downloaded model's size and delete it (after asking).

@@ -48,3 +48,6 @@ build/
 xcuserdata/
 *.xcuserstate
 Local.xcconfig
+
+# Release output (scripts/release.sh)
+release/

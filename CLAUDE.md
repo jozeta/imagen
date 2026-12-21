@@ -19,7 +19,17 @@ Keep this file up to date as the project takes shape.
 swift run           # opens the app window (or: claude-update)
 swift run Imagen --version   # prints "imagen <version>" and quits before any UI
 swift build
+scripts/release.sh --dry-run # release/imagen.app (ad hoc signed) + unsigned DMG, then checks them; no network
+scripts/release.sh --identity "Developer ID Application: <Name> (<TEAMID>)" --notary-profile <profile>
+                             # the owner's signed, notarized release (never run it without being asked)
+scripts/make-icon.sh         # redraws the placeholder Resources/AppIcon.icns
 ```
+
+Packaging: `Resources/Info.plist` (bundle id `io.github.jozeta.imagen`; the script fills in the version from
+`VERSION`), `Resources/imagen.entitlements` (hardened runtime, no exceptions), `Resources/AppIcon.icns`. The app
+carries SwiftPM's resource bundles, including `mlx-swift_Cmlx.bundle`, in `Contents/Resources/`. The hidden
+`--self-check` flag runs a tiny MLX sum on the GPU, prints `mlx ok` and quits; the dry run uses it to prove the
+packaged app finds its shaders.
 
 Tests:
 

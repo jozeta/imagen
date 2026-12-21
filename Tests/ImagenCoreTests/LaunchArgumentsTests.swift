@@ -44,3 +44,16 @@ final class LaunchArgumentsTests: XCTestCase {
                                                   fixtures.folder.path]), [])
     }
 }
+
+final class SelfCheckFlagTests: XCTestCase {
+    func testSelfCheckFlag() {
+        XCTAssertTrue(LaunchArguments.wantsSelfCheck(["imagen", "--self-check"]))
+        XCTAssertTrue(LaunchArguments.wantsSelfCheck(["imagen", "-NSDocumentRevisionsDebugMode", "YES", "--self-check"]))
+        XCTAssertFalse(LaunchArguments.wantsSelfCheck(["imagen"]))
+        XCTAssertFalse(LaunchArguments.wantsSelfCheck(["imagen", "--version"]))
+        XCTAssertFalse(LaunchArguments.wantsSelfCheck(["--self-check"]), "the program's own name is not a flag")
+        XCTAssertFalse(LaunchArguments.wantsSelfCheck(["imagen", "-AppleLanguages", "--self-check"]),
+                       "a user-defaults flag's value is not a flag")
+        XCTAssertFalse(LaunchArguments.wantsVersion(["imagen", "--self-check"]))
+    }
+}

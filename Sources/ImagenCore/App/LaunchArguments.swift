@@ -1,18 +1,28 @@
 import Foundation
 
-/// What the command line asks for: the image files to open (`swift run Imagen <path>`) or the version
-/// (`--version`).
+/// What the command line asks for: the image files to open (`swift run Imagen <path>`), the version (`--version`) or
+/// the hidden GPU check of a packaged app (`--self-check`).
 public enum LaunchArguments {
     /// What `--version` prints.
     public static var versionLine: String { "imagen \(AppVersion.current)" }
 
     /// `--version` appears after the program name, and not as a user-defaults flag's value.
     public static func wantsVersion(_ arguments: [String]) -> Bool {
+        has("--version", in: arguments)
+    }
+
+    /// `--self-check` (used by `scripts/release.sh`) appears after the program name, and not as a user-defaults flag's
+    /// value.
+    public static func wantsSelfCheck(_ arguments: [String]) -> Bool {
+        has("--self-check", in: arguments)
+    }
+
+    private static func has(_ flag: String, in arguments: [String]) -> Bool {
         var skipNext = false
         for argument in arguments.dropFirst() {
             if skipNext {
                 skipNext = false
-            } else if argument == "--version" {
+            } else if argument == flag {
                 return true
             } else if argument.hasPrefix("-") {
                 skipNext = takesValue(argument)

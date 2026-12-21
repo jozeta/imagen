@@ -201,3 +201,13 @@ final class MLXSmokeTests: XCTestCase {
         guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
     }
 }
+
+/// The `--self-check` GPU probe. Opt-in like the other GPU tests (CI runners have no usable Metal GPU), but needs no
+/// models.
+final class GPUSelfCheckTests: XCTestCase {
+    func testAddsOnTheGPU() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["IMAGEN_MLX_TESTS"] == "1",
+                          "GPU tests are opt-in: set IMAGEN_MLX_TESTS=1")
+        XCTAssertTrue(GPUSelfCheck.run())
+    }
+}

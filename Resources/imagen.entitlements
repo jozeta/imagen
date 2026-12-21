@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened runtime only: no exceptions. MLX compiles its Metal kernels through Metal itself, which the hardened
+  runtime allows, so it needs no com.apple.security.cs.allow-jit (checked by the release script's dry run:
+  the hidden self-check launch flag runs MLX on the GPU from the ad hoc signed app with the hardened runtime on).
+-->
+<plist version="1.0">
+<dict/>
+</plist>

@@ -82,8 +82,18 @@ pinned versions whose checksums are verified. No telemetry, no account.
 
 ## Installation
 
-Signed and notarized downloads will be on GitHub Releases from the first public release. Until then,
-build from source:
+### Download
+
+imagen comes as a signed, notarized DMG for macOS 15 or later on Apple Silicon (on GitHub Releases from the
+first public release):
+
+1. Download `imagen-<version>.dmg` and open it.
+2. Drag **imagen** onto **Applications**.
+3. Open imagen from Applications. It sets up its models itself the first time you make an image.
+
+Once installed, imagen is listed under **Open With** for images in Finder.
+
+### Build from source
 
 ```sh
 swift run           # opens the app window (or: claude-update)
@@ -93,6 +103,28 @@ swift build
 `swift build` also compiles MLX's GPU shaders (the `mlx-swift_Cmlx.bundle` next to the executable); `xcodebuild`
 is not needed. The first build takes a few minutes. Images are generated on this Mac with FLUX.2 Klein 4B through
 [flux-2-swift-mlx](https://github.com/VincentGourbin/flux-2-swift-mlx) 3.2.0.
+
+### Package a release
+
+`scripts/release.sh` builds `release/imagen.app` and `release/imagen-<version>.dmg` (the `release/` folder is
+not committed). A dry run needs no credentials and makes no network requests: it signs the app ad hoc (with the
+hardened runtime), leaves the DMG unsigned, and checks the result: the Info.plist, `--version`, that MLX finds its
+GPU shaders inside the app, and that the DMG holds `imagen.app` and an Applications link.
+
+```sh
+scripts/release.sh --dry-run
+```
+
+The signed release needs a Developer ID Application certificate in the keychain and a notarytool profile, created
+once with `xcrun notarytool store-credentials <profile>`. Neither is stored in the repo:
+
+```sh
+scripts/release.sh --identity "Developer ID Application: <Name> (<TEAMID>)" --notary-profile <profile>
+```
+
+It signs the app with the hardened runtime, notarizes and staples it, then signs, notarizes and staples the DMG.
+`spctl -a -vv release/imagen.app` should then say `accepted, source=Notarized Developer ID`.
+`scripts/make-icon.sh` redraws the placeholder app icon (`Resources/AppIcon.icns`).
 
 ## Configuration
 

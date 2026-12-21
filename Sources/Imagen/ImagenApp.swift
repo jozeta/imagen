@@ -15,6 +15,16 @@ struct ImagenApp: App {
             print(LaunchArguments.versionLine)
             exit(0)
         }
+        // `--self-check` (hidden, for scripts/release.sh) runs a tiny sum on the GPU, so a packaged app proves it
+        // finds MLX's shaders, then quits. No window, no services.
+        if LaunchArguments.wantsSelfCheck(CommandLine.arguments) {
+            guard GPUSelfCheck.run() else {
+                FileHandle.standardError.write(Data("mlx: wrong result from the GPU\n".utf8))
+                exit(1)
+            }
+            print("mlx ok")
+            exit(0)
+        }
         // A SwiftPM executable starts as a background process; make it a regular app with a window.
         NSApplication.shared.setActivationPolicy(.regular)
         // Command-line paths are opened by `AppDelegate`. Left to AppKit, they arrive as "open these documents" at
