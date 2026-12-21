@@ -106,6 +106,28 @@ extension JobRunnerTests {
         }
     }
 
+    func testAnAnswerThatTurnsExplicitWhileStreamingStopsAndNeverShowsThatPart() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture)
+        let engine = FakeEngine(improved: "The woman from image 1 on a sunny beach, nude, smiling at the camera.")
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: true)
+        let seen = Lines()
+
+        do {
+            _ = try await runner.runner.improve(prompt: "the woman from image 1 on a beach", style: .standard,
+                                                references: [Self.solid(64, 64, red: 1, green: 1, blue: 1)]) {
+                seen.append($0)
+                return true
+            }
+            XCTFail("expected a refusal")
+        } catch {
+            XCTAssertEqual(error as? JobError, .contentRefused(.sexualContentWithPerson))
+        }
+        XCTAssertFalse(seen.all.isEmpty, "the allowed beginning streamed")
+        XCTAssertFalse(seen.all.contains { $0.contains("nude") }, "no refused text reached the caller")
+        XCTAssertFalse(seen.all.contains { $0.contains("smiling") }, "the stream stopped at the refusal")
+    }
+
     func testAPromptOutsideTheLimitsIsRefusedBeforeTheEncoderLoads() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-q8", in: fixture)

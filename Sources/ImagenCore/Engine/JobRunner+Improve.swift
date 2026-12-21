@@ -1,6 +1,9 @@
 import CoreGraphics
 import Foundation
+import os
 
+/// ✨ Improve prompt. Kept out of `JobRunner.swift` for its length; the members it shares with `run` (`store`,
+/// `engine`, `choosePlan`, `anyFace`, `requireAllowed`, `offActor`, `message`) are internal for this file only.
 extension JobRunner {
     /// ✨ Improve prompt: rewrites `prompt` for `style` with the text encoder of the model Create would use among the
     /// installed ones (the memory guard may pick a smaller one), streaming the cleaned text so far to `onText`; a false
@@ -41,13 +44,24 @@ extension JobRunner {
         let request = ImproveRequest(variant: plan.variant, modelDirectory: store.root,
                                      systemPrompt: PromptImprovement.systemPrompt(for: style), prompt: text,
                                      maxTokens: PromptImprovement.maxTokens, seed: UInt64.random(in: .min ... .max))
+        // Every partial answer is checked before it is shown: the first refused one stops the encoder and is dropped.
+        let refusal = OSAllocatedUnfairLock<ContentLimits.Reason?>(initialState: nil)
+        let checked: @Sendable (String) -> Bool = { partial in
+            if case let .refused(reason) = ContentLimits.check(prompt: partial, referencesHaveFace: hasFace) {
+                refusal.withLock { $0 = $0 ?? reason }
+                return false
+            }
+            return onText(partial)
+        }
         let improved: String
         do {
-            improved = try await engine.improve(request, onText: onText)
+            improved = try await engine.improve(request, onText: checked)
         } catch {
+            if let reason = refusal.withLock({ $0 }) { throw JobError.contentRefused(reason) }
             if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
             throw JobError.engine(Self.message(error))
         }
+        if let reason = refusal.withLock({ $0 }) { throw JobError.contentRefused(reason) }
         let answer = PromptImprovement.cleaned(improved)
         guard !answer.isEmpty else { return text }
         try Self.requireAllowed(answer, hasFace: hasFace)

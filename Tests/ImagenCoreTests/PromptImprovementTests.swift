@@ -36,11 +36,15 @@ final class PromptImprovementTests: XCTestCase {
     }
 
     func testTheSystemPromptNamesNoArtistStudioOrBrand() {
-        // The same rule as the style presets: only the user may name such things.
+        // The same list and whole-word matching as the style presets (`StylesTests`): only the user may name such things.
         for style in Style.allCases {
-            let words = Set(ContentLimits.words(in: PromptImprovement.systemPrompt(for: style)))
-            for name in ["ghibli", "disney", "pixar", "marvel", "dc", "helvetica", "nike"] {
-                XCTAssertFalse(words.contains(name), "\(style) names \(name)")
+            let words = StylesTests.words(PromptImprovement.systemPrompt(for: style))
+            for name in StylesTests.bannedNames {
+                let banned = StylesTests.words(name)
+                let found = words.indices.contains { start in
+                    start + banned.count <= words.count && Array(words[start..<start + banned.count]) == banned
+                }
+                XCTAssertFalse(found, "\(style) names \(name)")
             }
         }
     }

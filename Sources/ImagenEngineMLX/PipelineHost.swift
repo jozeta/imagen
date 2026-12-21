@@ -37,11 +37,13 @@ actor PipelineHost {
                 cancel.request()
             }
         } catch {
-            guard cancel.isRequested || Task.isCancelled else { throw error }
-            // Finish unloading while still holding the gate, so the next run never overlaps an unload.
+            // Cancelled or failed, the package may be half loaded (a failed run can keep its text encoder object while
+            // Improve clears the shared encoder it points to): unload while still holding the gate, so the next job
+            // builds a fresh pipeline and never overlaps an unload.
             loaded = nil
             await pipeline.unload()
-            throw CancellationError()
+            if cancel.isRequested || Task.isCancelled { throw CancellationError() }
+            throw error
         }
         // Cancelled after the package returned: its models are intact, so the pipeline stays loaded.
         if cancel.isRequested || Task.isCancelled { throw CancellationError() }

@@ -32,7 +32,7 @@ actor FakeEngine: ImageEngine {
     }
 
     /// Streams the text so far one word at a time; a `false` from `onText` stops it (`CancellationError`).
-    func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String {
+    func improve(_ request: ImproveRequest, onText: @escaping @Sendable (String) -> Bool) async throws -> String {
         improveRequests.append(request)
         if let improveFailure { throw improveFailure }
         var sofar: [Substring] = []

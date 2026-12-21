@@ -25,10 +25,9 @@ public struct MLXImageEngine: ImageEngine {
         }
     }
 
-    public func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String {
-        try await withoutActuallyEscaping(onText) { onText in
-            try await host.improve(request, onText: onText)
-        }
+    /// `onText` escapes: the package calls it from a dispatch queue (`PackagePipeline.improve`).
+    public func improve(_ request: ImproveRequest, onText: @escaping @Sendable (String) -> Bool) async throws -> String {
+        try await host.improve(request, onText: onText)
     }
 
     public func releaseMemory() async {

@@ -257,7 +257,9 @@ final class PipelineHostTests: XCTestCase {
         }
     }
 
-    func testPackageErrorsSurfaceAndKeepThePipeline() async throws {
+    /// A failed generation may leave the package half loaded (its text encoder object kept while ✨ Improve clears the
+    /// shared encoder), so the pipeline is dropped and the next run builds a fresh one.
+    func testPackageErrorsSurfaceAndUnloadThePipeline() async throws {
         let models = try EngineTestModels(self)
         let factory = FakeFactory(failure: FakePipelineError.boom)
         let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
@@ -268,9 +270,12 @@ final class PipelineHostTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? FakePipelineError, .boom)
         }
+        XCTAssertEqual(factory.pipelines.first?.unloads, 1)
         factory.failure = nil
+        _ = try await host.improve(models.improveRequest()) { _ in true }
         _ = try await host.run(models.request(.text), progress: { _ in })
-        XCTAssertEqual(factory.made.count, 1)
+        XCTAssertEqual(factory.made.count, 2, "Improve and the next run use a fresh pipeline")
+        XCTAssertEqual(factory.pipelines[1].calls, ["text 64x64 steps 4 seed 7"])
     }
 
     func testErrorsDescribeThemselves() {

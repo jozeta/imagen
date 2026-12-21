@@ -273,7 +273,7 @@ private struct LoggingEngine: ImageEngine {
         return try await engine.run(request, progress: progress)
     }
 
-    func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String {
+    func improve(_ request: ImproveRequest, onText: @escaping @Sendable (String) -> Bool) async throws -> String {
         try await engine.improve(request, onText: onText)
     }
 

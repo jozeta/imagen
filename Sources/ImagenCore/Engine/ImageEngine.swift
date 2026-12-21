@@ -71,7 +71,7 @@ public protocol ImageEngine: Sendable {
     /// with `run`. `onText` gets the cleaned answer so far (`PromptImprovement.cleaned`) each time it grows; returning
     /// false stops it. A stop or a cancelled Task throws `CancellationError`. Returns the cleaned answer; the encoder is
     /// unloaded before it returns, whatever happened.
-    func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String
+    func improve(_ request: ImproveRequest, onText: @escaping @Sendable (String) -> Bool) async throws -> String
 
     /// Frees the model an engine keeps loaded between runs (the memory guard's peaks are for a fresh load, which
     /// already counts the weights). Waits for a run in progress, including a cancelled run's unload, to finish first.
