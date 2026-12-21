@@ -8,6 +8,8 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
         case recommended
         /// It is meant for more memory than this Mac has; it can still be downloaded, after a warning.
         case needsMoreMemory
+        /// Hugging Face gives its files only to a signed-in account that accepted its terms ("Needs account").
+        case needsAccount
     }
 
     public enum Action: Equatable, Sendable {
@@ -20,7 +22,7 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
         case remove(freedBytes: Int64)
         /// Its files are all in place but not all checked (a cancelled check): checking turns it on, no download.
         case check
-        /// Its files need a signed-in Hugging Face account, which imagen doesn't support yet.
+        /// Its files need a Hugging Face account and no one is signed in (Settings → General).
         case needsAccount
     }
 
@@ -77,9 +79,10 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
 public enum ModelTable {
     /// One row per catalog model, in catalog order. `tier` is the tier the app works at (it decides "Recommended");
     /// `physicalMemory` is this Mac's (it decides "Needs more memory"); `downloads` holds the fraction done of each
-    /// model being downloaded, by ID.
+    /// model being downloaded, by ID; `signedIn`: a Hugging Face token is stored, so models marked "Needs account" can
+    /// be downloaded.
     public static func rows(catalog: ModelCatalog, store: ModelStore, physicalMemory: UInt64, tier: MemoryTier,
-                            downloads: [String: Double]) -> [ModelRow] {
+                            downloads: [String: Double], signedIn: Bool = false) -> [ModelRow] {
         let physical = MemoryTier.tier(forPhysicalMemory: physicalMemory)
         let preferred = WorkSizes.preferredVariantID(tier: tier)
         return catalog.variants.map { variant in
@@ -87,19 +90,20 @@ public enum ModelTable {
             var badges: [ModelRow.Badge] = []
             if variant.id == preferred { badges.append(.recommended) }
             if let recommendedTier, recommendedTier > physical { badges.append(.needsMoreMemory) }
+            if variant.needsAccount == true { badges.append(.needsAccount) }
             return ModelRow(variant: variant, features: AppFeature.allCases.filter { variant.tasks.contains($0.task) },
                             totalBytes: catalog.downloadSize(of: variant), recommendedTier: recommendedTier,
                             badges: badges, action: action(for: variant, catalog: catalog, store: store,
-                                                           downloads: downloads))
+                                                           downloads: downloads, signedIn: signedIn))
         }
     }
 
     private static func action(for variant: ModelVariant, catalog: ModelCatalog, store: ModelStore,
-                               downloads: [String: Double]) -> ModelRow.Action {
+                               downloads: [String: Double], signedIn: Bool) -> ModelRow.Action {
         if let fraction = downloads[variant.id] { return .downloading(fraction) }
         if store.isInstalled(variant, in: catalog) { return .remove(freedBytes: store.freedSize(variant, in: catalog)) }
         if store.isPresent(variant, in: catalog) { return .check }
-        if variant.needsAccount == true { return .needsAccount }
+        if variant.needsAccount == true, !signedIn { return .needsAccount }
         return .download(bytes: store.bytesToDownload(variant, in: catalog))
     }
 

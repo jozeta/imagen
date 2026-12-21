@@ -1,3 +1,4 @@
+import AppKit
 import ImagenCore
 import SwiftUI
 
@@ -204,6 +205,7 @@ private struct ModelRowView: View {
                         switch badge {
                         case .recommended: LGChip(recommendedLabel, status: .ok)
                         case .needsMoreMemory: LGChip("Needs more memory", status: .warn)
+                        case .needsAccount: LGChip("Needs account", status: .neutral)
                         }
                     }
                 }
@@ -218,6 +220,13 @@ private struct ModelRowView: View {
                     .font(LadaGlass.Typography.label)
                     .foregroundStyle(LadaGlass.Colors.badText)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let page = services.modelPage(for: row.variant) {
+                Button("Open model page") { NSWorkspace.shared.open(page) }
+                    .buttonStyle(.lg(.secondary))
+                    .help(page.absoluteString)
+                    .accessibilityLabel("Open the Hugging Face page of \(row.variant.displayName)")
+                    .accessibilityHint("Accept the model's terms there, then download it again")
             }
         }
     }
@@ -258,7 +267,7 @@ private struct ModelRowView: View {
                 .accessibilityLabel("Check \(row.variant.displayName)")
                 .accessibilityHint("Checks the model files already on this Mac, then turns its features on")
         case .needsAccount:
-            Text("Needs a Hugging Face account")
+            Text(StudioState.message(for: SettingsError.needsAccount))
                 .font(LadaGlass.Typography.label)
                 .foregroundStyle(LadaGlass.Colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -269,7 +278,11 @@ private struct ModelRowView: View {
     private var summary: String {
         var parts = [row.variant.displayName]
         for badge in row.badges {
-            parts.append(badge == .recommended ? recommendedLabel : "Needs more memory")
+            switch badge {
+            case .recommended: parts.append(recommendedLabel)
+            case .needsMoreMemory: parts.append("Needs more memory")
+            case .needsAccount: parts.append("Needs a Hugging Face account")
+            }
         }
         parts.append("Used for \(row.usedFor.lowercased())")
         parts.append("Features: \(row.featuresText)")

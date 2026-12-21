@@ -30,8 +30,8 @@ struct StudioView: View {
             VStack(spacing: LadaGlass.Spacing.m) {
                 // Not while models are being checked: they count as installed only once checked.
                 if case let .unavailable(reason)? = state.availability[state.currentFeature], !state.isCheckingModels {
-                    FeatureBanner(services: services, feature: state.currentFeature, reason: reason) {
-                        navigation.tab = .models
+                    FeatureBanner(services: services, feature: state.currentFeature, reason: reason) { tab in
+                        navigation.tab = tab
                         openSettings()
                     }
                 }

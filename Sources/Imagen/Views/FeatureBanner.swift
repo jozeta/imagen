@@ -1,15 +1,18 @@
+import AppKit
 import ImagenCore
 import SwiftUI
 
 /// Above the canvas when the feature the window is set to has no model: why it is greyed out, with Download (the
 /// model this Mac's tier, or the chosen tier, uses, with progress and Cancel) — or Check models when model files are
-/// in place but a check was cancelled — and Open Settings (Settings → Models). What it says and offers comes from
-/// `AppServices.banner(for:reason:)`.
+/// in place but a check was cancelled, or Open Settings (General) to sign in to Hugging Face for a model marked "Needs
+/// account" — and Open Settings (Settings → Models). After a download refused for the model's terms it offers Open
+/// model page. What it says and offers comes from `AppServices.banner(for:reason:)`.
 struct FeatureBanner: View {
     let services: AppServices
     let feature: AppFeature
     let reason: FeatureUnavailableReason
-    let openModels: () -> Void
+    /// Opens Settings on a tab.
+    let openSettings: (SettingsNavigation.Tab) -> Void
     /// Why Download was refused (a model that needs an account, a job running), shown under the message.
     @State private var refusal: String?
 
@@ -67,11 +70,21 @@ struct FeatureBanner: View {
                 .disabled(services.isJobRunning)
                 .accessibilityLabel("Download \(variant.displayName)")
                 .accessibilityHint("Downloads the model from Hugging Face, then turns \(feature.displayName) on")
+        case .signIn:
+            Button("Open Settings") { openSettings(.general) }
+                .buttonStyle(.lg(.primary))
+                .accessibilityHint("Opens Settings → General, where you sign in to Hugging Face")
         case .none:
             EmptyView()
         }
-        if recommended != nil {
-            Button("Open Settings", action: openModels)
+        if let page = recommended.flatMap(services.modelPage(for:)) {
+            Button("Open model page") { NSWorkspace.shared.open(page) }
+                .buttonStyle(.lg(.secondary))
+                .help(page.absoluteString)
+                .accessibilityHint("Opens the model's page on Hugging Face, where you accept its terms")
+        }
+        if recommended != nil, action != .signIn {
+            Button("Open Settings") { openSettings(.models) }
                 .buttonStyle(.lg(.ghost))
                 .accessibilityHint("Shows every model in Settings → Models")
         }

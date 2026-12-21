@@ -2,8 +2,8 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// Settings (⌘,): General (the output and models folders, the theme) and Models (this Mac's memory and tier, and every
-/// model with Download and Remove).
+/// Settings (⌘,): General (the output and models folders, the theme, the Hugging Face account) and Models (this Mac's
+/// memory and tier, and every model with Download and Remove).
 struct SettingsView: View {
     let services: AppServices
     @Bindable var navigation: SettingsNavigation
@@ -21,7 +21,7 @@ struct SettingsView: View {
     }
 }
 
-/// Settings → General: where images and models go, and the theme.
+/// Settings → General: where images and models go, the theme and the optional Hugging Face account.
 private struct GeneralSettingsView: View {
     let services: AppServices
     @State private var message: String?
@@ -43,10 +43,11 @@ private struct GeneralSettingsView: View {
                         .fixedSize()
                     }
                 }
+                AccountSettingsSection(account: services.account)
             }
             .padding(LadaGlass.Spacing.xl)
         }
-        .frame(width: 520, height: 330)
+        .frame(width: 560, height: 560)
         .lgBackdrop()
         .lgCompact()
     }

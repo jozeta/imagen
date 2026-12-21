@@ -8,18 +8,20 @@ final class AppServicesTests: XCTestCase {
     private let gib: UInt64 = 1 << 30
 
     func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
-                      memory: UInt64? = nil, configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
+                      memory: UInt64? = nil, account: HuggingFaceAccount? = nil,
+                      configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
         let name = "imagen-services-tests-\(UUID().uuidString)"
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         var settings = AppSettings(defaults: UserDefaults(suiteName: name)!)
         settings.outputFolder = fixture.output
         settings.modelFolder = fixture.store.root
         configure(&settings)
-        // Downloads never reach the network: `StubProtocol` serves them.
+        // Downloads never reach the network: `StubProtocol` serves them. The account never touches the Keychain.
+        let account = account ?? HuggingFaceAccount(store: InMemoryTokenStore()) { _ in .unreachable }
         return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
                            memory: FakeProbe(physicalMemory: memory ?? 64 * gib, available: 60 * gib), engine: engine,
-                           history: HistoryStore(file: fixture.historyFile)) {
-            ModelDownloader(store: $0, session: StubProtocol.session()) { _ in Int64(1) << 40 }
+                           history: HistoryStore(file: fixture.historyFile), account: account) { store, token in
+            ModelDownloader(store: store, session: StubProtocol.session(), token: token) { _ in Int64(1) << 40 }
         }
     }
 

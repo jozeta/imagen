@@ -87,8 +87,15 @@ final class ModelTableTests: XCTestCase {
         variants[2].needsAccount = true
         let catalog = try ModelCatalog(components: fixture.catalog.components, variants: variants)
         let rows = ModelTable.rows(catalog: catalog, store: fixture.store, physicalMemory: 64 * gib, tier: .xlarge,
-                                   downloads: [:])
+                                   downloads: [:], signedIn: false)
         XCTAssertEqual(rows[2].action, .needsAccount)
+        XCTAssertTrue(rows[2].badges.contains(.needsAccount))
+        XCTAssertFalse(rows[1].badges.contains(.needsAccount))
+
+        let signedIn = ModelTable.rows(catalog: catalog, store: fixture.store, physicalMemory: 64 * gib, tier: .xlarge,
+                                       downloads: [:], signedIn: true)
+        XCTAssertEqual(signedIn[2].action, .download(bytes: catalog.downloadSize(of: variants[2])))
+        XCTAssertTrue(signedIn[2].badges.contains(.needsAccount), "the mark stays when signed in")
     }
 
     func testSizeText() {

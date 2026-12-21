@@ -9,6 +9,8 @@ public struct FeatureBannerContent: Equatable, Sendable {
         /// without a download.
         case checkModels
         case download(ModelVariant)
+        /// The recommended model is marked "Needs account" and no one is signed in: Open Settings (General).
+        case signIn
         /// Nothing to offer: an unsupported Mac, or a feature no model does yet.
         case none
     }
@@ -34,6 +36,10 @@ public extension AppServices {
         if needsCheck(recommended) {
             return FeatureBannerContent(message: StudioState.uncheckedMessage(feature, model: recommended),
                                         action: .checkModels, downloadFraction: nil)
+        }
+        if recommended.needsAccount == true, !account.isSignedIn {
+            return FeatureBannerContent(message: StudioState.signInMessage(feature, model: recommended), action: .signIn,
+                                        downloadFraction: nil)
         }
         if hasUncheckedModels {
             return FeatureBannerContent(message: StudioState.otherUncheckedMessage(feature), action: .checkModels,

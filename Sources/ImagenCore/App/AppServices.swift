@@ -11,7 +11,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// `IMAGEN_MODELS_ROOT` names the models folder.
     case setByEnvironment
     case deleteFailed
-    /// The model's files need a signed-in Hugging Face account, which imagen doesn't support yet.
+    /// The model's files need a Hugging Face account and no one is signed in (Settings → General).
     case needsAccount
 }
 
@@ -27,6 +27,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     public let catalog: ModelCatalog
     public let studio: StudioState
     public let physicalMemory: UInt64
+    /// The optional Hugging Face account, for models marked "Needs account".
+    public let account: HuggingFaceAccount
     public private(set) var settings: AppSettings
     public private(set) var store: ModelStore
     /// Counts the store/downloader sets made (tests check that choosing the current folder makes none).
@@ -39,6 +41,9 @@ public enum SettingsError: Error, Equatable, Sendable {
     public private(set) var downloads: [String: Double] = [:]
     /// Why a model's last download failed, by model ID (cleared when that model's download starts again).
     public private(set) var downloadFailures: [String: String] = [:]
+    /// The Hugging Face page of a model whose download was refused for its terms, by model ID (cleared with its
+    /// failure).
+    public private(set) var modelPages: [String: URL] = [:]
     /// Debug builds only: the tier `IMAGEN_FORCED_TIER` names, which wins over the setting and is never saved.
     private let debugTier: MemoryTier?
 
@@ -47,7 +52,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     @ObservationIgnored private let engine: ImageEngine
     @ObservationIgnored private let history: HistoryStore
     @ObservationIgnored private var downloader: ModelDownloader
-    @ObservationIgnored private let makeDownloader: (ModelStore) -> ModelDownloader
+    @ObservationIgnored private let makeDownloader: (ModelStore, @escaping @Sendable () -> String?) -> ModelDownloader
     /// The running downloads, by model ID, with a token so a finished download's late progress is ignored.
     @ObservationIgnored private var downloadTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
     #if DEBUG
@@ -57,11 +62,14 @@ public enum SettingsError: Error, Equatable, Sendable {
     }
     #endif
 
-    /// `makeDownloader` makes the downloader of a models folder (tests give one without network).
+    /// `makeDownloader` makes the downloader of a models folder with the account's token provider (tests give one
+    /// without network). `account` is the Hugging Face account (tests give one with an in-memory store).
     public init(catalog: ModelCatalog, settings: AppSettings, environment: [String: String], memory: MemoryProbe,
-                engine: ImageEngine, history: HistoryStore,
-                makeDownloader: @escaping (ModelStore) -> ModelDownloader = { ModelDownloader(store: $0) }) {
+                engine: ImageEngine, history: HistoryStore, account: HuggingFaceAccount,
+                makeDownloader: @escaping (ModelStore, @escaping @Sendable () -> String?) -> ModelDownloader
+                    = { ModelDownloader(store: $0, token: $1) }) {
         self.catalog = catalog
+        self.account = account
         self.makeDownloader = makeDownloader
         self.settings = settings
         self.memory = memory
@@ -77,7 +85,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         #endif
         let store = ModelStore(root: AppSettings.modelRoot(environment: environment, settings: settings))
         self.store = store
-        downloader = makeDownloader(store)
+        downloader = makeDownloader(store, account.tokenProvider)
         let slot = RunnerSlot()
         self.slot = slot
         studio = StudioState(run: { request, events in
@@ -138,7 +146,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         guard settings.modelFolder.standardizedFileURL.path != store.root.standardizedFileURL.path else { return }
         storeGeneration += 1
         store = ModelStore(root: settings.modelFolder)
-        downloader = makeDownloader(store)
+        downloader = makeDownloader(store, account.tokenProvider)
         rebuildRunner()
         refreshInstalled()
         checkModels()
@@ -185,7 +193,8 @@ public enum SettingsError: Error, Equatable, Sendable {
 
     /// Settings → Models: every catalog model with its size, memory, badges and action.
     public var modelRows: [ModelRow] {
-        ModelTable.rows(catalog: catalog, store: store, physicalMemory: physicalMemory, tier: tier, downloads: downloads)
+        ModelTable.rows(catalog: catalog, store: store, physicalMemory: physicalMemory, tier: tier, downloads: downloads,
+                        signedIn: account.isSignedIn)
     }
 
     /// Bytes still to download for the model (what is shared with an installed model, or already fetched, is not).
@@ -196,15 +205,16 @@ public enum SettingsError: Error, Equatable, Sendable {
     // MARK: - Downloads
 
     /// Starts downloading the model (Settings → Models, or the studio's banner); progress shows in `downloads`.
-    /// Nothing happens if it is installed or downloading already. Refused while a job runs, and for a model that
-    /// needs a Hugging Face account.
+    /// Nothing happens if it is installed or downloading already. Refused while a job runs, and for a model marked
+    /// "Needs account" while no one is signed in to Hugging Face.
     public func download(_ variant: ModelVariant) throws {
         guard !isJobRunning else { throw SettingsError.jobRunning }
-        guard variant.needsAccount != true else { throw SettingsError.needsAccount }
+        guard variant.needsAccount != true || account.isSignedIn else { throw SettingsError.needsAccount }
         guard downloads[variant.id] == nil, !store.isInstalled(variant, in: catalog) else { return }
         let token = UUID()
         downloads[variant.id] = 0
         downloadFailures[variant.id] = nil
+        modelPages[variant.id] = nil
         let (downloader, catalog) = (downloader, catalog)
         let task = Task { [weak self] in
             let (stream, progress) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
@@ -244,6 +254,7 @@ public enum SettingsError: Error, Equatable, Sendable {
             break
         case let error as DownloadError:
             downloadFailures[variant.id] = StudioState.message(for: error)
+            if case let .needsAccess(repo) = error { modelPages[variant.id] = ModelDownloader.modelPage(repo: repo) }
         default:
             downloadFailures[variant.id] = StudioState.message(for: .network(""))
         }
@@ -261,6 +272,11 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// Why the model's last download failed, if it did.
     public func downloadFailure(for variant: ModelVariant) -> String? {
         downloadFailures[variant.id]
+    }
+
+    /// The model's Hugging Face page when its last download was refused for its terms (Open model page).
+    public func modelPage(for variant: ModelVariant) -> URL? {
+        modelPages[variant.id]
     }
 
     /// The model's files are all in place but not all checked (a cancelled check): it needs `checkModels`, not a

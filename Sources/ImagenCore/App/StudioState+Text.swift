@@ -121,6 +121,12 @@ public extension StudioState {
         "\(model.displayName) is on this Mac but hasn't been checked yet. Check it to turn \(feature.displayName) on."
     }
 
+    /// The banner's message when the recommended model is marked "Needs account" and no one is signed in.
+    nonisolated static func signInMessage(_ feature: AppFeature, model: ModelVariant) -> String {
+        "\(feature.displayName) needs \(model.displayName), which needs a Hugging Face account. Sign in to Hugging Face "
+            + "in Settings → General, then download it."
+    }
+
     /// The banner's message when some other model's files are on this Mac but unchecked (a cancelled check).
     nonisolated static func otherUncheckedMessage(_ feature: AppFeature) -> String {
         "Model files on this Mac haven't been checked yet. Check them first: \(feature.displayName) may turn on without "
@@ -161,7 +167,7 @@ public extension StudioState {
         case .setByEnvironment: return "The models folder is set by IMAGEN_MODELS_ROOT and can't be changed here."
         case .deleteFailed: return "The model couldn't be removed. Check the models folder's permissions."
         case .downloading: return "Wait until the download finishes, or cancel it, and try again."
-        case .needsAccount: return "This model needs a Hugging Face account, which imagen doesn't support yet."
+        case .needsAccount: return "Sign in to Hugging Face in Settings → General to download this model."
         }
     }
 

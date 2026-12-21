@@ -15,11 +15,11 @@ import Observation
 
     public typealias Check = @Sendable (HuggingFaceToken) async -> HuggingFaceWhoAmI.Result
 
-    static let malformedMessage = "This isn't a Hugging Face token. A token starts with hf_ followed by letters and "
+    public static let malformedMessage = "This isn't a Hugging Face token. A token starts with hf_ followed by letters and "
         + "digits."
-    static let rejectedMessage = "Hugging Face didn't accept this token."
-    static let unreachableMessage = "Couldn't check the token now."
-    static let keychainMessage = "The token couldn't be saved in or removed from the Keychain. Try again."
+    public static let rejectedMessage = "Hugging Face didn't accept this token."
+    public static let unreachableMessage = "Couldn't check the token now."
+    public static let keychainMessage = "The token couldn't be saved in or removed from the Keychain. Try again."
 
     public private(set) var status: Status
     /// Save is checking the token with Hugging Face.

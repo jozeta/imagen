@@ -32,13 +32,24 @@ struct ImagenApp: App {
         // launch, and SwiftUI then shows no window.
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         let catalog = ModelCatalog.bundled
-        _services = State(initialValue: AppServices(catalog: catalog, settings: AppSettings(),
-                                                    environment: ProcessInfo.processInfo.environment,
+        let environment = ProcessInfo.processInfo.environment
+        _services = State(initialValue: AppServices(catalog: catalog, settings: AppSettings(), environment: environment,
                                                     memory: SystemMemoryProbe(), engine: MLXImageEngine(catalog: catalog),
-                                                    history: HistoryStore(file: HistoryStore.defaultFile)))
+                                                    history: HistoryStore(file: HistoryStore.defaultFile),
+                                                    account: HuggingFaceAccount(store: Self.tokenStore(environment))))
     }
 
     private var studio: StudioState { services.studio }
+
+    /// The Keychain; a screenshot run (debug builds) keeps any token in memory, away from the owner's Keychain.
+    private static func tokenStore(_ environment: [String: String]) -> TokenStore {
+        #if DEBUG
+        if environment[ScreenshotScene.stateVariable] != nil || environment[ScreenshotScene.settingsVariable] != nil {
+            return InMemoryTokenStore()
+        }
+        #endif
+        return KeychainTokenStore()
+    }
 
     var body: some Scene {
         Window("imagen", id: "studio") {
