@@ -103,7 +103,12 @@ and `ImageEngine` runs it.
 | Unsupported | < 16 GB | clear message, no attempt | |
 | Small | 16 GB | FLUX.2 Klein 4B, 4-bit | 768×768 (about 0.6 MP) |
 | Medium | 24–32 GB | FLUX.2 Klein 4B, 8-bit | 1024×1024 (1 MP) |
-| Large | 48 GB+ | FLUX.2 Klein 4B, bf16 | 1024×1024 (1 MP) |
+| Large | 48–63 GB | FLUX.2 Klein 4B, bf16 | Create 1536×1536; Text and edits 1024×1024 |
+| Extra large | 64 GB+ | FLUX.2 Klein 4B, bf16 | Create 2048×2048 (4 MP); edits 1536×1536; Text 1024×1024 |
+
+The Extra large tier was added at the owner's request (2026-12-21). Measured on the 64 GB Mac: Create 2048² 36 GiB
+in about 86 s, Replace 1536² 31 GiB in about 40 s, instruction edit 1536² 27 GiB in about 93 s. Text stays at
+1024² on every tier because larger sizes garble lettering.
 
 Measured peaks (64 GB Mac, 4-bit): Create 12.4 GiB at 1024², 7.9 GiB at 768², 4.8 GiB at 512²;
 Replace 15.9 GiB at 1024², 11.4 GiB at 768². 16 GB Macs are **supported but untested on real

@@ -43,7 +43,11 @@ the Qwen-Image models for better text in images and instruction edits.
 |---|---|
 | 16 GB | FLUX.2 Klein 4B at 4-bit, images and edits up to 768×768 |
 | 24–32 GB | FLUX.2 Klein 4B at 8-bit, up to 1024×1024 |
-| 48 GB or more | FLUX.2 Klein 4B at full precision, up to 1024×1024 |
+| 48–63 GB | FLUX.2 Klein 4B at full precision, images up to 1536×1536, edits up to 1024×1024 |
+| 64 GB or more | FLUX.2 Klein 4B at full precision, images up to 2048×2048, edits up to 1536×1536 |
+
+Images with lettering (the Text profile) are made at up to 1024×1024 on every Mac, because larger sizes garble
+the letters.
 
 Edits by brush (Replace, Remove) are blended back into your photo at its full resolution.
 

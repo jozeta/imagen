@@ -54,7 +54,8 @@ engine is added, build and test move to `xcodebuild`. Update these commands, the
   The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading.
 - The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
 - Memory guard: never load a model that won't fit in free memory; step down a variant, then a work size
-  (1024 → 768 → 512), or stop with a message. 16 GB Macs (Small tier) work at 768² at most. A hidden "force tier" setting exists for testing the lower tiers.
+  (1024 → 768 → 512), or stop with a message. Work sizes per tier: small 768, medium 1024, large
+  1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; Text profile 1024 max everywhere. A hidden "force tier" setting exists for testing the lower tiers.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = profiles + Create, Replace, Remove, Edit by instruction, automatic model setup,
