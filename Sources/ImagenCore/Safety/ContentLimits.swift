@@ -39,9 +39,12 @@ public enum ContentLimits {
     /// `WordLattice` ("nu\u{00AD}de\u{200B}child" holds "nude" and "child"), and ages are read with invisible characters
     /// removed and as spaces.
     public static func check(prompt: String, referencesHaveFace: Bool) -> Verdict {
+        // The lattice, and the reading with every invisible character removed as a second check.
         let lattice = WordLattice(prompt)
-        guard sexual.matches(lattice) else { return .allowed }
-        if minors.matches(lattice) || [false, true].contains(where: {
+        let removed = WordLattice(words: words(in: prompt))
+        guard sexual.matches(lattice) || sexual.matches(removed) else { return .allowed }
+        // An invisible character inside a word, with nudity, is refused outright: no reading has to be found.
+        if hidesCharacterInsideWord(prompt) || minors.matches(lattice) || minors.matches(removed) || [false, true].contains(where: {
             mentionsMinorAge(tokens(in: prompt, spacingInvisibles: $0))
         }) {
             return .refused(.minors)
@@ -142,8 +145,12 @@ public enum ContentLimits {
                 scalars.append(scalar)
             }
         }
-        return String(scalars).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
-                                       locale: nil)
+        let folding = String(scalars).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                                              locale: nil)
+        // Combining marks left over (after an invisible character, or enclosing ones) are dropped too.
+        return String(String.UnicodeScalarView(folding.unicodeScalars.filter {
+            ![.nonspacingMark, .enclosingMark].contains($0.properties.generalCategory)
+        }))
     }
 
     /// Single words and multi-word phrases, folded like the prompt.
@@ -165,6 +172,31 @@ public enum ContentLimits {
         }
     }
 
+    /// Whether an invisible character (soft hyphen, zero-width space, joiner…) stands directly between two letters or
+    /// digits, after NFKC: "nu\u{00AD}de", "1\u{2060}2". Emoji sequences ("👩\u{200D}👧") and an invisible character
+    /// next to a space don't count.
+    static func hidesCharacterInsideWord(_ text: String) -> Bool {
+        let scalars = Array(text.precomposedStringWithCompatibilityMapping.unicodeScalars)
+        var before: Unicode.Scalar?
+        var hidden = false
+        for scalar in scalars {
+            if scalar.properties.isDefaultIgnorableCodePoint {
+                hidden = hidden || before.map(CharacterSet.alphanumerics.contains) == true
+                continue
+            }
+            // A combining mark next to an invisible character counts as part of the word around it.
+            if [.nonspacingMark, .enclosingMark].contains(scalar.properties.generalCategory) {
+                if hidden { return true }
+                before = before ?? scalar
+                continue
+            }
+            if hidden, CharacterSet.alphanumerics.contains(scalar) { return true }
+            hidden = false
+            before = scalar
+        }
+        return false
+    }
+
     /// The prompt's words where invisible characters may join or split them: pieces of letters and digits, each
     /// marked when only invisible characters stand between it and the next. A word is any run of joined pieces, so
     /// "nu\u{00AD}de\u{200B}child" holds "nu", "de", "child", "nude", "dechild" and "nudechild". Without invisible
@@ -172,6 +204,12 @@ public enum ContentLimits {
     struct WordLattice {
         private(set) var pieces: [String] = []
         private(set) var joinsNext: [Bool] = []
+
+        /// Words with nothing joined: the plain reading.
+        init(words: [String]) {
+            pieces = words
+            joinsNext = Array(repeating: false, count: words.count)
+        }
 
         /// Stand-in for an invisible character while folding.
         private static let mark = Unicode.Scalar(1)

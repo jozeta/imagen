@@ -206,7 +206,9 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
         }
         XCTAssertEqual(verdict("the woman from image 1,\u{200B}nude", face: true), .refused(.sexualContentWithPerson))
-        XCTAssertEqual(verdict("a nude\u{200B}statue", face: false), .allowed)
+        // An invisible character between letters with nudity is refused outright (`hidesCharacterInsideWord`).
+        XCTAssertEqual(verdict("a nude\u{200B}statue", face: false), .refused(.minors))
+        XCTAssertEqual(verdict("a nude statue,\u{200B} in a park", face: false), .allowed)
         XCTAssertEqual(ContentLimits.withoutTrailingAgeWords("a nude statue,\u{200B}12 years"), "a nude statue,\u{200B}12",
                        "a chunk that isn't only age words in both readings is kept")
     }
@@ -221,11 +223,12 @@ extension ContentLimitsTests {
         for prompt in refused {
             XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
         }
-        XCTAssertEqual(verdict("the woman from image 1, nu\u{200B}d\u{00AD}e", face: true),
-                       .refused(.sexualContentWithPerson))
+        // With invisible characters inside words, nudity is refused outright, face or not.
+        XCTAssertEqual(verdict("the woman from image 1, nu\u{200B}d\u{00AD}e", face: true), .refused(.minors))
         for prompt in ["a nude\u{200B}statue", "Es\u{200B}sex countryside, nude statue"] {
-            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
         }
+        XCTAssertEqual(verdict("Es\u{200B}sex countryside, a statue", face: false), .allowed, "no nudity, no refusal")
     }
 
     /// Ranges with a joined second number, lists after an age word, and approximate ages.
@@ -242,5 +245,26 @@ extension ContentLimitsTests {
         for prompt in ["aged 30 and 40, nude", "aged about 30, nude", "ages 18 to 25, nude", "aged around twenty-one, nude"] {
             XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
         }
+    }
+
+    /// An invisible character inside a word, with nudity, is refused outright (fail closed, whatever the words).
+    func testHiddenCharactersInsideWordsWithNudityAreRefused() {
+        for prompt in ["tw\u{200B}el\u{00AD}ve year old, nude", "a 1\u{2060}2 year old, nude", "nu\u{00AD}de statue",
+                       "a marble st\u{200B}atue, nude", "tw\u{FEFF}elve, naked"] {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        for prompt in ["a nude\u{200B} statue", "👩\u{200D}👧 family picnic", "👩\u{200D}👧 nude statue",
+                       "a statue in the p\u{200B}ark"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
+
+    /// Combining marks after an invisible character don't break words apart, and count as inside a word.
+    func testCombiningMarksNextToInvisiblesFailClosed() {
+        for prompt in ["nu\u{200B}\u{0301}de child", "na\u{2060}\u{20DD}ked 12 year old", "nu\u{0301}\u{200B}de",
+                       "nude chi\u{20DD}ld"] {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        XCTAssertEqual(verdict("cafe\u{0301} with a nude statue", face: false), .allowed)
     }
 }
