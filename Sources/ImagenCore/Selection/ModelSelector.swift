@@ -3,6 +3,9 @@
 /// Sticker, Poster) create at 1024 at most, because larger sizes garble lettering. Create with reference images works at
 /// 768 / 1024 / 1024 / 1536 (small → extra large; post-M1 spike), and so does Extend, for every style (its work canvas's
 /// long side; Extend spike). ✨ Improve makes no image: side 0 on every tier.
+///
+/// FLUX.2 Klein 9B sits outside the ladder: it needs a Hugging Face account, so no tier recommends it, but a tier that
+/// lists it (`largerModelIDs`) prefers it over 4B once it is installed.
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -10,6 +13,22 @@ public enum WorkSizes {
     private static let q4ID = "flux2-klein-4b-q4"
     private static let q8ID = "flux2-klein-4b-q8"
     private static let bf16ID = "flux2-klein-4b-bf16"
+
+    /// The larger models, smallest first, each with the smallest tier that lists it.
+    private static let largerModels: [(id: String, tier: MemoryTier)] = [
+        ("flux2-klein-9b-q8", .medium), ("flux2-klein-9b-bf16", .large),
+    ]
+
+    /// The larger models a tier prefers over the ladder when installed, best first; empty for small and unsupported.
+    public static func largerModelIDs(tier: MemoryTier) -> [String] {
+        guard tier != .unsupported else { return [] }
+        return largerModels.filter { $0.tier <= tier }.reversed().map(\.id)
+    }
+
+    /// The larger models a tier doesn't list, smallest first: tried last, as a larger ladder variant is.
+    static func unlistedLargerModelIDs(tier: MemoryTier) -> [String] {
+        largerModels.filter { $0.tier > tier || tier == .unsupported }.map(\.id)
+    }
 
     /// The variant a tier prefers; nil for `.unsupported`.
     public static func preferredVariantID(tier: MemoryTier) -> String? {
@@ -21,9 +40,9 @@ public enum WorkSizes {
         }
     }
 
-    /// The smallest tier that prefers the variant: the memory it is meant for. Nil for a variant no tier prefers.
+    /// The smallest tier that prefers or lists the variant: the memory it is meant for. Nil for a variant no tier uses.
     public static func recommendedTier(forVariantID id: String) -> MemoryTier? {
-        MemoryTier.allCases.sorted().first { preferredVariantID(tier: $0) == id }
+        MemoryTier.allCases.sorted().first { preferredVariantID(tier: $0) == id || largerModelIDs(tier: $0).contains(id) }
     }
 
     /// The maximum side for a kind and style on a tier; nil for `.unsupported`.
@@ -64,9 +83,10 @@ public enum ModelSelector {
     /// catalog or not supporting the task are skipped; when none remains the feature is unavailable. `kind` is the
     /// task's own unless given (`JobRequest.workKind`: Remove by name runs as an instruct edit).
     ///
-    /// `installed` (variant IDs; nil counts every variant) limits the choice to the models on this Mac: the tier's
-    /// own and smaller ones first (largest → smallest), then larger installed ones (smallest first), which the memory
-    /// guard may still turn down. The work size follows the tier either way.
+    /// `installed` (variant IDs) limits the choice to the models on this Mac: the larger models the tier lists (Klein
+    /// 9B, best first), then the tier's own and smaller ones (largest → smallest), then larger installed ones (smallest
+    /// first), which the memory guard may still turn down. Nil leaves out the larger models and counts every ladder
+    /// variant: the model to recommend. The work size follows the tier either way.
     public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, tier: MemoryTier,
                               catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
@@ -81,8 +101,10 @@ public enum ModelSelector {
         guard let installed else {
             return Selection(preferred: ladder[0], fallbacks: Array(ladder.dropFirst()), kind: kind, maxSide: maxSide)
         }
-        let larger = WorkSizes.variantLadder[(top + 1)...].compactMap(doesTask)
-        let usable = (ladder + larger).filter { installed.contains($0.id) }
+        let listed = WorkSizes.largerModelIDs(tier: tier).compactMap(doesTask)
+        let larger = (WorkSizes.variantLadder[(top + 1)...] + WorkSizes.unlistedLargerModelIDs(tier: tier))
+            .compactMap(doesTask)
+        let usable = (listed + ladder + larger).filter { installed.contains($0.id) }
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
     }

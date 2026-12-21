@@ -73,6 +73,11 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     public var recommendedMemoryText: String {
         recommendedTier?.minimumMemoryGB.map { "\($0) GB" } ?? "—"
     }
+
+    /// "Memory use estimated" while the model's peaks are provisional (not yet measured on a Mac); nil otherwise.
+    public var memoryNote: String? {
+        variant.hasProvisionalPeaks ? "Memory use estimated" : nil
+    }
 }
 
 /// Builds Settings → Models from the catalog, the models folder and this Mac.
