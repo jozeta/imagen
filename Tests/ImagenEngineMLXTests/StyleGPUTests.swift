@@ -27,8 +27,7 @@ final class StyleGPUTests: XCTestCase {
             ?? ModelStore.defaultRoot
         let catalog = ModelCatalog.bundled
         let store = ModelStore(root: root)
-        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: .medium,
-                               downloader: ModelDownloader(store: store), store: store,
+        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: .medium, store: store,
                                engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: HistoryStore(file: folder.appendingPathComponent("history.json")))
         let styles = environment["IMAGEN_CHECK_STYLES"].map { $0.split(separator: ",").compactMap { Style(rawValue: String($0)) } }
@@ -43,8 +42,7 @@ final class StyleGPUTests: XCTestCase {
 
     private func check(_ style: Style, seed: UInt64, prompt: String, runner: JobRunner) async throws {
         let start = ContinuousClock.now
-        let url = try await runner.run(JobRequest(task: .create, style: style, prompt: prompt, seed: seed),
-                                       confirmDownload: { _ in false }, events: { _ in }).file
+        let url = try await runner.run(JobRequest(task: .create, style: style, prompt: prompt, seed: seed), events: { _ in }).file
         let image = try ImageLoader.load(url)
         print("check style \(style.rawValue) seed \(seed): \(image.width)x\(image.height) in \(ContinuousClock.now - start)")
         XCTAssertEqual([image.width, image.height], [1024, 1024])

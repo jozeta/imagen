@@ -8,6 +8,7 @@ struct ImagenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var services: AppServices
     @State private var undoStatus = UndoStatus()
+    @State private var settingsNavigation = SettingsNavigation()
 
     init() {
         // `--version` prints the version and quits before any window or service exists.
@@ -41,7 +42,7 @@ struct ImagenApp: App {
 
     var body: some Scene {
         Window("imagen", id: "studio") {
-            StudioView(services: services)
+            StudioView(services: services, navigation: settingsNavigation)
                 .frame(minWidth: 900, minHeight: 600)
                 .preferredColorScheme(services.colorScheme)
                 .onAppear { delegate.connect(studio) }
@@ -78,7 +79,7 @@ struct ImagenApp: App {
         .restorationBehavior(.disabled)
 
         Settings {
-            SettingsView(services: services)
+            SettingsView(services: services, navigation: settingsNavigation)
                 .preferredColorScheme(services.colorScheme)
         }
     }

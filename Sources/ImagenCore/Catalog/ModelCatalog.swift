@@ -53,6 +53,9 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
     public var peaks: [PeakMemory]
     public var defaultSteps: Int
     public var tasks: Set<ImageTask>
+    /// The model's files download only for a signed-in Hugging Face account (a gated repo). Absent means no. No model
+    /// needs one yet: accounts aren't supported, so Settings shows such a model as "Needs a Hugging Face account".
+    public var needsAccount: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
 
     /// The measured peak, or nil when this size was never measured (the memory guard treats that as "doesn't fit").
     public func peak(kind: WorkKind, side: Int) -> Int64? {

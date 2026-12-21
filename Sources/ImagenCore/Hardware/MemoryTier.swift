@@ -5,14 +5,20 @@ public enum MemoryTier: String, Codable, CaseIterable, Comparable, Sendable {
 
     private static let gib: UInt64 = 1 << 30
 
-    public static func tier(forPhysicalMemory bytes: UInt64) -> MemoryTier {
-        switch bytes {
-        case ..<(16 * gib): return .unsupported
-        case ..<(24 * gib): return .small
-        case ..<(48 * gib): return .medium
-        case ..<(64 * gib): return .large
-        default: return .xlarge
+    /// The least memory, in GB as macOS counts it (binary), a Mac of this tier has; nil for `.unsupported`.
+    public var minimumMemoryGB: Int? {
+        switch self {
+        case .unsupported: return nil
+        case .small: return 16
+        case .medium: return 24
+        case .large: return 48
+        case .xlarge: return 64
         }
+    }
+
+    /// The largest tier whose minimum this much memory reaches.
+    public static func tier(forPhysicalMemory bytes: UInt64) -> MemoryTier {
+        allCases.last { tier in tier.minimumMemoryGB.map { UInt64($0) * gib <= bytes } ?? false } ?? .unsupported
     }
 
     /// The tier to work at: the chosen one (Settings; nil is Automatic), lower or higher than the detected one, except

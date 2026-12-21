@@ -1,0 +1,276 @@
+import ImagenCore
+import SwiftUI
+
+/// Settings → Models: this Mac's memory and the tier imagen works at, then every model in a table: what it is for,
+/// the features it turns on, its size, the memory it is meant for, and Download (with progress and Cancel) or Remove.
+struct ModelsSettingsView: View {
+    let services: AppServices
+    @State private var message: String?
+    @State private var removing: ModelRow?
+    @State private var confirmingDownload: ModelRow?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: LadaGlass.Spacing.l) {
+                if let message { SettingsMessage(text: message) }
+                thisMac
+                LGSettingsSection("Models", footer: footer) {
+                    ModelTableView(services: services, rows: services.modelRows, physicalMemory: services.physicalMemory,
+                                   recommendedLabel: recommendedLabel, download: startDownload, remove: { removing = $0 })
+                }
+            }
+            .padding(LadaGlass.Spacing.xl)
+        }
+        .frame(width: 900, height: 600)
+        .lgBackdrop()
+        .lgCompact()
+        .onAppear { services.refreshInstalled() }
+        .confirmationDialog(removing.map { StudioState.removeQuestion($0.variant.displayName, freedBytes: freed($0)) } ?? "",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { row in
+            Button("Remove", role: .destructive) { apply { try services.delete(row.variant) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Download \(confirmingDownload?.variant.displayName ?? "the model") anyway?",
+                            isPresented: Binding(get: { confirmingDownload != nil },
+                                                 set: { if !$0 { confirmingDownload = nil } }),
+                            titleVisibility: .visible, presenting: confirmingDownload) { row in
+            Button("Download") { apply { try services.download(row.variant) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { row in
+            Text(StudioState.moreMemoryWarning(row.variant, physicalMemory: services.physicalMemory))
+        }
+    }
+
+    private var thisMac: some View {
+        LGSettingsSection("This Mac") {
+            LGSettingsRow(StudioState.memoryLine(physicalMemory: services.physicalMemory),
+                          description: "imagen picks the model and the image size from this Mac's memory: Small "
+                              + "16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more.") {
+                EmptyView()
+            }
+            LGSettingsRow("Tier", description: "Applies to the next image. A higher tier than this Mac's makes larger "
+                              + "images if memory allows.") {
+                Picker("Tier", selection: Binding(get: { services.settings.chosenTier },
+                                                  set: { services.setChosenTier($0) })) {
+                    ForEach(AppSettings.tierChoices, id: \.self) { choice in
+                        Text(StudioState.tierChoiceName(choice, physical: services.physicalTier)).tag(choice)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(services.physicalTier == .unsupported)
+            }
+            if let warning = StudioState.tierWarning(chosen: services.settings.chosenTier,
+                                                     physical: services.physicalTier) {
+                Text(warning)
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.warnText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var footer: String {
+        var lines = ["Models download from Hugging Face only when you press Download, and each file is checked "
+                     + "before use. Features without a model are greyed out."]
+        if services.isJobRunning {
+            lines.append("Models can't be downloaded or removed while an image is being made or models are being "
+                         + "checked.")
+        } else if !services.downloads.isEmpty {
+            lines.append("Models can't be removed while a model downloads.")
+        }
+        return lines.joined(separator: " ")
+    }
+
+    private var recommendedLabel: String {
+        services.tier == services.physicalTier ? "Recommended for this Mac" : "Recommended for the chosen tier"
+    }
+
+    private func freed(_ row: ModelRow) -> Int64 {
+        if case let .remove(freed) = row.action { return freed }
+        return 0
+    }
+
+    private func startDownload(_ row: ModelRow) {
+        if row.badges.contains(.needsMoreMemory) {
+            confirmingDownload = row
+        } else {
+            apply { try services.download(row.variant) }
+        }
+    }
+
+    private func apply(_ change: () throws -> Void) {
+        message = SettingsChange.apply(change)
+    }
+}
+
+/// The models table: a header, then one row per model. Each row reads as one VoiceOver element, with its button
+/// after it.
+private struct ModelTableView: View {
+    let services: AppServices
+    let rows: [ModelRow]
+    let physicalMemory: UInt64
+    let recommendedLabel: String
+    let download: (ModelRow) -> Void
+    let remove: (ModelRow) -> Void
+
+    enum Column {
+        static let model: CGFloat = 230
+        static let usedFor: CGFloat = 120
+        static let features: CGFloat = 150
+        static let size: CGFloat = 100
+        static let memory: CGFloat = 90
+        static let action: CGFloat = 110
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            ForEach(rows) { row in
+                Divider().opacity(0.6)
+                ModelRowView(services: services, row: row, recommendedLabel: recommendedLabel,
+                             download: download, remove: remove)
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .bottom, spacing: LadaGlass.Spacing.m) {
+            heading("Model", width: Column.model)
+            heading("Used for", width: Column.usedFor)
+            heading("Features", width: Column.features)
+            heading("Size", width: Column.size)
+            heading("Recommended memory", width: Column.memory)
+            heading("", width: Column.action)
+        }
+        .padding(.bottom, LadaGlass.Spacing.xs)
+        .accessibilityHidden(true)
+    }
+
+    private func heading(_ title: String, width: CGFloat) -> some View {
+        Text(title)
+            .font(LadaGlass.Typography.label)
+            .foregroundStyle(LadaGlass.Colors.muted)
+            .textCase(.uppercase)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: width, alignment: .leading)
+    }
+}
+
+private struct ModelRowView: View {
+    let services: AppServices
+    let row: ModelRow
+    let recommendedLabel: String
+    let download: (ModelRow) -> Void
+    let remove: (ModelRow) -> Void
+
+    private typealias Column = ModelTableView.Column
+
+    var body: some View {
+        HStack(alignment: .top, spacing: LadaGlass.Spacing.m) {
+            HStack(alignment: .top, spacing: LadaGlass.Spacing.m) {
+                nameCell
+                    .frame(width: Column.model, alignment: .leading)
+                cell(row.usedFor, width: Column.usedFor)
+                cell(row.featuresText, width: Column.features)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.sizeText).foregroundStyle(LadaGlass.Colors.text)
+                    if let detail = row.sizeDetail {
+                        Text(detail).font(.system(size: 11)).foregroundStyle(LadaGlass.Colors.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .font(LadaGlass.Typography.body)
+                .frame(width: Column.size, alignment: .leading)
+                cell(row.recommendedMemoryText, width: Column.memory)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(summary)
+            action
+                .frame(width: Column.action, alignment: .leading)
+        }
+        .padding(.vertical, LadaGlass.Spacing.s)
+    }
+
+    private var nameCell: some View {
+        VStack(alignment: .leading, spacing: LadaGlass.Spacing.xxs) {
+            Text(row.variant.displayName)
+                .font(LadaGlass.Typography.body)
+                .foregroundStyle(LadaGlass.Colors.text)
+            if !row.badges.isEmpty {
+                HStack(spacing: LadaGlass.Spacing.xxs) {
+                    ForEach(row.badges, id: \.self) { badge in
+                        switch badge {
+                        case .recommended: LGChip(recommendedLabel, status: .ok)
+                        case .needsMoreMemory: LGChip("Needs more memory", status: .warn)
+                        }
+                    }
+                }
+            }
+            if LGAboutLink.isSafe(row.variant.licenceURL) {
+                Link("\(row.variant.licence) licence", destination: row.variant.licenceURL)
+                    .font(.system(size: 11))
+                    .help(row.variant.licenceURL.absoluteString)
+            }
+            if let failure = services.downloadFailure, failure.variantID == row.id {
+                Text(failure.message)
+                    .font(.system(size: 11))
+                    .foregroundStyle(LadaGlass.Colors.badText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func cell(_ text: String, width: CGFloat) -> some View {
+        Text(text)
+            .font(LadaGlass.Typography.body)
+            .foregroundStyle(LadaGlass.Colors.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: width, alignment: .leading)
+    }
+
+    @ViewBuilder private var action: some View {
+        switch row.action {
+        case .download:
+            Button("Download") { download(row) }
+                .buttonStyle(.lg(row.badges.contains(.recommended) ? .primary : .secondary))
+                .disabled(services.isJobRunning)
+                .accessibilityLabel("Download \(row.variant.displayName)")
+        case let .downloading(fraction):
+            VStack(alignment: .leading, spacing: LadaGlass.Spacing.xxs) {
+                ProgressView(value: min(max(fraction, 0), 1))
+                    .accessibilityLabel("Downloading \(row.variant.displayName)")
+                    .accessibilityValue(StudioState.percentText(fraction))
+                Button("Cancel") { services.cancelDownload(row.variant) }
+                    .buttonStyle(.lg(.ghost))
+                    .accessibilityLabel("Cancel downloading \(row.variant.displayName)")
+            }
+        case .remove:
+            Button("Remove…") { remove(row) }
+                .buttonStyle(.lg(.danger))
+                .disabled(services.isBusy)
+                .accessibilityLabel("Remove \(row.variant.displayName)")
+        case .needsAccount:
+            Text("Needs a Hugging Face account")
+                .font(.system(size: 11))
+                .foregroundStyle(LadaGlass.Colors.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The row as VoiceOver reads it.
+    private var summary: String {
+        var parts = [row.variant.displayName]
+        for badge in row.badges {
+            parts.append(badge == .recommended ? recommendedLabel : "Needs more memory")
+        }
+        parts.append("Used for \(row.usedFor.lowercased())")
+        parts.append("Features: \(row.featuresText)")
+        parts.append("Size \(row.sizeText)" + (row.sizeDetail.map { ", \($0.lowercased())" } ?? ""))
+        parts.append("Recommended memory \(row.recommendedMemoryText)")
+        parts.append("\(row.variant.licence) licence")
+        if case .remove = row.action { parts.append("Installed") }
+        return parts.joined(separator: ". ")
+    }
+}

@@ -21,10 +21,6 @@ final class ScreenshotSceneTests: XCTestCase {
         try images.write(images.solid(width: 400, height: 300), as: .png, name: "bench.png")
     }
 
-    private let variant = ModelVariant(id: "v", displayName: "Model", quantization: .q4, licence: "Apache-2.0",
-                                       licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: [],
-                                       peaks: [], defaultSteps: 4, tasks: [.create])
-
     // MARK: - Reading the environment
 
     func testNoVariableMeansNoScene() {
@@ -43,8 +39,8 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "edit-mask",
                                                           "IMAGEN_SCREENSHOT_IMAGE": image]),
                        .editMask(image: URL(fileURLWithPath: image), prompt: "a small wooden boat"))
-        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "consent"]),
-                       .consent(prompt: "a lighthouse at dusk"))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "no-models"]),
+                       .noModels(prompt: "a lighthouse at dusk"))
         XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "done",
                                                           "IMAGEN_SCREENSHOT_IMAGE": image,
                                                           "IMAGEN_SCREENSHOT_PROMPT": "a lighthouse"]),
@@ -81,7 +77,7 @@ final class ScreenshotSceneTests: XCTestCase {
         let fake = FakeJob()
         let state = try await studio(fake)
 
-        try await state.stage(.editMask(image: try png(), prompt: "a small wooden boat"), consentVariant: nil)
+        try await state.stage(.editMask(image: try png(), prompt: "a small wooden boat"))
 
         XCTAssertEqual(state.mode, .edit)
         XCTAssertEqual(state.editTask, .replace)
@@ -105,35 +101,30 @@ final class ScreenshotSceneTests: XCTestCase {
         try Data("hello".utf8).write(to: text)
 
         do {
-            try await state.stage(.editMask(image: text, prompt: "x"), consentVariant: nil)
+            try await state.stage(.editMask(image: text, prompt: "x"))
             XCTFail("expected an error")
         } catch {}
         XCTAssertNil(state.source)
     }
 
-    func testConsentShowsTheQuestionWithoutAJob() async throws {
+    func testNoModelsShowsGenerateImageWithADescriptionWithoutAJob() async throws {
         let fake = FakeJob()
         let state = try await studio(fake)
 
-        try await state.stage(.consent(prompt: "a lighthouse at dusk"), consentVariant: variant)
+        try await state.stage(.noModels(prompt: "a lighthouse at dusk"))
 
         XCTAssertEqual(state.mode, .create)
         XCTAssertEqual(state.prompt, "a lighthouse at dusk")
-        XCTAssertEqual(state.pendingConsent, variant)
         XCTAssertFalse(state.isRunning)
         XCTAssertEqual(fake.count, 0, "no job, no download")
         XCTAssertEqual(state.history, [], "the user's history isn't shown")
-
-        state.answerConsent(true)
-        XCTAssertNil(state.pendingConsent, "either answer closes the sheet")
-        XCTAssertEqual(fake.count, 0)
     }
 
     func testDoneShowsTheImageInCreate() async throws {
         let state = try await studio()
         let image = try png()
 
-        try await state.stage(.done(image: image, prompt: "a lighthouse at dusk"), consentVariant: nil)
+        try await state.stage(.done(image: image, prompt: "a lighthouse at dusk"))
 
         XCTAssertEqual(state.mode, .create)
         XCTAssertEqual(state.prompt, "a lighthouse at dusk")
@@ -147,7 +138,7 @@ final class ScreenshotSceneTests: XCTestCase {
         let fake = FakeJob()
         let state = try await studio(fake)
 
-        try await state.stage(.editEmpty, consentVariant: nil)
+        try await state.stage(.editEmpty)
 
         XCTAssertEqual(state.mode, .edit)
         XCTAssertNil(state.source)
@@ -161,7 +152,7 @@ final class ScreenshotSceneTests: XCTestCase {
         let state = try await studio(fake)
         let image = try png()
 
-        try await state.stage(.styles(image: image, prompt: "a black dog", style: .darkAntihero), consentVariant: nil)
+        try await state.stage(.styles(image: image, prompt: "a black dog", style: .darkAntihero))
 
         XCTAssertEqual(state.mode, .create)
         XCTAssertEqual(state.style, .darkAntihero)
@@ -170,7 +161,7 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertEqual(state.history.map(\.style), [.darkAntihero])
         XCTAssertEqual(fake.count, 0)
 
-        try await state.stage(.styles(image: nil, prompt: "a black dog", style: .standard), consentVariant: nil)
+        try await state.stage(.styles(image: nil, prompt: "a black dog", style: .standard))
         XCTAssertEqual(state.style, .standard)
         XCTAssertEqual(state.phase, .idle)
         XCTAssertEqual(state.history, [])

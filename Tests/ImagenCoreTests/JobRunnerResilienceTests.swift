@@ -3,55 +3,9 @@ import Foundation
 import XCTest
 @testable import ImagenCore
 
-/// Memory re-checks after downloads, cancelled downloads, failed history writes, unexpected errors and off-centre edits.
+/// Memory reads, failed history writes, model checks and off-centre edits.
 extension JobRunnerTests {
-    private func serveFixtureFiles(_ fixture: Fixture) {
-        let contents = fixture.contents
-        StubProtocol.reset { request in .body(status: 200, data: contents[request.url!.lastPathComponent] ?? Data()) }
-    }
-
-    func testMemoryIsRecheckedAfterADownloadAndStepsDown() async throws {
-        let fixture = try makeFixture()
-        serveFixtureFiles(fixture)
-        let recorder = Recorder()
-        let engine = FakeEngine()
-        // Plenty free before the download; afterwards only enough for bf16 at 1536.
-        let probe = QueueProbe(physicalMemory: 64 * Self.gib, available: [60 * Self.gib, 24 * Self.gib])
-        let (runner, _) = makeRunner(fixture, engine: engine, probe: probe, recorder: recorder)
-
-        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
-
-        // Read before the download, after it, and again after releasing the engine's loaded model.
-        XCTAssertEqual(probe.reads, 3)
-        let releases = await engine.releases
-        XCTAssertEqual(releases, 1)
-        XCTAssertTrue(recorder.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@1536", from: "flux2-klein-4b-bf16@2048")))
-        let sentRequests = await engine.requests
-        let sent = try XCTUnwrap(sentRequests.first)
-        XCTAssertEqual(sent.variant.id, "flux2-klein-4b-bf16")
-        XCTAssertEqual([sent.width, sent.height], [1536, 1536])
-    }
-
-    func testMemoryRecheckAfterADownloadCanRefuse() async throws {
-        let fixture = try makeFixture()
-        serveFixtureFiles(fixture)
-        let engine = FakeEngine()
-        let probe = QueueProbe(physicalMemory: 64 * Self.gib, available: [60 * Self.gib, Self.gib])
-        let (runner, history) = makeRunner(fixture, engine: engine, probe: probe)
-        // Only the downloaded variant counts now: bf16 at 512 is its cheapest size.
-        let needed = Int64(512 * 512) * 8000 + (Int64(3) << 30)
-
-        await assertJobError(.memory(neededBytes: needed, availableBytes: Int64(Self.gib))) {
-            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
-        }
-        let started = await engine.started
-        XCTAssertFalse(started)
-        XCTAssertEqual(outputFiles(fixture), [])
-        let items = await history.all()
-        XCTAssertEqual(items, [])
-    }
-
-    func testNoSecondMemoryReadWithoutADownload() async throws {
+    func testFreeMemoryIsReadOnceWhenThePlanFits() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
         let probe = QueueProbe(physicalMemory: 64 * Self.gib, available: [60 * Self.gib, Self.gib])
@@ -60,30 +14,6 @@ extension JobRunnerTests {
         _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
 
         XCTAssertEqual(probe.reads, 1)
-    }
-
-    func testCancelDuringDownloadSavesNothingAndALaterRunWorks() async throws {
-        let fixture = try makeFixture()
-        StubProtocol.reset { _ in .stall(status: 200, data: Data()) }
-        let engine = FakeEngine()
-        let (runner, history) = makeRunner(fixture, engine: engine)
-
-        let job = Task { try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in } }
-        for _ in 0..<500 where StubProtocol.requests.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTAssertEqual(StubProtocol.requests.count, 1)
-        job.cancel()
-        await assertJobError(.cancelled) { try await job.value }
-        let started = await engine.started
-        XCTAssertFalse(started)
-        XCTAssertEqual(outputFiles(fixture), [])
-        let none = await history.all()
-        XCTAssertEqual(none, [])
-
-        serveFixtureFiles(fixture)
-        let url = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
     func testFailedHistoryWriteKeepsTheSavedImage() async throws {
@@ -126,7 +56,7 @@ extension JobRunnerTests {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture, unchecked: true)
         let recorder = Recorder()
-        let (runner, _) = makeRunner(fixture, recorder: recorder)
+        let (runner, _) = makeRunner(fixture)
 
         _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
@@ -134,12 +64,11 @@ extension JobRunnerTests {
         let done = try XCTUnwrap(recorder.events.lastIndex(of: .checking(1)))
         XCTAssertEqual(recorder.events[done + 1], .generating(0),
                        "the finished check gives way to the job's next phase instead of staying up through the load")
-        XCTAssertEqual(recorder.confirmations, [], "files that verify aren't downloaded")
         let variant = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
         XCTAssertTrue(fixture.store.isInstalled(variant, in: fixture.catalog))
     }
 
-    func testAModelThatFailsItsCheckIsOfferedForDownload() async throws {
+    func testAModelThatFailsItsCheckIsMissing() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture, unchecked: true)
         let component = try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-flux2-klein-4b-bf16" })
@@ -147,29 +76,15 @@ extension JobRunnerTests {
         let url = fixture.store.directory(for: component).appendingPathComponent(file.installRelativePath)
         try DownloadFixtures.bytes(Int(file.size), seed: 200).write(to: url)
         let recorder = Recorder()
-        let (runner, _) = makeRunner(fixture, recorder: recorder, confirm: false)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine)
 
-        await assertJobError(.downloadDeclined) {
+        await assertJobError(.modelMissing) {
             try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
         }
-        XCTAssertEqual(recorder.confirmations, ["flux2-klein-4b-bf16"])
+        let started = await engine.started
+        XCTAssertFalse(started)
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a file that fails its check isn't deleted")
-    }
-
-    func testUnexpectedDownloaderErrorIsAJobError() async throws {
-        let fixture = try makeFixture()
-        serveFixtureFiles(fixture)
-        // The models root is a regular file: creating a model folder fails with a file system error.
-        try FileManager.default.createDirectory(at: fixture.store.root.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("x".utf8).write(to: fixture.store.root)
-        let (runner, _) = makeRunner(fixture)
-
-        do {
-            _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
-            XCTFail("Expected a download error")
-        } catch {
-            guard case .download(.network) = error as? JobError else { return XCTFail("Expected .download(.network), got \(error)") }
-        }
     }
 
     func testReplaceOffCentreTouchesOnlyTheMaskedArea() async throws {
@@ -221,8 +136,7 @@ extension JobRunnerTests {
         let engine = FakeEngine()
         // A 16 GiB Mac (small tier) told to work like an xlarge one, with 8 GiB free: bf16 at 2048 needs about 37 GB.
         let (runner, _) = makeRunner(fixture, engine: engine,
-                                     probe: FakeProbe(physicalMemory: 16 * Self.gib, available: 8 * Self.gib),
-                                     recorder: recorder, chosenTier: .xlarge)
+                                     probe: FakeProbe(physicalMemory: 16 * Self.gib, available: 8 * Self.gib), chosenTier: .xlarge)
 
         _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 

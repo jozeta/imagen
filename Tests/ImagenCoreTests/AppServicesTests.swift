@@ -15,9 +15,12 @@ final class AppServicesTests: XCTestCase {
         settings.outputFolder = fixture.output
         settings.modelFolder = fixture.store.root
         configure(&settings)
+        // Downloads never reach the network: `StubProtocol` serves them.
         return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
                            memory: FakeProbe(physicalMemory: memory ?? 64 * gib, available: 60 * gib), engine: engine,
-                           history: HistoryStore(file: fixture.historyFile))
+                           history: HistoryStore(file: fixture.historyFile)) {
+            ModelDownloader(store: $0, session: StubProtocol.session()) { _ in Int64(1) << 40 }
+        }
     }
 
     func folder(_ name: String) throws -> URL {
@@ -251,16 +254,23 @@ final class AppServicesTests: XCTestCase {
     }
 
     #if DEBUG
-    func testTheConsentScreenshotAsksForThisMacsModel() async throws {
+    func testTheNoModelsScreenshotGreysEverythingOutWhateverIsInstalled() async throws {
         let fixture = try makeFixture()
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
         let services = makeServices(fixture)
         services.setChosenTier(.medium)
+        XCTAssertTrue(services.studio.isAvailable(.generate))
 
-        try await services.stageScreenshot(.consent(prompt: "a lighthouse at dusk"))
+        try await services.stageScreenshot(.noModels(prompt: "a lighthouse at dusk"))
 
-        XCTAssertEqual(services.studio.pendingConsent?.id, "flux2-klein-4b-q8")
-        XCTAssertFalse(services.studio.isRunning)
+        let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
+        for feature in AppFeature.allCases {
+            XCTAssertEqual(services.studio.availability[feature], .unavailable(.noModel(recommended: eightBit)))
+        }
+        XCTAssertEqual(services.studio.prompt, "a lighthouse at dusk")
+        XCTAssertFalse(services.studio.canGenerate)
         XCTAssertFalse(services.isBusy)
+        XCTAssertEqual(services.installed.count, 3, "Settings still lists the real models")
     }
     #endif
 

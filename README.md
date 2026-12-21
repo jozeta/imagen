@@ -5,8 +5,8 @@ want from one Style menu (photos, painting, cartoon and anime, comics, 3D and ga
 and get an image. Or open a picture and
 change it, by brushing over a part and describing what goes there, or by typing an instruction.
 
-imagen sets itself up. It picks the right model for what you're making, sizes it to your Mac's
-memory, and downloads it after asking. There are no model files, samplers or settings to learn. Everything runs on
+imagen sets itself up. It recommends the right model for your Mac's memory, downloads it with one click, and picks
+the model and image size for every image itself. There are no model files, samplers or settings to learn. Everything runs on
 your Mac, with no account and no cloud.
 
 **Version:** 0.1.0 · **Status:** the first version's features are built and tested; no public release yet.
@@ -25,12 +25,16 @@ model files, no sampler settings, no account.
     <td width="50%"><img src="docs/screenshots/edit.png" alt="The Edit screen with a photo of a park bench, the bench brushed over and “a small wooden boat” typed in"><br>Edit: brush over a part and describe what goes there (Replace), or erase it (Remove)</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/consent.png" alt="The download question: FLUX.2 Klein 4B (bf16), 12.2 GB, licence Apache-2.0, with Not now and Download buttons"><br>The first time a model is needed, imagen asks first and shows its size and licence</td>
+    <td width="50%"><img src="docs/screenshots/no-models.png" alt="Generate Image with no model yet: a banner says “Generate Image needs an image model. Download FLUX.2 Klein 4B (bf16), 12.2 GB, recommended for this Mac, to turn it on.” with Download and Open Settings buttons, and the Style menu and Create button greyed out"><br>Without a model, its features are greyed out and a banner says why, with Download and Open Settings</td>
     <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Generate Image screen: Generate Image and Edit in the sidebar, three sizes, and the Style menu between the description and the Create button"><br>Generate Image and Edit in the sidebar, three sizes, and the Style menu between the description and Create; the caption under the sizes gives the pixel size on this Mac</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings window: folders, theme, models on disk, this Mac's memory and the Tier menu set to Automatic (Extra large)"><br>Settings: folders, theme, models on disk, this Mac's memory and the tier to work at</td>
+    <td width="50%"><img src="docs/screenshots/settings-models.png" alt="Settings, Models tab: “This Mac: 64 GB · Extra large” with the Tier menu, then a table of the three FLUX.2 Klein 4B models with what each is used for, its features, size, recommended memory and a Download or Remove button; the bf16 model is marked Recommended for this Mac"><br>Settings → Models: this Mac's memory and tier, and every model with its features, size, recommended memory and Download or Remove</td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings, General tab: the output and models folders with Choose buttons, and the Dark or Light theme"><br>Settings → General: where images and models are kept, and the theme</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
+    <td width="50%"></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/styles.png" alt="The Style menu open, listing all its sections and styles, from Photo (Standard, Portrait, …) to Text (Text, Clean typography, Neon sign, … Poster), with Poster chosen"><br>The Style menu: 38 styles in seven sections, from Photo to Text (here with Poster chosen)</td>
@@ -47,12 +51,15 @@ model files, no sampler settings, no account.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
 - **Full resolution:** Replace and Remove change only the brushed area and blend it back into your photo at its
   full size; a 24-megapixel photo stays 24 megapixels.
-- **Automatic setup:** detects your Mac's memory, chooses the model and image size that fit, and downloads the
-  model the first time it's needed, after showing its size and licence.
+- **Simple model setup:** Settings → Models lists every model with what it does, its size and the memory it's
+  meant for, and marks the one recommended for your Mac; Download and Remove are one click. A feature without a
+  model is greyed out, with a message saying which model turns it on. For each image, imagen picks the model and
+  image size itself.
 - **Memory guard:** checks free memory before every job. If the usual size won't fit, it first unloads the model
   kept from the previous image, then uses a smaller size or, after that, a smaller model (and says so), or stops
   with a message, instead of slowing your Mac to a crawl.
-- **History** of the images you made, **Settings**, and an **About** window with the version and licences.
+- **History** of the images you made, **Settings** (General and Models), and an **About** window with the version
+  and licences.
 - Dark (default) or light theme, keyboard shortcuts for everything, VoiceOver labels.
 
 ## Requirements
@@ -63,12 +70,12 @@ model files, no sampler settings, no account.
 - Disk space for the model: 8.3 to 12.2 GB, depending on your Mac's memory (see the table), plus 1 GB free while
   it downloads.
 
-imagen uses FLUX.2 Klein 4B (Apache-2.0) from Black Forest Labs in one of three variants, picked from your Mac's
-memory:
+imagen uses FLUX.2 Klein 4B (Apache-2.0) from Black Forest Labs in one of three variants. Settings → Models
+recommends the one for your Mac's memory (any of them can be downloaded):
 
 | Your Mac's memory | Tier | Model | Download | Create up to | Replace, Remove, Instruct up to |
 |---|---|---|---|---|---|
-| 16 GB | Small | FLUX.2 Klein 4B (4-bit) | 10.2 GB | 768×768 | 768×768 |
+| 16–23 GB | Small | FLUX.2 Klein 4B (4-bit) | 10.2 GB | 768×768 | 768×768 |
 | 24–47 GB | Medium | FLUX.2 Klein 4B (8-bit) | 8.3 GB | 1024×1024 | 1024×1024 |
 | 48–63 GB | Large | FLUX.2 Klein 4B (bf16) | 12.2 GB | 1536×1536 | 1024×1024 |
 | 64 GB or more | Extra large | FLUX.2 Klein 4B (bf16) | 12.2 GB | 2048×2048 | 1536×1536 |
@@ -88,7 +95,8 @@ first public release):
 
 1. Download `imagen-<version>.dmg` and open it.
 2. Drag **imagen** onto **Applications**.
-3. Open imagen from Applications. It sets up its model itself the first time you make an image.
+3. Open imagen from Applications and press **Download** in the banner (or in Settings → Models) to get the model
+   recommended for your Mac.
 
 Once installed, imagen is listed under **Open With** for images in Finder.
 
@@ -131,16 +139,23 @@ It contacts Apple's timestamp server (`codesign --timestamp`) and the notary ser
 
 ## Configuration
 
-Settings (Command-comma):
+Settings (Command-comma) has two tabs.
+
+**General:**
 
 | Setting | Default | What it does |
 |---|---|---|
 | Output folder | `~/Pictures/imagen` | where finished images are saved, as PNG (made on the first save). The next image uses a newly chosen folder |
-| Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made or models are being checked |
+| Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made, a model downloads or models are being checked |
 | Theme | Dark | the dark or light theme, switched at once |
-| Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete… removes one after asking (parts another model uses stay). Not while an image is being made or models are being checked, or while a cancelled image is still stopping |
-| This Mac | | "Mac memory: 64 GB (Extra large tier)": the memory tier decides the model and image sizes |
-| Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small, Medium, Large or Extra large, lower or higher than this Mac's own. It sets the model and image sizes of the next image; a model that isn't on this Mac yet is downloaded only after asking. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
+
+**Models:**
+
+| Setting | Default | What it does |
+|---|---|---|
+| This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
+| Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
 
@@ -159,7 +174,7 @@ Other places and switches:
 | Keys | What they do |
 |---|---|
 | Command-Return | Create, Replace, Remove or Instruct (the button next to the text field and the Style menu) |
-| Esc | cancel the image being made or downloaded; "Not now" in the download question |
+| Esc | cancel the image being made |
 | Command-O | open an image to edit |
 | `[` and `]` | smaller and larger brush (typed as your keyboard types them; on many non-US layouts with Option, e.g. Option-8 and Option-9 on a Swedish one) |
 | E | switch between brush and eraser |
@@ -195,15 +210,23 @@ scene (photographic for a Photo style).
 **Create an image.** Choose **Generate Image** at the top of the sidebar, then a size (square, landscape or
 portrait; the caption under the size buttons shows the pixel size on this Mac). Describe the image in the text field,
 pick its look in the **Style** menu between the text field and the Create button, and press **Create**
-(Command-Return). For lettering, choose a Text style and put the words in quotes. The first time, imagen asks to
-download the model (see below). A progress bar shows while the image is made; **Cancel** (Esc) stops it. The finished
+(Command-Return). For lettering, choose a Text style and put the words in quotes. The first time, download a model
+(see below). A progress bar shows while the image is made; **Cancel** (Esc) stops it. The finished
 image shows on the canvas with **Show in Finder** and **Edit this**, is saved in the output folder and appears in the
 history. If your Mac is short of free memory, a "Made smaller to fit free memory" note says the image was made at a
 smaller size or with a smaller model.
 
-**Allow the model download.** The first image needs the model. imagen shows a sheet with the model's name, its
-download size and its licence (with a link). **Download** fetches it once from Hugging Face, with progress and
-Cancel; it resumes if interrupted. **Not now** cancels the image and downloads nothing.
+**Download a model.** A fresh install has no model, so Generate Image, Replace, Remove and Edit by instruction are
+greyed out, and a banner above the canvas says why: "Generate Image needs an image model. Download FLUX.2 Klein 4B
+(8-bit), 8.3 GB, recommended for this Mac, to turn it on." Press **Download** in the banner, or open
+**Settings → Models** (the banner's **Open Settings**) and press **Download** on any model. The model downloads once
+from Hugging Face, with progress and **Cancel**; it resumes if interrupted. When it's done, the features turn on.
+Settings → Models also shows each model's licence (with a link). imagen never downloads anything you didn't ask for.
+
+**Why is a feature greyed out?** Each feature needs a model that supports it. When none of the installed models does,
+the feature's buttons and controls are greyed out (their tooltips say "… needs a model. Download one in Settings →
+Models."), and the banner names the model recommended for this Mac and its download size. On a Mac with less than
+16 GB of memory every feature stays off, and the banner says so.
 
 **Open an image to edit.** Choose **Edit** in the sidebar and **Open an image…**, press Command-O, drop an image on
 the canvas, choose **Edit this** on a finished image
@@ -231,17 +254,20 @@ original** returns to the image and mask you started from. Every result is saved
 **Use the history.** Click a thumbnail in the sidebar to show that image; its context menu has **Edit this** and
 **Show in Finder**.
 
-**Manage models.** Open Settings (Command-comma). **Models on disk** lists each downloaded model with its size;
-**Delete…** removes it after asking. It downloads again, after asking, the next time it's needed. To keep models
-elsewhere (an external disk), choose another **Models folder**; move the files yourself if you want to keep them.
+**Manage models.** Open Settings (Command-comma) → **Models**. Each model shows what it's for, its features, size and
+recommended memory. **Download** fetches one; **Remove…** deletes one after asking (parts another installed model
+uses stay), and the features that need it turn off until you download a model again. When several models are
+installed, each image uses the one recommended for this Mac if it's there, else the best installed one the memory
+guard allows. To keep models elsewhere (an external disk), choose another **Models folder** under General; move the
+files yourself if you want to keep them.
 
 **See the version and licences.** Choose **imagen > About imagen**: the version, that images are for non-commercial
 use, and the licence of imagen (MIT) and of each installed model, with a link to it.
 
 ## Privacy and security
 
-Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, after you agree, from
-revisions pinned in the app. Every model file is checked against its SHA-256 hash when downloaded and when a models
+Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, only when you press
+Download (in Settings → Models or the studio's banner), from revisions pinned in the app. Every model file is checked against its SHA-256 hash when downloaded and when a models
 folder is first used; re-checked if a file changes. There is no
 telemetry, no account and no token. Each saved PNG stores its prompt, style, model and seed in its metadata, so you
 can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. The threat model is
@@ -249,13 +275,16 @@ in [SECURITY.md](SECURITY.md).
 
 ## Licence of the images
 
-The imagen code is MIT-licensed. Each model has its own licence, which imagen shows before downloading it
-(FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commercial use** of the images you make.
+The imagen code is MIT-licensed. Each model has its own licence, which Settings → Models links to next to its
+Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commercial use** of the images you make.
 
 ## What's new
 
 ### Upcoming release (0.1.0, the first version)
 
+- Settings → Models: a table of every model with what it's for, its features, size and recommended memory, and
+  Download or Remove; this Mac's memory and the Tier menu sit above it. Features without a model are greyed out
+  with a message saying which model turns them on, and a one-click Download.
 - Choose the tier in Settings; Automatic picks it from this Mac's memory.
 - Generate Image: make images from a description with one Style menu of 38 styles in seven sections, from
   cinematic photos to watercolour, comics, pixel art and lettering (neon signs, chalkboards, embroidered patches);
@@ -263,9 +292,9 @@ The imagen code is MIT-licensed. Each model has its own licence, which imagen sh
 - Pixel art images are finished into real square pixels.
 - Edit an opened image: Replace and Remove with a brush, Edit by instruction without one; brushed edits keep the
   photo's full resolution.
-- Automatic model setup: the model and sizes are picked from your Mac's memory and downloaded after asking, with
-  the size and licence shown first.
-- Memory guard, history, Settings (folders, theme, models on disk, tier), About, `--version`.
+- Model setup: the recommended model for your Mac downloads with one click; each image's model and size are picked
+  from your Mac's memory and the installed models.
+- Memory guard, history, Settings (General: folders, theme; Models: tier and models), About, `--version`.
 - Packaged as a signed, notarized DMG (built with scripts/release.sh).
 
 Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
@@ -310,7 +339,7 @@ shows only the state's own image:
 |---|---|
 | `edit-mask` | Edit, Replace: the image `IMAGEN_SCREENSHOT_IMAGE` names, brushed over its lower middle, with a description |
 | `edit-empty` | Edit with no image open |
-| `consent` | Generate Image with a description, and the download question for the model this Mac would download (use an empty `IMAGEN_MODELS_ROOT` to see the full size) |
+| `no-models` | Generate Image with a description, greyed out as on a fresh install whatever is installed: the banner offers the model recommended for this Mac (use an empty `IMAGEN_MODELS_ROOT` to see its full size) |
 | `done` | Generate Image showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
 | `styles` | Generate Image with the style `IMAGEN_SCREENSHOT_STYLE` names (a style's key such as `poster`; default the 90s dark antihero style), showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
@@ -318,8 +347,10 @@ shows only the state's own image:
 
 ```sh
 swift build
-IMAGEN_MODELS_ROOT="$(mktemp -d)" IMAGEN_SCREENSHOT_STATE=consent .build/debug/Imagen
+IMAGEN_MODELS_ROOT="$(mktemp -d)" IMAGEN_SCREENSHOT_STATE=no-models .build/debug/Imagen
 ```
+
+`IMAGEN_SCREENSHOT_SETTINGS` (`general` or `models`) also opens Settings on that tab.
 
 Then capture only the app's window (`screencapture -o -l <window id>`). To make the size caption match the image,
 set `IMAGEN_FORCED_TIER` (`small`, `medium`, `large` or `xlarge`; debug builds only) for that launch: it wins over the

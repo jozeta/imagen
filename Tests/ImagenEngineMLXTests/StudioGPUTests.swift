@@ -7,7 +7,7 @@ import XCTest
 ///
 ///     IMAGEN_MLX_TESTS=1 IMAGEN_MODELS_ROOT=<models> swift test --filter StudioGPUTests
 ///
-/// Downloads (after an automatic "yes") whatever the models folder is missing. Writes the images and the history to a
+/// Needs the models installed (Settings → Models); jobs never download. Writes the images and the history to a
 /// temporary folder; `IMAGEN_CHECK_OUTPUT` keeps a copy of the images there. The edit check also needs
 /// `IMAGEN_CHECK_SOURCE` (a photo) and takes `IMAGEN_CHECK_MASK` (`x,y,width,height` of the object; default the bench
 /// in the engine check's photo, `110,470,840,400`).
@@ -28,8 +28,7 @@ final class StudioGPUTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         let store = ModelStore(root: root)
         let history = HistoryStore(file: folder.appendingPathComponent("history.json"))
-        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: nil,
-                               downloader: ModelDownloader(store: store), store: store,
+        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: nil, store: store,
                                engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: history)
         return (StudioState(runner: runner, history: history), history)
@@ -47,7 +46,6 @@ final class StudioGPUTests: XCTestCase {
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(900)
         while state.isRunning, clock.now < deadline {
-            if state.pendingConsent != nil { state.answerConsent(true) }
             let name = Self.name(state.phase)
             if phases.last != name { phases.append(name) }
             try await Task.sleep(for: .milliseconds(20))
@@ -104,7 +102,6 @@ final class StudioGPUTests: XCTestCase {
             state.edit()
             XCTAssertTrue(state.isRunning, "\(edit.name) didn't start: \(state.phase)")
             try await waitUntil(timeout: .seconds(900)) {
-                if state.pendingConsent != nil { state.answerConsent(true) }
                 return !state.isRunning
             }
             let seconds = Date().timeIntervalSince(started)
@@ -157,7 +154,6 @@ final class StudioGPUTests: XCTestCase {
         switch phase {
         case .idle: return "idle"
         case .checking: return "checking"
-        case .downloading: return "downloading"
         case .generating: return "generating"
         case .failed: return "failed"
         case .done: return "done"

@@ -33,7 +33,7 @@ struct AboutView: View {
                     }
                 }
                 if services.installed.isEmpty {
-                    Text("No models are installed yet. Each model's licence is shown before it downloads.")
+                    Text("No models are installed yet. Settings → Models lists every model with its licence.")
                         .font(LadaGlass.Typography.body)
                         .foregroundStyle(LadaGlass.Colors.muted)
                         .fixedSize(horizontal: false, vertical: true)

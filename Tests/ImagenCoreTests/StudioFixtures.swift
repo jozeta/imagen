@@ -27,15 +27,12 @@ final class FakeJob {
     private final class Call {
         let request: JobRequest
         let events: @Sendable (JobEvent) -> Void
-        let confirm: @Sendable (ModelVariant) async -> Bool
         var finish: CheckedContinuation<JobResult, Error>?
         var cancelled = false
 
-        init(request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void,
-             confirm: @escaping @Sendable (ModelVariant) async -> Bool) {
+        init(request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) {
             self.request = request
             self.events = events
-            self.confirm = confirm
         }
     }
 
@@ -49,12 +46,11 @@ final class FakeJob {
     var wasCancelled: Bool { calls.last?.cancelled ?? false }
 
     nonisolated var runner: StudioState.Run {
-        { request, events, confirm in try await self.run(request, events: events, confirm: confirm) }
+        { request, events in try await self.run(request, events: events) }
     }
 
-    private func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void,
-                     confirm: @escaping @Sendable (ModelVariant) async -> Bool) async throws -> JobResult {
-        let call = Call(request: request, events: events, confirm: confirm)
+    private func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
+        let call = Call(request: request, events: events)
         calls.append(call)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { call.finish = $0 }
@@ -69,11 +65,6 @@ final class FakeJob {
 
     func emit(_ event: JobEvent, job: Int? = nil) {
         call(job)?.events(event)
-    }
-
-    func ask(_ variant: ModelVariant, job: Int? = nil) async -> Bool {
-        guard let confirm = call(job)?.confirm else { return false }
-        return await confirm(variant)
     }
 
     func succeed(_ url: URL, historyProblem: HistoryProblem? = nil, job: Int? = nil) {

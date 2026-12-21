@@ -19,6 +19,11 @@ public enum WorkSizes {
         }
     }
 
+    /// The smallest tier that prefers the variant: the memory it is meant for. Nil for a variant no tier prefers.
+    public static func recommendedTier(forVariantID id: String) -> MemoryTier? {
+        MemoryTier.allCases.sorted().first { preferredVariantID(tier: $0) == id }
+    }
+
     /// The maximum side for a kind and style on a tier; nil for `.unsupported`.
     public static func maxSide(tier: MemoryTier, kind: WorkKind, style: Style) -> Int? {
         switch (tier, kind) {
@@ -44,26 +49,37 @@ public struct Selection: Equatable, Sendable {
 
 public enum SelectionError: Error, Equatable {
     case unsupportedMac
+    /// No model in the catalog does this task.
     case featureUnavailable(ImageTask)
+    /// Models in the catalog do this task, but none of them is installed.
+    case notInstalled(ImageTask)
 }
 
 public enum ModelSelector {
     /// (style, task, memory tier) → variant, fallbacks, work kind and maximum side. Variants missing from the
     /// catalog or not supporting the task are skipped; when none remains the feature is unavailable. `kind` is the
     /// task's own unless given (`JobRequest.workKind`: Remove by name runs as an instruct edit).
+    ///
+    /// `installed` (variant IDs; nil counts every variant) limits the choice to the models on this Mac: the tier's
+    /// own and smaller ones first (largest → smallest), then larger installed ones (smallest first), which the memory
+    /// guard may still turn down. The work size follows the tier either way.
     public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, tier: MemoryTier,
-                              catalog: ModelCatalog) throws -> Selection {
+                              catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
               let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: style) else {
             throw SelectionError.unsupportedMac
         }
-        let usable = WorkSizes.variantLadder[...top].reversed().compactMap { id in
-            catalog.variant(id: id).flatMap { $0.tasks.contains(task) ? $0 : nil }
+        let doesTask = { (id: String) in catalog.variant(id: id).flatMap { $0.tasks.contains(task) ? $0 : nil } }
+        let ladder = WorkSizes.variantLadder[...top].reversed().compactMap(doesTask)
+        guard !ladder.isEmpty else { throw SelectionError.featureUnavailable(task) }
+        guard let installed else {
+            return Selection(preferred: ladder[0], fallbacks: Array(ladder.dropFirst()), kind: kind, maxSide: maxSide)
         }
-        guard let preferred = usable.first else { throw SelectionError.featureUnavailable(task) }
-        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()),
-                         kind: kind, maxSide: maxSide)
+        let larger = WorkSizes.variantLadder[(top + 1)...].compactMap(doesTask)
+        let usable = (ladder + larger).filter { installed.contains($0.id) }
+        guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
+        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
     }
 }

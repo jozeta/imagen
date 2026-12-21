@@ -6,8 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A simple local AI image generator and editor for Apple Silicon Macs: text to image (Generate Image)
 with one Style menu (`Style`, 38 in all, in `StyleGroup` sections, one model), and editing an opened image
-(Replace and Remove with a brush mask, Edit by instruction). The app picks, sizes and downloads models itself, so the
-user never configures models. Public and open source (MIT code); images are for non-commercial use.
+(Replace and Remove with a brush mask, Edit by instruction). Settings → Models lists every catalog model (features,
+size, recommended memory, Download/Remove) and recommends one for the Mac; features without an installed model are
+greyed out with a banner that offers the download. The app picks each job's model and size itself. Public and open source (MIT code); images are for non-commercial use.
 
 Project type: Swift / macOS app. Created 2026-12-21. **The approved design is
 `docs/superpowers/specs/2026-12-21-imagen-design.md`**: read it before planning or building.
@@ -41,9 +42,11 @@ IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end throu
 ```
 
 README screenshots (debug builds only; release builds don't contain it): `IMAGEN_SCREENSHOT_STATE` = `edit-mask`,
-`edit-empty`, `consent`, `done` or `styles` opens the window in that state without starting a job (`ScreenshotScene`), with
-`IMAGEN_SCREENSHOT_IMAGE`, `IMAGEN_SCREENSHOT_PROMPT` and `IMAGEN_SCREENSHOT_STYLE`; capture only the app window
-(`screencapture -o -l <id>`). Set the tier with `IMAGEN_FORCED_TIER`, never a `-forcedTier`/`-tier` launch argument, and
+`edit-empty`, `no-models`, `done` or `styles` opens the window in that state without starting a job (`ScreenshotScene`),
+with `IMAGEN_SCREENSHOT_IMAGE`, `IMAGEN_SCREENSHOT_PROMPT` and `IMAGEN_SCREENSHOT_STYLE`; `IMAGEN_SCREENSHOT_SETTINGS`
+(`general`/`models`) also opens Settings on that tab; capture only the app window (`screencapture -o -l <id>`). To keep
+the owner's defaults, history and models untouched, run a copy of the binary under another name (its own defaults
+domain) with `CFFIXED_USER_HOME=<scratch home>` (hard-link model files into it for an "installed" look). Set the tier with `IMAGEN_FORCED_TIER`, never a `-forcedTier`/`-tier` launch argument, and
 don't let a screenshot instance save settings or a moved window frame into the owner's defaults.
 
 Swift tools 6.0 (Xcode 16+); all targets build in Swift 5 language mode. `swift build` compiles MLX's
@@ -56,22 +59,31 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 - `Package.swift`: SwiftPM manifest (macOS 15+, required by flux-2-swift-mlx)
 - `Sources/Imagen/`: the SwiftUI app (views only, no model logic): `ImagenApp` makes the one `AppServices` and the
   studio window, the About window (replacing the standard panel) and the `Settings` scene; `--version` exits in its
-  `init` before any UI. `Views/` holds `StudioView` and its parts, `SettingsView`, `AboutView`;
+  `init` before any UI. `Views/` holds `StudioView` and its parts (`FeatureBanner`: a greyed-out feature's message
+  with Download / Open Settings), `SettingsView` (General and Models tabs; `ModelsSettingsView` is the models
+  table; `SettingsNavigation` picks the tab, never saved), `AboutView`;
   `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
 - `Sources/ImagenCore/App/`: `AppServices` (one of each service, kept in line with `AppSettings`: rebuilds the
   `ModelStore`/`ModelDownloader`/`JobRunner` when the models folder changes, only while no job runs; the runner when
   the output folder or chosen tier changes; each job takes the runner current when it starts; one `MLXImageEngine`
-  and `HistoryStore` for the app's life; models folder precedence `IMAGEN_MODELS_ROOT` > setting > default),
+  and `HistoryStore` for the app's life; models folder precedence `IMAGEN_MODELS_ROOT` > setting > default; the
+  user's downloads (`download`/`cancelDownload`, progress in `downloads`, one downloader per models folder; refused
+  while a job runs; removals and folder changes wait for downloads); pushes `FeatureAvailability` into the studio
+  whenever the installed models or the tier change),
   `AppSettings` (`UserDefaults`-backed), `AppVersion` (bundled `Resources/VERSION`, which must equal the repo's
-  `VERSION`: `testVersionMatchesRepoFile`), `StudioState` (the window's observable state: phases, consent, history, the
-  opened image, its brush strokes and the edit result; each job passes its own download question to
-  `JobRunner.run`) and `StudioState+Text` (error copy, notes, captions). `Imaging/CanvasGeometry` maps view points
+  `VERSION`: `testVersionMatchesRepoFile`), `StudioState` (the window's observable state: phases, which features
+  are available, history, the opened image, its brush strokes and the edit result) and `StudioState+Text` (error
+  copy, notes, captions, the greyed-out feature messages). `Imaging/CanvasGeometry` maps view points
   to image pixels (aspect-fit) for the brush
 - `Sources/Imagen/ImagenApp.swift`: also the `AppDelegate` that opens files from Finder and the command line
   (AppKit's own handling of command-line files is off: it would launch with no window)
 - `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
   `HardwareProfile` (RAM → tier), `ModelCatalog` (bundled JSON, pinned revisions + SHA-256),
-  `ModelSelector` (style × task × tier → model variant: the core rule), `StyleGroup` (a Style menu section,
+  `ModelSelector` (style × task × tier × installed models → model variant: the core rule), `FeatureAvailability`
+  (`AppFeature` → available(variant) / unavailable(noModel(recommended) | unsupportedMac | notAvailableYet); a new
+  feature is an `AppFeature` case with its task, and a model supports it when its catalog `tasks` list that task),
+  `ModelTable` (Settings → Models rows: features, sizes, recommended tier from `WorkSizes.recommendedTier`, badges,
+  action incl. `needsAccount` for a future gated model's `needsAccount` catalog flag), `StyleGroup` (a Style menu section,
   with its `StyleFamily`: photo / art / text) → `Style` (a new case won't compile without a section, name and preset in
   `ProfilePreset`; every Text-section style carries lettering; raw values are stored, never rename one),
   `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
@@ -86,8 +98,12 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 
 ## Architecture rules
 
-- The UI never names a model. It asks for a task with a style; `ModelSelector` picks the model and
-  `ImageEngine` runs it. Engine packages stay swappable behind that protocol.
+- The studio never asks the user to pick a model. It asks for a task with a style; `ModelSelector` picks the model
+  among the installed ones (the tier's own if installed, else smaller installed ones, then larger ones the memory
+  guard may turn down) and `ImageEngine` runs it. Model names appear only in Settings → Models, About and the
+  greyed-out feature messages.
+- Jobs never download: models download only when the user presses Download (Settings → Models or the studio's
+  banner); a job without an installed model is `JobError.modelMissing` (the UI greys such features out first). Engine packages stay swappable behind that protocol.
 - Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; M1 runs only FLUX.2 Klein 4B (q4 / q8 / bf16 by tier).
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.

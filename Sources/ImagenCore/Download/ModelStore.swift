@@ -158,6 +158,12 @@ public struct ModelStore: Sendable {
         return !components.isEmpty && components.allSatisfy(isInstalled)
     }
 
+    /// Every component of the variant is installed or in place waiting for its check (`unchecked`).
+    public func isPresent(_ variant: ModelVariant, in catalog: ModelCatalog) -> Bool {
+        let components = catalog.components(of: variant)
+        return !components.isEmpty && components.allSatisfy { state(of: $0) != .missing }
+    }
+
     /// The catalog's variants that are fully installed, in catalog order.
     public func installedVariants(in catalog: ModelCatalog) -> [ModelVariant] {
         catalog.variants.filter { isInstalled($0, in: catalog) }

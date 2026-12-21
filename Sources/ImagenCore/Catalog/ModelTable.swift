@@ -1,0 +1,114 @@
+import Foundation
+
+/// One row of Settings → Models: a catalog model, what it does in the app, its size, the memory it is meant for, its
+/// badges and what can be done with it.
+public struct ModelRow: Identifiable, Equatable, Sendable {
+    public enum Badge: Equatable, Sendable {
+        /// The model this Mac's tier (or the chosen tier) uses.
+        case recommended
+        /// It is meant for more memory than this Mac has; it can still be downloaded, after a warning.
+        case needsMoreMemory
+    }
+
+    public enum Action: Equatable, Sendable {
+        /// Not installed: the bytes still to download (parts shared with an installed model and stopped downloads
+        /// count only what is missing).
+        case download(bytes: Int64)
+        /// Downloading: the fraction done.
+        case downloading(Double)
+        /// Installed: the bytes removing it frees (parts another installed model uses stay).
+        case remove(freedBytes: Int64)
+        /// Its files need a signed-in Hugging Face account, which imagen doesn't support yet.
+        case needsAccount
+    }
+
+    public let variant: ModelVariant
+    /// The features it supports, in the app's order.
+    public let features: [AppFeature]
+    /// The full size of the model, every part counted once.
+    public let totalBytes: Int64
+    /// The smallest tier that uses it; nil when no tier does.
+    public let recommendedTier: MemoryTier?
+    public let badges: [Badge]
+    public let action: Action
+
+    public var id: String { variant.id }
+
+    public init(variant: ModelVariant, features: [AppFeature], totalBytes: Int64, recommendedTier: MemoryTier?,
+                badges: [Badge], action: Action) {
+        self.variant = variant
+        self.features = features
+        self.totalBytes = totalBytes
+        self.recommendedTier = recommendedTier
+        self.badges = badges
+        self.action = action
+    }
+
+    /// "Making and editing images".
+    public var usedFor: String { ModelTable.usedFor(features) }
+
+    /// "Generate Image, Replace, Remove, Edit by instruction".
+    public var featuresText: String { features.map(\.displayName).joined(separator: ", ") }
+
+    /// "8.3 GB" (decimal, as Finder counts).
+    public var sizeText: String { StudioState.diskSize(totalBytes) }
+
+    /// What a download or a removal would really move, when that differs from the full size.
+    public var sizeDetail: String? {
+        switch action {
+        case let .download(bytes) where bytes != totalBytes:
+            return "\(StudioState.diskSize(bytes)) to download"
+        case let .remove(freed) where freed != totalBytes:
+            return "Removing frees \(StudioState.diskSize(freed))"
+        default:
+            return nil
+        }
+    }
+
+    /// "24 GB", the memory of the smallest Mac its tier covers; "—" when no tier uses it.
+    public var recommendedMemoryText: String {
+        recommendedTier?.minimumMemoryGB.map { "\($0) GB" } ?? "—"
+    }
+}
+
+/// Builds Settings → Models from the catalog, the models folder and this Mac.
+public enum ModelTable {
+    /// One row per catalog model, in catalog order. `tier` is the tier the app works at (it decides "Recommended");
+    /// `physicalMemory` is this Mac's (it decides "Needs more memory"); `downloads` holds the fraction done of each
+    /// model being downloaded, by ID.
+    public static func rows(catalog: ModelCatalog, store: ModelStore, physicalMemory: UInt64, tier: MemoryTier,
+                            downloads: [String: Double]) -> [ModelRow] {
+        let physical = MemoryTier.tier(forPhysicalMemory: physicalMemory)
+        let preferred = WorkSizes.preferredVariantID(tier: tier)
+        return catalog.variants.map { variant in
+            let recommendedTier = WorkSizes.recommendedTier(forVariantID: variant.id)
+            var badges: [ModelRow.Badge] = []
+            if variant.id == preferred { badges.append(.recommended) }
+            if let recommendedTier, recommendedTier > physical { badges.append(.needsMoreMemory) }
+            return ModelRow(variant: variant, features: AppFeature.allCases.filter { variant.tasks.contains($0.task) },
+                            totalBytes: catalog.downloadSize(of: variant), recommendedTier: recommendedTier,
+                            badges: badges, action: action(for: variant, catalog: catalog, store: store,
+                                                           downloads: downloads))
+        }
+    }
+
+    private static func action(for variant: ModelVariant, catalog: ModelCatalog, store: ModelStore,
+                               downloads: [String: Double]) -> ModelRow.Action {
+        if let fraction = downloads[variant.id] { return .downloading(fraction) }
+        if store.isInstalled(variant, in: catalog) { return .remove(freedBytes: store.freedSize(variant, in: catalog)) }
+        if variant.needsAccount == true { return .needsAccount }
+        return .download(bytes: store.bytesToDownload(variant, in: catalog))
+    }
+
+    /// What a model is for, from its features.
+    public static func usedFor(_ features: [AppFeature]) -> String {
+        let makes = features.contains { $0.makesImages }
+        let edits = features.contains { !$0.makesImages }
+        switch (makes, edits) {
+        case (true, true): return "Making and editing images"
+        case (true, false): return "Making images"
+        case (false, true): return "Editing images"
+        case (false, false): return "—"
+        }
+    }
+}

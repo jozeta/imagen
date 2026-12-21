@@ -39,9 +39,6 @@ public enum JobEvent: Sendable, Equatable {
     /// Model files already in place are hashed before they count (a models folder from elsewhere, an earlier version's
     /// files, or a file changed since it was checked): the fraction of their bytes hashed.
     case checking(Double)
-    /// The chosen variant isn't installed; the job's `confirmDownload` is asked next.
-    case needsDownload(ModelVariant)
-    case downloading(Double)
     /// The memory guard chose a smaller size or variant. Both plans are written `<variant id>@<side>`, e.g.
     /// `flux2-klein-4b-q8@1024`; `from` is what the tier would have used.
     case steppedDown(to: String, from: String) // swiftlint:disable:this identifier_name
@@ -62,8 +59,9 @@ public enum JobError: Error, Equatable {
     case mask(MaskError)
     /// An edit was asked for without an image to edit.
     case missingSource
-    case downloadDeclined
-    case download(DownloadError)
+    /// No installed model does this (or the one chosen failed its check). The studio greys such features out, and
+    /// models download only from Settings → Models or the studio's banner, so this is a safety net.
+    case modelMissing
     case engine(String)
     /// The model's patch could not be blended back into the image.
     case composite
@@ -91,25 +89,24 @@ public struct JobResult: Sendable, Equatable {
     }
 }
 
-/// Runs one job end to end: styled prompt → model selection → memory guard → download (after consent) → engine
-/// input (crop and scale for edits) → engine → blend back at full resolution → PNG → history.
+/// Runs one job end to end: styled prompt → model selection among the installed models → memory guard → check of
+/// files changed since they were verified → engine input (crop and scale for edits) → engine → blend back at full
+/// resolution → PNG → history. A job never downloads anything.
 public actor JobRunner {
     private let catalog: ModelCatalog
     private let memory: MemoryProbe
     /// The tier chosen in Settings (or for a test); nil works at this Mac's own.
     private let chosenTier: MemoryTier?
-    private let downloader: ModelDownloader
     private let store: ModelStore
     private let engine: ImageEngine
     private let outputFolder: URL
     private let history: HistoryStore
 
-    public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, downloader: ModelDownloader,
-                store: ModelStore, engine: ImageEngine, outputFolder: URL, history: HistoryStore) {
+    public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
+                engine: ImageEngine, outputFolder: URL, history: HistoryStore) {
         self.catalog = catalog
         self.memory = memory
         self.chosenTier = chosenTier
-        self.downloader = downloader
         self.store = store
         self.engine = engine
         self.outputFolder = outputFolder
@@ -118,18 +115,18 @@ public actor JobRunner {
 
     /// Returns the saved PNG; a history that can't be written doesn't fail the job (the image is kept and the result
     /// says why it isn't in the history). Cancelling the calling Task throws `JobError.cancelled` and writes nothing.
-    /// Every failure is a `JobError`. `confirmDownload` is this job's own question before a download (so a cancelled
-    /// job's late question can never reach a newer job's user interface).
-    public func run(_ request: JobRequest, confirmDownload: @escaping @Sendable (ModelVariant) async -> Bool,
-                    events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
+    /// Every failure is a `JobError`.
+    public func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
         do {
-            return try await perform(request, confirm: confirmDownload, events: events)
+            return try await perform(request, events: events)
         } catch let error as JobError {
             throw error
         } catch is CancellationError {
             throw JobError.cancelled
         } catch let error as PromptError {
             throw JobError.prompt(error)
+        } catch SelectionError.notInstalled {
+            throw JobError.modelMissing
         } catch let error as SelectionError {
             throw JobError.selection(error)
         } catch let error as MaskError {
@@ -156,19 +153,18 @@ public actor JobRunner {
         (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
 
-    private func perform(_ request: JobRequest, confirm: @escaping @Sendable (ModelVariant) async -> Bool,
-                         events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
+    private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
         let prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
                                                     removeTarget: request.removeTarget)
         let edit = try await Self.offActor { try EditInput(request) }
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
+        // Models whose files are all in place count, verified or not: the chosen one is checked before it loads.
+        let present = Set(catalog.variants.filter { store.isPresent($0, in: catalog) }.map(\.id))
         let selection = try ModelSelector.select(style: request.style, task: request.task, kind: request.workKind,
-                                                 tier: tier, catalog: catalog)
+                                                 tier: tier, catalog: catalog, installed: present)
 
-        var plan = try await decide(selection, events: events)
-        if try await install(plan.variant, confirm: confirm, events: events) {
-            plan = try await recheck(plan, of: selection, events: events)
-        }
+        let plan = try await decide(selection, events: events)
+        try await verify(plan.variant, events: events)
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
         let work = try await Self.offActor { try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side)) }
@@ -216,50 +212,15 @@ public actor JobRunner {
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()))
     }
 
-    /// After a download (which can take a long time) free memory is read again and the guard re-run for the
-    /// downloaded variant only, at the same or smaller sides: it never switches to a variant that isn't installed.
-    private func recheck(_ plan: LoadPlan, of selection: Selection,
-                         events: @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
-        let installed = Selection(preferred: plan.variant, fallbacks: [], kind: selection.kind, maxSide: plan.side)
-        switch await guarded(installed) {
-        case .load:
-            return plan
-        case let .steppedDown(smaller, _):
-            let first = LoadPlan(variant: selection.preferred, side: selection.maxSide)
-            events(.steppedDown(to: Self.label(smaller), from: Self.label(first)))
-            return smaller
-        case let .refuse(needed, available):
-            throw JobError.memory(neededBytes: needed, availableBytes: available)
-        case .unmeasured:
-            throw JobError.sizeUnavailable
-        }
-    }
-
-    /// Hashes the variant's files that are in place but unchecked, then asks before downloading what still isn't
-    /// installed; a "no" makes no network request. Returns whether anything was downloaded.
-    private func install(_ variant: ModelVariant, confirm: @Sendable (ModelVariant) async -> Bool,
-                         events: @escaping @Sendable (JobEvent) -> Void) async throws -> Bool {
+    /// Hashes the variant's files that are in place but unchecked (changed since they were verified, or from an
+    /// earlier version or another folder). A file that fails its check leaves the model missing.
+    private func verify(_ variant: ModelVariant, events: @escaping @Sendable (JobEvent) -> Void) async throws {
         let unchecked = store.uncheckedComponents(of: variant, in: catalog)
-        if !unchecked.isEmpty {
-            _ = try await ModelCheck.run(unchecked, in: store) { events(.checking($0)) }
-            // The check is over: the job goes on to its download question or the model load, not "Checking".
-            events(.generating(0))
-        }
-        guard !store.isInstalled(variant, in: catalog) else { return false }
-        events(.needsDownload(variant))
-        guard await confirm(variant) else { throw JobError.downloadDeclined }
-        try Task.checkCancellation()
-        do {
-            try await downloader.download(variant, catalog: catalog) { events(.downloading($0)) }
-        } catch DownloadError.cancelled {
-            throw JobError.cancelled
-        } catch let error as DownloadError {
-            throw JobError.download(error)
-        } catch {
-            if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
-            throw JobError.download(.network(Self.message(error)))
-        }
-        return true
+        guard !unchecked.isEmpty else { return }
+        _ = try await ModelCheck.run(unchecked, in: store) { events(.checking($0)) }
+        // The check is over: the job goes on to the model load, not "Checking".
+        events(.generating(0))
+        guard store.isInstalled(variant, in: catalog) else { throw JobError.modelMissing }
     }
 
     private func generate(_ request: EngineRequest, events: @Sendable (JobEvent) -> Void) async throws -> CGImage {

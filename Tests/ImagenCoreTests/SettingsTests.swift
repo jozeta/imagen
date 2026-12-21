@@ -123,12 +123,12 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .xlarge), "Automatic (Extra large)")
         XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .medium), "Automatic (Medium)")
         XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .unsupported), "Automatic (not supported)")
-        XCTAssertEqual(StudioState.tierChoiceName(.large, physical: .xlarge), "Large")
+        XCTAssertEqual(StudioState.tierChoiceName(.large, physical: .xlarge), "Large (48–63 GB)")
         for physical in MemoryTier.allCases {
-            XCTAssertEqual(StudioState.tierChoiceName(.small, physical: physical), "Small")
-            XCTAssertEqual(StudioState.tierChoiceName(.medium, physical: physical), "Medium")
-            XCTAssertEqual(StudioState.tierChoiceName(.large, physical: physical), "Large")
-            XCTAssertEqual(StudioState.tierChoiceName(.xlarge, physical: physical), "Extra large")
+            XCTAssertEqual(StudioState.tierChoiceName(.small, physical: physical), "Small (16–23 GB)")
+            XCTAssertEqual(StudioState.tierChoiceName(.medium, physical: physical), "Medium (24–47 GB)")
+            XCTAssertEqual(StudioState.tierChoiceName(.large, physical: physical), "Large (48–63 GB)")
+            XCTAssertEqual(StudioState.tierChoiceName(.xlarge, physical: physical), "Extra large (64 GB or more)")
         }
     }
 
@@ -178,10 +178,10 @@ final class SettingsTests: XCTestCase {
 
     func testMemoryLine() {
         let gib: UInt64 = 1 << 30
-        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 64 * gib), "Mac memory: 64 GB (Extra large tier)")
-        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 36 * gib), "Mac memory: 36 GB (Medium tier)")
-        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 16 * gib - 1), "Mac memory: 16 GB (not supported)")
-        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 8 * gib), "Mac memory: 8 GB (not supported)")
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 64 * gib), "This Mac: 64 GB · Extra large")
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 36 * gib), "This Mac: 36 GB · Medium")
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 16 * gib - 1), "This Mac: 16 GB · not supported")
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 8 * gib), "This Mac: 8 GB · not supported")
         XCTAssertEqual(MemoryTier.large.displayName, "Large")
     }
 
@@ -191,15 +191,18 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(StudioState.diskSize(0), "0.0 GB")
     }
 
-    func testModelSizeText() {
-        XCTAssertEqual(StudioState.modelSizeText(total: 7_800_000_000, freed: 7_800_000_000), "7.8 GB")
-        XCTAssertEqual(StudioState.modelSizeText(total: 10_200_000_000, freed: 2_300_000_000),
-                       "10.2 GB · deleting frees 2.3 GB (the rest is shared)")
+    func testRemoveQuestion() {
+        XCTAssertEqual(StudioState.removeQuestion("FLUX.2 Klein 4B (8-bit)", freedBytes: 4_200_000_000),
+                       "Remove FLUX.2 Klein 4B (8-bit)? This frees 4.2 GB. Features that need it are turned off until "
+                           + "you download it again.")
     }
 
-    func testDeleteQuestion() {
-        XCTAssertEqual(StudioState.deleteQuestion("FLUX.2 Klein 4B (8-bit)"),
-                       "Delete FLUX.2 Klein 4B (8-bit)? It will download again the next time it's needed.")
+    func testDownloadWarningForAModelMeantForMoreMemory() {
+        let gib: UInt64 = 1 << 30
+        let bf16 = ModelCatalog.bundled.variant(id: "flux2-klein-4b-bf16")!
+        XCTAssertEqual(StudioState.moreMemoryWarning(bf16, physicalMemory: 36 * gib),
+                       "FLUX.2 Klein 4B (bf16) is meant for Macs with 48 GB of memory or more, and this Mac has 36 GB. "
+                           + "imagen will make images smaller or stop if memory runs short.")
     }
 
     // MARK: - Models on disk

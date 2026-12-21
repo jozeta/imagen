@@ -3,14 +3,18 @@ import ImagenCore
 import SwiftUI
 
 /// The one window: the sidebar (Generate Image or Edit, size, history) beside the canvas and the prompt bar (Generate
-/// Image) or the edit toolbar (Edit). An image dropped on the canvas opens for editing.
+/// Image) or the edit toolbar (Edit). An image dropped on the canvas opens for editing. When the feature the window is
+/// set to has no model, a banner above the canvas says why and offers the download.
 struct StudioView: View {
     let services: AppServices
+    let navigation: SettingsNavigation
     @Bindable var state: StudioState
     @FocusState private var focus: EditFocus?
+    @Environment(\.openSettings) private var openSettings
 
-    init(services: AppServices) {
+    init(services: AppServices, navigation: SettingsNavigation) {
         self.services = services
+        self.navigation = navigation
         state = services.studio
     }
 
@@ -23,6 +27,13 @@ struct StudioView: View {
                 .frame(width: 1)
                 .accessibilityHidden(true)
             VStack(spacing: LadaGlass.Spacing.m) {
+                // Not while models are being checked: they count as installed only once checked.
+                if case let .unavailable(reason)? = state.availability[state.currentFeature], !state.isCheckingModels {
+                    FeatureBanner(services: services, feature: state.currentFeature, reason: reason) {
+                        navigation.tab = .models
+                        openSettings()
+                    }
+                }
                 CanvasView(state: state, focus: $focus)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .dropDestination(for: URL.self) { urls, _ in
@@ -43,34 +54,25 @@ struct StudioView: View {
         }
         .lgBackdrop()
         .lgCompact()
-        .sheet(item: consent) { variant in
-            DownloadConsentSheet(variant: variant, bytes: bytesToDownload(variant)) { state.answerConsent($0) }
-        }
         .task {
             await state.refreshHistory()
             #if DEBUG
             await stageScreenshot()
             #endif
         }
-        // A finished job may have downloaded a model: Settings and About list it.
+        // A finished job may have found a model's files damaged: Settings, About and the features follow.
         .onChange(of: state.isRunning) { _, running in if !running { services.refreshInstalled() } }
-    }
-
-    /// Closing the sheet any other way than its buttons counts as "Not now".
-    private var consent: Binding<ModelVariant?> {
-        Binding(get: { state.pendingConsent }, set: { if $0 == nil { state.answerConsent(false) } })
-    }
-
-    /// What is still missing: components shared with an installed variant aren't downloaded again, and a stopped
-    /// download resumes from what it already has.
-    private func bytesToDownload(_ variant: ModelVariant) -> Int64 {
-        services.store.bytesToDownload(variant, in: services.catalog)
     }
 
     #if DEBUG
     /// Debug builds only: opens in the README screenshot state `IMAGEN_SCREENSHOT_STATE` asks for (`ScreenshotScene`).
     private func stageScreenshot() async {
-        guard let scene = ScreenshotScene.from(environment: ProcessInfo.processInfo.environment) else { return }
+        let environment = ProcessInfo.processInfo.environment
+        if let tab = environment[ScreenshotScene.settingsVariable] {
+            navigation.tab = tab == "models" ? .models : .general
+            openSettings()
+        }
+        guard let scene = ScreenshotScene.from(environment: environment) else { return }
         do {
             try await services.stageScreenshot(scene)
         } catch {
@@ -93,8 +95,6 @@ private struct CanvasView: View {
                               cancelHint: "Stops checking. The models are checked again when they're next needed") {
                     state.cancel()
                 }
-            case let .downloading(fraction):
-                ProgressPanel(title: "Downloading the model", fraction: fraction) { state.cancel() }
             case let .generating(fraction):
                 ProgressPanel(title: state.mode == .edit ? "Changing the image" : "Making the image",
                               fraction: fraction) { state.cancel() }
@@ -119,7 +119,9 @@ private struct CanvasView: View {
             }
         default:
             LGStateView(.empty, title: "Describe an image to create it",
-                        message: "Pick a size, type a description below, choose a style and press Create.")
+                        message: state.isAvailable(.generate)
+                            ? "Pick a size, type a description below, choose a style and press Create."
+                            : "Download the model above to turn Generate Image on.")
         }
     }
 

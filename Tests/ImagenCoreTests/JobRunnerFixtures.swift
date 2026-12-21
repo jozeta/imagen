@@ -120,31 +120,27 @@ final class ResidentMemory: MemoryProbe, @unchecked Sendable { // guarded by `lo
     func unload() { lock.withLock { loaded = false } }
 }
 
-/// A `JobRunner` with the test's download answer, so the tests can call `run(_:events:)`.
+/// A `JobRunner` whose `run` returns the saved file's URL.
 struct TestRunner: Sendable {
     let runner: JobRunner
-    let confirm: @Sendable (ModelVariant) async -> Bool
 
     func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
         try await result(request, events: events).file
     }
 
     func result(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
-        try await runner.run(request, confirmDownload: confirm, events: events)
+        try await runner.run(request, events: events)
     }
 }
 
-/// Records events and download confirmations from a job.
+/// Records the events of a job.
 final class Recorder: @unchecked Sendable {
     private let lock = NSLock()
     private var storedEvents: [JobEvent] = []
-    private var storedConfirmations: [String] = []
 
     var events: [JobEvent] { lock.withLock { storedEvents } }
-    var confirmations: [String] { lock.withLock { storedConfirmations } }
 
     func record(_ event: JobEvent) { lock.withLock { storedEvents.append(event) } }
-    func confirm(_ variant: ModelVariant) { lock.withLock { storedConfirmations.append(variant.id) } }
 }
 
 extension JobRunnerTests {
@@ -203,16 +199,11 @@ extension XCTestCase {
 extension JobRunnerTests {
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
-                    recorder: Recorder = Recorder(), confirm: Bool = true,
                     historyFile: URL? = nil, chosenTier: MemoryTier? = nil) -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
-        let downloader = ModelDownloader(store: fixture.store, session: StubProtocol.session()) { _ in Int64(1) << 40 }
-        let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, downloader: downloader,
-                               store: fixture.store, engine: engine, outputFolder: fixture.output, history: history)
-        return (TestRunner(runner: runner) {
-            recorder.confirm($0)
-            return confirm
-        }, history)
+        let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
+                               engine: engine, outputFolder: fixture.output, history: history)
+        return (TestRunner(runner: runner), history)
     }
 
     static func solid(_ width: Int, _ height: Int, red: CGFloat, green: CGFloat, blue: CGFloat) -> CGImage {

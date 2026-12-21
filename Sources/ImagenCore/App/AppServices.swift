@@ -6,15 +6,23 @@ public enum SettingsError: Error, Equatable, Sendable {
     case notWritable
     /// Models can't change while a job runs.
     case jobRunning
+    /// Models can't be removed, and the models folder can't change, while a model downloads.
+    case downloading
     /// `IMAGEN_MODELS_ROOT` names the models folder.
     case setByEnvironment
     case deleteFailed
+    /// The model's files need a signed-in Hugging Face account, which imagen doesn't support yet.
+    case needsAccount
 }
 
 /// One of each service for the whole app, kept in line with the settings: the models folder (its store and downloader),
 /// the job runner (output folder, chosen tier) and the studio state. The engine and history stay the same for the
 /// app's life. Each job uses the runner current when it starts, so a change applies to the next job; the models
-/// folder and deletes wait until no job's task is left, cancelled ones included (`isBusy`).
+/// folder and removals wait until no job's task is left, cancelled ones included, and no download runs (`isBusy`).
+///
+/// Models download only when the user asks (Settings → Models, or the studio's banner for a feature without a
+/// model), through the one downloader of the models folder. Which features the installed models allow is kept in
+/// the studio (`StudioState.availability`).
 @MainActor @Observable public final class AppServices {
     public let catalog: ModelCatalog
     public let studio: StudioState
@@ -27,6 +35,10 @@ public enum SettingsError: Error, Equatable, Sendable {
     public private(set) var installed: [ModelVariant] = []
     /// `IMAGEN_MODELS_ROOT` names the models folder, so the setting doesn't apply.
     public let modelFolderFromEnvironment: Bool
+    /// The models downloading now, by ID, with the fraction done.
+    public private(set) var downloads: [String: Double] = [:]
+    /// The last download that failed (cleared when another starts).
+    public private(set) var downloadFailure: DownloadFailure?
     /// Debug builds only: the tier `IMAGEN_FORCED_TIER` names, which wins over the setting and is never saved.
     private let debugTier: MemoryTier?
 
@@ -35,10 +47,22 @@ public enum SettingsError: Error, Equatable, Sendable {
     @ObservationIgnored private let engine: ImageEngine
     @ObservationIgnored private let history: HistoryStore
     @ObservationIgnored private var downloader: ModelDownloader
+    @ObservationIgnored private let makeDownloader: (ModelStore) -> ModelDownloader
+    /// The running downloads, by model ID, with a token so a finished download's late progress is ignored.
+    @ObservationIgnored private var downloadTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    #if DEBUG
+    /// The `noModels` screenshot: every feature needs a model, whatever is installed.
+    @ObservationIgnored var hidesInstalledModels = false {
+        didSet { updateAvailability() }
+    }
+    #endif
 
+    /// `makeDownloader` makes the downloader of a models folder (tests give one without network).
     public init(catalog: ModelCatalog, settings: AppSettings, environment: [String: String], memory: MemoryProbe,
-                engine: ImageEngine, history: HistoryStore) {
+                engine: ImageEngine, history: HistoryStore,
+                makeDownloader: @escaping (ModelStore) -> ModelDownloader = { ModelDownloader(store: $0) }) {
         self.catalog = catalog
+        self.makeDownloader = makeDownloader
         self.settings = settings
         self.memory = memory
         self.engine = engine
@@ -53,18 +77,18 @@ public enum SettingsError: Error, Equatable, Sendable {
         #endif
         let store = ModelStore(root: AppSettings.modelRoot(environment: environment, settings: settings))
         self.store = store
-        downloader = ModelDownloader(store: store)
+        downloader = makeDownloader(store)
         let slot = RunnerSlot()
         self.slot = slot
-        studio = StudioState(run: { request, events, confirm in
+        studio = StudioState(run: { request, events in
             // Counted from the task's creation (`onJobStart`) to this return: a cancelled job's task can still be
-            // downloading or loading.
+            // checking or loading.
             guard let runner = await slot.runner else {
                 await slot.end()
                 throw JobError.engine("No runner")
             }
             do {
-                let result = try await runner.run(request, confirmDownload: confirm, events: events)
+                let result = try await runner.run(request, events: events)
                 await slot.end()
                 return result
             } catch {
@@ -89,8 +113,12 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// The tier choice jobs use: the debug variable's, else the setting's (nil is Automatic).
     private var workingTierChoice: MemoryTier? { debugTier ?? settings.chosenTier }
 
-    /// A job is running, or a cancelled job's task hasn't returned yet, so models can't be moved or deleted.
-    public var isBusy: Bool { studio.isRunning || slot.activeJobs > 0 }
+    /// A job (or a models check) is running, or a cancelled job's task hasn't returned yet: models can't be
+    /// downloaded, removed or moved.
+    public var isJobRunning: Bool { studio.isRunning || slot.activeJobs > 0 }
+
+    /// A job runs or a model downloads, so models can't be removed and the models folder can't change.
+    public var isBusy: Bool { isJobRunning || !downloads.isEmpty }
 
     public func setOutputFolder(_ url: URL) throws {
         guard AppSettings.isWritableFolder(url) else { throw SettingsError.notWritable }
@@ -102,14 +130,14 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// installed. Nothing is moved or copied.
     public func setModelFolder(_ url: URL) throws {
         guard !modelFolderFromEnvironment else { throw SettingsError.setByEnvironment }
-        guard !isBusy else { throw SettingsError.jobRunning }
+        try requireIdle()
         guard AppSettings.isWritableFolder(url) else { throw SettingsError.notWritable }
         settings.modelFolder = url.standardizedFileURL
         // The same folder keeps its store and downloader (one downloader per folder).
         guard settings.modelFolder.standardizedFileURL.path != store.root.standardizedFileURL.path else { return }
         storeGeneration += 1
         store = ModelStore(root: settings.modelFolder)
-        downloader = ModelDownloader(store: store)
+        downloader = makeDownloader(store)
         rebuildRunner()
         refreshInstalled()
         checkModels()
@@ -123,11 +151,12 @@ public enum SettingsError: Error, Equatable, Sendable {
     public func setChosenTier(_ tier: MemoryTier?) {
         settings.chosenTier = tier
         rebuildRunner()
+        updateAvailability()
     }
 
     /// Deletes the model's files, keeping those another installed model shares.
     public func delete(_ variant: ModelVariant) throws {
-        guard !isBusy else { throw SettingsError.jobRunning }
+        try requireIdle()
         defer { refreshInstalled() }
         do {
             try store.delete(variant, in: catalog)
@@ -136,10 +165,96 @@ public enum SettingsError: Error, Equatable, Sendable {
         }
     }
 
-    /// Reads which models are installed (after a download, or when Settings or About opens).
+    /// Reads which models are installed (after a download, or when Settings or About opens), and so which features
+    /// the studio allows.
     public func refreshInstalled() {
         let current = store.installedVariants(in: catalog)
         if current != installed { installed = current }
+        updateAvailability()
+    }
+
+    /// Whether the installed models allow the feature, at the tier the app works at.
+    public func availability(of feature: AppFeature) -> FeatureAvailability {
+        var installedIDs = Set(installed.map(\.id))
+        #if DEBUG
+        if hidesInstalledModels { installedIDs = [] }
+        #endif
+        return .of(feature, tier: tier, installed: installedIDs, catalog: catalog)
+    }
+
+    /// Settings → Models: every catalog model with its size, memory, badges and action.
+    public var modelRows: [ModelRow] {
+        ModelTable.rows(catalog: catalog, store: store, physicalMemory: physicalMemory, tier: tier, downloads: downloads)
+    }
+
+    /// Bytes still to download for the model (what is shared with an installed model, or already fetched, is not).
+    public func bytesToDownload(_ variant: ModelVariant) -> Int64 {
+        store.bytesToDownload(variant, in: catalog)
+    }
+
+    // MARK: - Downloads
+
+    /// Starts downloading the model (Settings → Models, or the studio's banner); progress shows in `downloads`.
+    /// Nothing happens if it is installed or downloading already. Refused while a job runs, and for a model that
+    /// needs a Hugging Face account.
+    public func download(_ variant: ModelVariant) throws {
+        guard !isJobRunning else { throw SettingsError.jobRunning }
+        guard variant.needsAccount != true else { throw SettingsError.needsAccount }
+        guard downloads[variant.id] == nil, !store.isInstalled(variant, in: catalog) else { return }
+        let token = UUID()
+        downloads[variant.id] = 0
+        downloadFailure = nil
+        let (downloader, catalog) = (downloader, catalog)
+        let task = Task { [weak self] in
+            let (stream, progress) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
+            let consumer = Task { @MainActor [weak self] in
+                for await fraction in stream { self?.progressed(variant.id, token: token, fraction: fraction) }
+            }
+            var failure: Error?
+            do {
+                try await downloader.download(variant, catalog: catalog) { progress.yield($0) }
+            } catch {
+                failure = error
+            }
+            progress.finish()
+            await consumer.value
+            self?.downloadEnded(variant, token: token, failure: failure)
+        }
+        downloadTasks[variant.id] = (token, task)
+    }
+
+    /// Stops the model's download; what it fetched stays, so the next download resumes.
+    public func cancelDownload(_ variant: ModelVariant) {
+        downloadTasks[variant.id]?.task.cancel()
+    }
+
+    private func progressed(_ id: String, token: UUID, fraction: Double) {
+        guard downloadTasks[id]?.token == token else { return }
+        downloads[id] = fraction
+    }
+
+    private func downloadEnded(_ variant: ModelVariant, token: UUID, failure: Error?) {
+        guard downloadTasks[variant.id]?.token == token else { return }
+        downloadTasks[variant.id] = nil
+        downloads[variant.id] = nil
+        refreshInstalled()
+        switch failure {
+        case nil, DownloadError.cancelled?, is CancellationError:
+            break
+        case let error as DownloadError:
+            downloadFailure = DownloadFailure(variantID: variant.id, message: StudioState.message(for: error))
+        default:
+            downloadFailure = DownloadFailure(variantID: variant.id, message: StudioState.message(for: .network("")))
+        }
+    }
+
+    private func requireIdle() throws {
+        guard !isJobRunning else { throw SettingsError.jobRunning }
+        guard downloads.isEmpty else { throw SettingsError.downloading }
+    }
+
+    private func updateAvailability() {
+        studio.setAvailability(Dictionary(uniqueKeysWithValues: AppFeature.allCases.map { ($0, availability(of: $0)) }))
     }
 
     /// Hashes the models folder's files that have no matching verified stamp (a folder adopted in Settings or at
@@ -176,9 +291,15 @@ public enum SettingsError: Error, Equatable, Sendable {
     }
 
     private func rebuildRunner() {
-        slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, downloader: downloader,
-                                store: store, engine: engine, outputFolder: settings.outputFolder, history: history)
+        slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, store: store,
+                                engine: engine, outputFolder: settings.outputFolder, history: history)
     }
+}
+
+/// A model download that failed, and the message to show for it.
+public struct DownloadFailure: Equatable, Sendable {
+    public let variantID: String
+    public let message: String
 }
 
 /// The runner the next job uses (jobs already running keep theirs), and how many jobs' tasks haven't returned.

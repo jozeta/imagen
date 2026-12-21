@@ -137,7 +137,7 @@ final class MLXSmokeTests: XCTestCase {
                     let request = JobRequest(task: task, style: .standard, prompt: task == .replace ? "a small wooden boat" : "",
                                              source: image, strokes: strokes, seed: seed)
                     let started = Date()
-                    let url = try await runner.run(request, confirmDownload: { _ in false }, events: { _ in }).file
+                    let url = try await runner.run(request, events: { _ in }).file
                     let seconds = Date().timeIntervalSince(started)
                     let result = try ImageLoader.load(url)
                     XCTAssertEqual(result.width, image.width)
@@ -170,7 +170,7 @@ final class MLXSmokeTests: XCTestCase {
             let events = EventLog()
             let started = Date()
             let url = try await runner.run(JobRequest(task: .create, style: .standard, prompt: prompt, seed: 1),
-                                           confirmDownload: { _ in false }, events: { events.append($0) }).file
+                                           events: { events.append($0) }).file
             let image = try ImageLoader.load(url)
             let stepped = events.all.contains { if case .steppedDown = $0 { return true } else { return false } }
             steppedDown.append(stepped)
@@ -190,8 +190,7 @@ final class MLXSmokeTests: XCTestCase {
         let store = ModelStore(root: modelsRoot)
         let outputFolder = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true)
-        return JobRunner(catalog: .bundled, memory: memory, chosenTier: tier,
-                         downloader: ModelDownloader(store: store), store: store, engine: engine,
+        return JobRunner(catalog: .bundled, memory: memory, chosenTier: tier, store: store, engine: engine,
                          outputFolder: outputFolder, history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
 

@@ -43,8 +43,9 @@ runtime. It has no account, no login, no token, no telemetry and no server of it
   downloads and only moves into place when its size and hash match the catalog. Every model file is checked against
   SHA-256 when downloaded and when a models folder is first used (a folder chosen in Settings, or files from an earlier
   version); re-checked if a file changes (its size or modification date differs from those recorded when it last
-  matched). A file that fails is never used or silently deleted; its model is offered for download again. Nothing is downloaded before the user
-  agrees in a sheet that shows the model, its size and its licence.
+  matched). A file that fails is never used or silently deleted; its model shows as not installed, with Download. Nothing is
+  downloaded unless the user presses Download for that model (Settings → Models, which shows its size and licence, or
+  the studio's banner for a greyed-out feature); an image job never downloads anything, it only uses installed models.
 - **imagen ↔ the image engine package** (`flux-2-swift-mlx`, pinned to an exact version). The package can download
   models itself; imagen never lets it. It is only given a model after imagen has checked that every file of it is
   installed and verified (each component's pinned revision recorded, every file the catalog's size, with the size and

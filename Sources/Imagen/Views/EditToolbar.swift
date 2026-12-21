@@ -23,13 +23,15 @@ struct EditToolbar: View {
             }
             HStack(spacing: LadaGlass.Spacing.s) {
                 Picker("Edit", selection: $state.editTask) {
-                    Text("Replace").tag(ImageTask.replace)
-                    Text("Remove").tag(ImageTask.remove)
-                    Text("Instruct").tag(ImageTask.instruct)
+                    segment("Replace", .replace)
+                    segment("Remove", .remove)
+                    segment("Instruct", .instruct)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                .disabled(!Self.editFeatures.contains(where: state.isAvailable))
+                .help(Self.editFeatures.contains(where: state.isAvailable) ? "" : StudioState.unavailableHelp(.replace))
                 .accessibilityLabel("Edit")
                 Spacer(minLength: 0)
                 Button("Open…") { OpenImagePanel.run(state) }
@@ -38,6 +40,7 @@ struct EditToolbar: View {
             }
             if state.editTask != .instruct {
                 brushControls
+                    .disabled(!available)
             }
             HStack(alignment: .center, spacing: LadaGlass.Spacing.s) {
                 TextField(placeholder, text: text, axis: .vertical)
@@ -50,14 +53,17 @@ struct EditToolbar: View {
                     .focused(focus, equals: .field)
                     .accessibilityLabel(fieldLabel)
                     .onSubmit { state.edit() }
+                    .disabled(!available)
                 if state.editTask != .remove {
                     StyleMenu(state: state)
+                        .disabled(!available)
                 }
                 Button(actionTitle) { state.edit() }
                     .buttonStyle(.lg(.primary))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!state.canEdit)
-                    .accessibilityHint(actionHint)
+                    .help(available ? "" : StudioState.unavailableHelp(state.currentFeature))
+                    .accessibilityHint(available ? actionHint : StudioState.unavailableHelp(state.currentFeature))
             }
             if state.editTask == .instruct, let instructNote {
                 Text(instructNote)
@@ -71,6 +77,20 @@ struct EditToolbar: View {
                 state.removeTarget = String(target.prefix(ProfilePreset.maxRemoveTargetLength))
             }
         }
+    }
+
+    private static let editFeatures: [AppFeature] = [.replace, .remove, .instruct]
+
+    /// The chosen edit has a model (otherwise the banner above the canvas says why).
+    private var available: Bool { state.isAvailable(state.currentFeature) }
+
+    /// One edit in the picker, greyed out with a tooltip when it has no model.
+    private func segment(_ title: String, _ task: ImageTask) -> some View {
+        let feature = AppFeature(task: task)
+        return Text(title)
+            .tag(task)
+            .selectionDisabled(!state.isAvailable(feature))
+            .help(state.isAvailable(feature) ? "" : StudioState.unavailableHelp(feature))
     }
 
     private var brushControls: some View {

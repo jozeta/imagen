@@ -5,7 +5,6 @@ import XCTest
 @MainActor
 final class StudioStateTests: XCTestCase {
     private let output = URL(fileURLWithPath: "/tmp/imagen-tests/2026-12-21 14.05.00.png")
-    private var variant: ModelVariant { ModelCatalog.bundled.variants[0] }
 
     func testGenerateGoesThroughPhases() async throws {
         let fake = FakeJob()
@@ -35,18 +34,6 @@ final class StudioStateTests: XCTestCase {
         XCTAssertEqual(state.history, [item])
     }
 
-    func testDownloadProgressShowsAsDownloading() async throws {
-        let fake = FakeJob()
-        let state = StudioState(run: fake.runner)
-        state.prompt = "a cat"
-        state.generate()
-        try await waitFor { fake.started }
-
-        fake.emit(.downloading(0.25))
-
-        try await waitFor { state.phase == .downloading(0.25) }
-    }
-
     func testCancelReturnsToIdle() async throws {
         let fake = FakeJob()
         let state = StudioState(run: fake.runner)
@@ -63,59 +50,6 @@ final class StudioStateTests: XCTestCase {
         fake.emit(.generating(0.9))
         fake.fail(JobError.cancelled)
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(state.phase, .idle)
-    }
-
-    func testConsentRoundTrip() async throws {
-        let fake = FakeJob()
-        let state = StudioState(run: fake.runner)
-        state.prompt = "a cat"
-        state.generate()
-        try await waitFor { fake.started }
-
-        let answer = Task { await fake.ask(self.variant) }
-        try await waitFor { state.pendingConsent == self.variant }
-        state.answerConsent(false)
-
-        let answered = await answer.value
-        XCTAssertFalse(answered)
-        XCTAssertNil(state.pendingConsent)
-        fake.fail(JobError.downloadDeclined)
-        try await waitFor { !state.isRunning }
-        XCTAssertEqual(state.phase, .idle, "declining shows no error")
-    }
-
-    func testConsentYesReachesTheJob() async throws {
-        let fake = FakeJob()
-        let state = StudioState(run: fake.runner)
-        state.prompt = "a cat"
-        state.generate()
-        try await waitFor { fake.started }
-
-        let answer = Task { await fake.ask(self.variant) }
-        try await waitFor { state.pendingConsent != nil }
-        state.answerConsent(true)
-        state.answerConsent(false) // a second answer is ignored
-
-        let answered = await answer.value
-        XCTAssertTrue(answered)
-        XCTAssertNil(state.pendingConsent)
-    }
-
-    func testCancelWhileAskingAnswersNo() async throws {
-        let fake = FakeJob()
-        let state = StudioState(run: fake.runner)
-        state.prompt = "a cat"
-        state.generate()
-        try await waitFor { fake.started }
-        let answer = Task { await fake.ask(self.variant) }
-        try await waitFor { state.pendingConsent != nil }
-
-        state.cancel()
-
-        let answered = await answer.value
-        XCTAssertFalse(answered)
-        XCTAssertNil(state.pendingConsent)
         XCTAssertEqual(state.phase, .idle)
     }
 
@@ -209,17 +143,15 @@ final class StudioStateTests: XCTestCase {
             .prompt(.empty), .prompt(.tooLong(max: 1000)),
             .selection(.unsupportedMac), .selection(.featureUnavailable(.replace)),
             .memory(neededBytes: 12 * gib + gib / 2, availableBytes: 3 * gib),
-            .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask(.empty), .missingSource, .downloadDeclined,
-            .download(.notEnoughDisk(needed: 8_200_000_000, available: 1)), .download(.hashMismatch(file: "raw-file.bin")),
-            .download(.badStatus(503)), .download(.disallowedHost), .download(.cancelled), .download(.network("raw-net")),
+            .selection(.notInstalled(.create)),
+            .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask(.empty), .missingSource, .modelMissing,
             .engine("raw-engine"), .composite, .save("raw-save"), .cancelled,
         ]
         for error in errors {
             // Exhaustive on purpose: a new JobError case doesn't compile here until it is given a message.
             switch error {
             case .prompt, .selection, .memory, .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask, .missingSource,
-                 .downloadDeclined, .download,
-                 .engine, .composite, .save, .cancelled:
+                 .modelMissing, .engine, .composite, .save, .cancelled:
                 let message = StudioState.message(for: error)
                 XCTAssertFalse(message.isEmpty, "\(error)")
                 XCTAssertFalse(message.contains("raw"), "\(error) leaks the raw error: \(message)")
@@ -232,10 +164,8 @@ final class StudioStateTests: XCTestCase {
                        "imagen needs a Mac with Apple Silicon and at least 16 GB of memory.")
         XCTAssertEqual(StudioState.message(for: .memory(neededBytes: 12 * gib + gib * 4 / 10, availableBytes: 3 * gib)),
                        "Not enough free memory: this needs about 12.4 GB, 3.0 GB is free. Quit other apps and try again.")
-        XCTAssertEqual(StudioState.message(for: .download(.notEnoughDisk(needed: 8_200_000_000, available: 1))),
-                       "Not enough disk space: the model needs 8.2 GB.")
-        XCTAssertEqual(StudioState.message(for: .download(.badStatus(503))),
-                       "The download didn't finish. Check your connection and try again.")
+        XCTAssertEqual(StudioState.message(for: .modelMissing),
+                       "The model for this isn't on this Mac. Download it in Settings → Models.")
         XCTAssertEqual(StudioState.message(for: .mask(.empty)), "Brush over the part you want to change first.")
         XCTAssertEqual(StudioState.message(for: .selection(.featureUnavailable(.instruct))),
                        "This isn't available yet. It's planned for a later version.")
@@ -248,6 +178,18 @@ final class StudioStateTests: XCTestCase {
         XCTAssertEqual(StudioState.message(for: .composite), "Something went wrong while making the image. Try again.")
         XCTAssertEqual(StudioState.message(for: .save("x")),
                        "The image couldn't be saved. Check that the output folder exists and has free space.")
+    }
+
+    func testEveryDownloadErrorHasMessage() {
+        let errors: [DownloadError] = [.notEnoughDisk(needed: 8_200_000_000, available: 1), .hashMismatch(file: "raw-file.bin"),
+                                       .badStatus(503), .disallowedHost, .cancelled, .network("raw-net")]
+        for error in errors {
+            XCTAssertFalse(StudioState.message(for: error).contains("raw"), "\(error)")
+        }
+        XCTAssertEqual(StudioState.message(for: DownloadError.notEnoughDisk(needed: 8_200_000_000, available: 1)),
+                       "Not enough disk space: the model needs 8.2 GB.")
+        XCTAssertEqual(StudioState.message(for: DownloadError.badStatus(503)),
+                       "The download didn't finish. Check your connection and try again.")
     }
 
     func testNumbersIgnoreTheUserLocale() {
@@ -306,29 +248,6 @@ extension StudioStateTests {
         try await waitFor { state.phase == .generating(0.5) }
         fake.succeed(output, job: 1)
         try await waitFor { state.phase == .done(output) }
-    }
-
-    func testACancelledJobsDownloadQuestionDoesNotReachANewerJob() async throws {
-        let fake = FakeJob()
-        let state = StudioState(run: fake.runner)
-        state.prompt = "a cat"
-        state.generate()
-        try await waitFor { fake.started }
-        state.cancel()
-        state.generate()
-        try await waitFor { fake.count == 2 && fake.started }
-
-        let late = await fake.ask(variant, job: 0)
-
-        XCTAssertFalse(late, "the old job is told no")
-        XCTAssertNil(state.pendingConsent, "the old job's question never shows")
-        let answer = Task { await fake.ask(self.variant, job: 1) }
-        try await waitFor { state.pendingConsent == self.variant }
-        state.answerConsent(true)
-        let answered = await answer.value
-        XCTAssertTrue(answered)
-        fake.fail(JobError.cancelled, job: 0)
-        fake.fail(JobError.cancelled, job: 1)
     }
 
     func testSizeCaptionNamesTheShapeAndItsPixels() {

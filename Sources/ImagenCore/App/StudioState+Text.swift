@@ -2,8 +2,8 @@ import Foundation
 
 /// The user-facing text: messages for failed jobs and opens, and the notes and captions the views show.
 public extension StudioState {
-    private static let gib: Double = 1_073_741_824
-    private static let gigabyte: Double = 1_000_000_000
+    private nonisolated static let gib: Double = 1_073_741_824
+    private nonisolated static let gigabyte: Double = 1_000_000_000
 
     /// The user-facing text for a failed job. Never includes the raw error. (One flat, exhaustive case per error reads
     /// best here, so the case count is the complexity.)
@@ -15,6 +15,8 @@ public extension StudioState {
             return "imagen needs a Mac with Apple Silicon and at least 16 GB of memory."
         case .selection(.featureUnavailable):
             return "This isn't available yet. It's planned for a later version."
+        case .selection(.notInstalled), .modelMissing:
+            return "The model for this isn't on this Mac. Download it in Settings → Models."
         case let .memory(needed, available):
             // Memory in GB as macOS counts it (binary), like "16 GB of memory".
             return "Not enough free memory: this needs about \(gigabytes(needed, unit: gib)) GB, "
@@ -29,10 +31,6 @@ public extension StudioState {
             return "Brush over the part you want to change first."
         case .missingSource:
             return "Open an image first."
-        case .downloadDeclined:
-            return "The model wasn't downloaded."
-        case let .download(error):
-            return message(for: error)
         case .engine, .composite:
             return "Something went wrong while making the image. Try again."
         case .save:
@@ -49,7 +47,8 @@ public extension StudioState {
         }
     }
 
-    private static func message(for error: DownloadError) -> String {
+    /// The user-facing text for a download that failed (Settings → Models, or the studio's banner).
+    static func message(for error: DownloadError) -> String {
         switch error {
         case let .notEnoughDisk(needed, _):
             // Disk sizes in GB as Finder counts them (decimal).
@@ -60,25 +59,51 @@ public extension StudioState {
     }
 
     /// Bytes in `unit`s with one decimal and a point ("12.4"), whatever the user's locale.
-    static func gigabytes(_ bytes: Int64, unit: Double) -> String {
+    nonisolated static func gigabytes(_ bytes: Int64, unit: Double) -> String {
         String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(bytes) / unit)
     }
 
     /// A size on disk in GB as Finder counts them (decimal), with one decimal: "7.8 GB".
-    static func diskSize(_ bytes: Int64) -> String {
+    nonisolated static func diskSize(_ bytes: Int64) -> String {
         "\(gigabytes(bytes, unit: gigabyte)) GB"
     }
 
-    /// This Mac's memory in whole GB as macOS counts it (binary) and its tier: "Mac memory: 64 GB (Extra large tier)".
+    /// This Mac's memory in whole GB as macOS counts it (binary) and its tier: "This Mac: 64 GB · Extra large".
     static func memoryLine(physicalMemory: UInt64) -> String {
-        let wholeGB = Int((Double(physicalMemory) / gib).rounded())
         let tier = MemoryTier.tier(forPhysicalMemory: physicalMemory)
-        return "Mac memory: \(wholeGB) GB (\(tier == .unsupported ? "not supported" : "\(tier.displayName) tier"))"
+        return "This Mac: \(wholeGB(physicalMemory)) GB · \(tier == .unsupported ? "not supported" : tier.displayName)"
     }
 
-    /// A model's size in Settings, and what deleting it frees when part of it is shared with another model.
-    static func modelSizeText(total: Int64, freed: Int64) -> String {
-        freed == total ? diskSize(total) : "\(diskSize(total)) · deleting frees \(diskSize(freed)) (the rest is shared)"
+    /// Memory in whole GB as macOS counts it (binary).
+    nonisolated static func wholeGB(_ bytes: UInt64) -> Int {
+        Int((Double(bytes) / gib).rounded())
+    }
+
+    /// The warning before downloading a model meant for more memory than this Mac has.
+    static func moreMemoryWarning(_ variant: ModelVariant, physicalMemory: UInt64) -> String {
+        let meantFor = WorkSizes.recommendedTier(forVariantID: variant.id)?.minimumMemoryGB.map { "\($0) GB" } ?? "more"
+        return "\(variant.displayName) is meant for Macs with \(meantFor) of memory or more, and this Mac has "
+            + "\(wholeGB(physicalMemory)) GB. imagen will make images smaller or stop if memory runs short."
+    }
+
+    /// Why a feature is greyed out, and how to turn it on.
+    nonisolated static func unavailableMessage(_ feature: AppFeature, reason: FeatureUnavailableReason,
+                                               downloadBytes: Int64) -> String {
+        switch reason {
+        case let .noModel(recommended):
+            return "\(feature.displayName) needs an image model. Download \(recommended.displayName), "
+                + "\(diskSize(downloadBytes)), recommended for this Mac, to turn it on."
+        case .unsupportedMac:
+            return "\(feature.displayName) isn't available: imagen needs a Mac with Apple Silicon and at least 16 GB of "
+                + "memory."
+        case .notAvailableYet:
+            return "\(feature.displayName) isn't available yet. It's planned for a later version."
+        }
+    }
+
+    /// The tooltip of a greyed-out feature's control.
+    nonisolated static func unavailableHelp(_ feature: AppFeature) -> String {
+        "\(feature.displayName) needs a model. Download one in Settings → Models."
     }
 
     /// The note under a finished image that isn't in the history: where it was saved, and for a read-only history
@@ -96,9 +121,10 @@ public extension StudioState {
     /// When a setting couldn't change for a reason imagen didn't expect.
     static let settingFailedMessage = "The setting couldn't be changed. Try again."
 
-    /// The question before a model is deleted.
-    static func deleteQuestion(_ modelName: String) -> String {
-        "Delete \(modelName)? It will download again the next time it's needed."
+    /// The question before a model is removed.
+    static func removeQuestion(_ modelName: String, freedBytes: Int64) -> String {
+        "Remove \(modelName)? This frees \(diskSize(freedBytes)). Features that need it are turned off until you "
+            + "download it again."
     }
 
     /// The user-facing text for a setting that couldn't change.
@@ -107,7 +133,9 @@ public extension StudioState {
         case .notWritable: return "Choose a folder imagen can write to. The setting wasn't changed."
         case .jobRunning: return "Wait until the image is finished, or cancel it, and try again."
         case .setByEnvironment: return "The models folder is set by IMAGEN_MODELS_ROOT and can't be changed here."
-        case .deleteFailed: return "The model couldn't be deleted. Check the models folder's permissions."
+        case .deleteFailed: return "The model couldn't be removed. Check the models folder's permissions."
+        case .downloading: return "Wait until the download finishes, or cancel it, and try again."
+        case .needsAccount: return "This model needs a Hugging Face account, which imagen doesn't support yet."
         }
     }
 
@@ -137,10 +165,12 @@ public extension StudioState {
         return "Edits by instruction work at about \(number) \(number == "1" ? "megapixel" : "megapixels")."
     }
 
-    /// A Tier setting choice as Settings lists it: "Automatic (Extra large)" for nil, else the tier's name.
+    /// A Tier setting choice as Settings lists it: "Automatic (Extra large)" for nil, else the tier's name and the Macs
+    /// it is for: "Medium (24–47 GB)".
     static func tierChoiceName(_ choice: MemoryTier?, physical: MemoryTier) -> String {
         guard let choice else { return "Automatic (\(physical == .unsupported ? "not supported" : physical.displayName))" }
-        return choice.displayName
+        guard let range = choice.memoryRangeText else { return choice.displayName }
+        return "\(choice.displayName) (\(range))"
     }
 
     /// The note under the Tier setting when the chosen tier is above this Mac's own; nil otherwise, and nil when the
@@ -179,6 +209,13 @@ public extension AspectRatio {
 }
 
 public extension MemoryTier {
+    /// The memory of the Macs in this tier: "24–47 GB", "64 GB or more"; nil for `.unsupported`.
+    var memoryRangeText: String? {
+        guard let minimum = minimumMemoryGB else { return nil }
+        let next = MemoryTier.allCases.first { $0 > self }?.minimumMemoryGB
+        return next.map { "\(minimum)–\($0 - 1) GB" } ?? "\(minimum) GB or more"
+    }
+
     /// The tier's name as the sidebar and Settings show it.
     var displayName: String {
         switch self {

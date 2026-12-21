@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 /// What the window shows and does: the user's choices, the image being edited and its mask, the running job's phase,
-/// the download question and the history. The views only read this and call its methods; jobs run off the main actor
+/// which features the installed models allow, and the history. The views only read this and call its methods; jobs run off the main actor
 /// through `run`, and images open off it too. Its types and the app's initializer are in `StudioState+Types`.
 @MainActor @Observable public final class StudioState {
     public var mode: Mode = .create
@@ -21,8 +21,9 @@ import Observation
     public private(set) var phase: Phase = .idle
     /// Newest first.
     public private(set) var history: [HistoryItem] = []
-    /// The model the running job wants to download; the consent sheet shows while this is set.
-    public private(set) var pendingConsent: ModelVariant?
+    /// Which features the installed models allow (`AppServices` keeps it current). A feature not listed counts as
+    /// available.
+    public private(set) var availability: [AppFeature: FeatureAvailability] = [:]
     /// The memory guard made the running (or last) job smaller than this Mac's usual size.
     public private(set) var steppedDown = false
     /// The last job's image was saved but isn't in the history: where it is, and why (see `historyNote(_:savedIn:)`).
@@ -61,7 +62,6 @@ import Observation
     private var job: Task<Void, Never>?
     /// Identifies the current job, so a cancelled job's late events and result are ignored.
     private var jobID: UUID?
-    private var consent: CheckedContinuation<Bool, Never>?
     /// Identifies the latest open, so an older, slower open can't replace a newer image.
     private var openID: UUID?
     /// A file asked to open while a job ran (from Finder or the command line); the newest opens when the job ends.
@@ -78,14 +78,36 @@ import Observation
     public var isRunning: Bool { jobID != nil }
 
     public var canGenerate: Bool {
-        mode == .create && !isRunning && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        mode == .create && !isRunning && isAvailable(.generate)
+            && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The edit button is enabled: an image is open and, except for Remove, there is text. A missing mask is reported
-    /// by `edit()` instead, so the user learns what to do.
+    /// The edit button is enabled: the edit's model is installed, an image is open and, except for Remove, there is
+    /// text. A missing mask is reported by `edit()` instead, so the user learns what to do.
     public var canEdit: Bool {
-        mode == .edit && !isRunning && !isOpening && source != nil
+        mode == .edit && !isRunning && !isOpening && source != nil && isAvailable(currentFeature)
             && (editTask == .remove || !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    /// The feature the window is set to: Generate Image, or the chosen edit.
+    public var currentFeature: AppFeature {
+        mode == .create ? .generate : AppFeature(task: editTask == .create ? .replace : editTask)
+    }
+
+    /// Model files are being hashed ("Checking models…").
+    public var isCheckingModels: Bool {
+        if case .checking = phase { return true }
+        return false
+    }
+
+    /// Whether the installed models allow the feature (a feature not listed counts as available).
+    public func isAvailable(_ feature: AppFeature) -> Bool {
+        availability[feature]?.isAvailable ?? true
+    }
+
+    /// Takes in which features the installed models allow (after a download or removal, or a tier change).
+    public func setAvailability(_ availability: [AppFeature: FeatureAvailability]) {
+        if availability != self.availability { self.availability = availability }
     }
 
     public func refreshHistory() async {
@@ -114,19 +136,13 @@ import Observation
             : editPrompt)
     }
 
-    /// Stops the running job and goes back to idle at once; an open download question is answered "no".
+    /// Stops the running job and goes back to idle at once.
     public func cancel() {
         guard isRunning else { return }
         job?.cancel()
-        resolveConsent(false)
         steppedDown = false
         phase = .idle
         endJob()
-    }
-
-    /// The answer from the download sheet; only the first answer to a question counts.
-    public func answerConsent(_ answer: Bool) {
-        resolveConsent(answer)
     }
 
     /// Shows a finished image from the history on the canvas (in Create mode).
@@ -252,10 +268,7 @@ import Observation
             let consumer = Task { for await event in stream { self.apply(event, of: id) } }
             let result: Result<JobResult, Error>
             do {
-                result = .success(try await run(request, { events.yield($0) }, { variant in
-                    if Task.isCancelled { return false }
-                    return await self.askConsent(variant, for: id)
-                }))
+                result = .success(try await run(request) { events.yield($0) })
             } catch {
                 result = .failure(error)
             }
@@ -270,14 +283,12 @@ import Observation
         switch event {
         case let .checking(fraction):
             phase = .checking(fraction)
-        case let .downloading(fraction):
-            phase = .downloading(fraction)
         case let .generating(fraction):
             phase = .generating(fraction)
         case .steppedDown:
             steppedDown = true
-        case .needsDownload, .finished:
-            break // the question comes through `confirm`; the result through `run`'s return
+        case .finished:
+            break // the result comes through `run`'s return
         }
     }
 
@@ -292,7 +303,7 @@ import Observation
             historyNote = finished.historyProblem.map { Self.historyNote($0, savedIn: url) }
             if task != .create { editResult = url }
             phase = .done(url)
-        case .failure(JobError.cancelled), .failure(JobError.downloadDeclined), .failure(is CancellationError):
+        case .failure(JobError.cancelled), .failure(is CancellationError):
             phase = .idle
         case let .failure(error as JobError):
             phase = .failed(Self.message(for: error))
@@ -307,27 +318,11 @@ import Observation
         pendingOpen = nil
         open(url)
     }
-
-    private func askConsent(_ variant: ModelVariant, for id: UUID) async -> Bool {
-        guard id == jobID else { return false }
-        resolveConsent(false) // never leave an earlier question hanging
-        return await withCheckedContinuation { continuation in
-            consent = continuation
-            pendingConsent = variant
-        }
-    }
-
-    private func resolveConsent(_ answer: Bool) {
-        pendingConsent = nil
-        guard let continuation = consent else { return }
-        consent = nil
-        continuation.resume(returning: answer)
-    }
 }
 
 public extension StudioState {
     /// Checks the models folder like a job (progress shown, Cancel stops it, no job meanwhile); nothing while a job runs.
-    /// Ends idle either way: a component that failed is offered for download by the next job that needs it.
+    /// Ends idle either way: a model that failed its check shows as not installed, with Download.
     func check(_ work: @escaping Check) {
         guard !isRunning else { return }
         let (stream, events) = AsyncStream.makeStream(of: Double.self)
@@ -346,10 +341,9 @@ public extension StudioState {
 
 #if DEBUG
 public extension StudioState {
-    /// Debug builds only (`ScreenshotScene`): shows `scene` without starting a job or a download. The consent sheet
-    /// shown this way has no job behind it; either answer just closes it. The history shows only the scene's own
-    /// finished image, never the user's.
-    func stage(_ scene: ScreenshotScene, consentVariant: ModelVariant?) async throws {
+    /// Debug builds only (`ScreenshotScene`): shows `scene` without starting a job or a download. The history shows
+    /// only the scene's own finished image, never the user's.
+    func stage(_ scene: ScreenshotScene) async throws {
         history = []
         switch scene {
         case let .editMask(url, prompt):
@@ -364,10 +358,10 @@ public extension StudioState {
             brushRadius = strokes.first?.radius ?? brushRadius
         case .editEmpty:
             mode = .edit
-        case let .consent(prompt):
+        case let .noModels(prompt):
+            // `AppServices` shows every feature as needing a model.
             mode = .create
             self.prompt = prompt
-            pendingConsent = consentVariant
         case let .done(url, prompt):
             mode = .create
             self.prompt = prompt

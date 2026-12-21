@@ -4,6 +4,17 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Settings → Models:** Settings has General and Models tabs. Models shows this Mac's memory and tier ("This Mac:
+  64 GB · Extra large", with the memory each tier covers) and the Tier menu, then a table of every model: what it's
+  used for, the features it turns on, its size, the memory it's recommended for, and Download (with progress and
+  Cancel) or Remove (after asking; parts another installed model uses stay). Badges mark the model recommended for
+  this Mac and models meant for more memory (downloadable after a warning).
+- Features without an installed model are greyed out (Generate Image's Style menu and Create; Edit's
+  Replace/Remove/Instruct, brush, text and button) with tooltips, and a banner above the canvas says which model
+  turns them on, with Download and Open Settings.
+- Models download only when you press Download: the download question before the first image is gone, and an image
+  never starts a download. Each image uses the model recommended for this Mac if it's installed, else the best
+  installed one the memory guard allows. A model that fails its check shows as not installed, with Download.
 - One **Generate Image** section in place of the Photo, Art & Cartoon and Text profiles, with **Edit** under it in
   the sidebar (the Create/Edit tabs at the top are gone). One Style menu holds every style in sections — Photo,
   Painting & drawing, Cartoon & anime, Comic, 3D & game, Design, Text — and is used by Generate Image, Replace and

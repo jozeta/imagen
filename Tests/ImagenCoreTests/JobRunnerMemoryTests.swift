@@ -45,7 +45,7 @@ extension JobRunnerTests {
         let recorder = Recorder()
         let engine = FakeEngine()
         let probe = QueueProbe(physicalMemory: 64 * Self.gib, available: [20 * Self.gib, 24 * Self.gib])
-        let (runner, _) = makeRunner(fixture, engine: engine, probe: probe, recorder: recorder)
+        let (runner, _) = makeRunner(fixture, engine: engine, probe: probe)
 
         _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
