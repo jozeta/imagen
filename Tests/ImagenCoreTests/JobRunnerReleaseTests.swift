@@ -139,6 +139,26 @@ extension JobRunnerTests {
         }
     }
 
+    /// The previous job was cancelled and is still unloading when this one starts: memory reads low (10 GiB) until the
+    /// unload finishes (40 GiB). The job decides after the engine is idle, so it runs at the full size.
+    func testAJobDecidesOnTheMemoryFreedByACancelledRunsUnload() async throws {
+        let fixture = try makeFixture()
+        try install(Self.fourB, in: fixture)
+        let recorder = Recorder()
+        let memory = ResidentMemory(physicalMemory: 48 * Self.gib, free: 40 * Self.gib, resident: 30 * Self.gib)
+        let engine = FakeEngine(memory: memory)
+        await engine.beginUnloading()
+        let (runner, _) = makeRunner(fixture, engine: engine, probe: memory)
+
+        try await create(runner, recorder: recorder)
+
+        let sent = await engine.requests
+        XCTAssertEqual(sent.map { "\($0.variant.id)@\($0.width)" }, ["\(Self.fourB)@1536"])
+        XCTAssertFalse(recorder.events.contains { if case .steppedDown = $0 { return true } else { return false } })
+        let releases = await engine.releases
+        XCTAssertEqual(releases, 0, "nothing left to release")
+    }
+
     /// Nothing held: nothing to free, whatever the decision.
     func testNothingHeldMeansNoRelease() async throws {
         let memory = ResidentMemory(physicalMemory: 48 * Self.gib, free: 30 * Self.gib, resident: 0)

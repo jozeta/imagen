@@ -261,13 +261,15 @@ public actor JobRunner {
         "\(plan.variant.id)@\(plan.side)"
     }
 
-    /// The guard's decision on the memory free now. The engine may still hold the previous job's model (the peaks
-    /// are for a fresh load and already count the weights), so when freeing it is worth it (`worthReleasing`) the engine
-    /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again.
+    /// The guard's decision on the memory free once the engine is idle: `heldModel()` answers only after a run in
+    /// progress, a cancelled one's unload included, so memory is read after it. The engine may still hold the previous
+    /// job's model (the peaks are for a fresh load and already count the weights), so when freeing it is worth it
+    /// (`worthReleasing`) the engine releases it and the guard decides again.
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
+        let held = await engine.heldModel()
         let available = Int64(clamping: memory.availableMemory())
         let decision = MemoryGuard.decide(selection, availableBytes: available, allows: allows)
-        guard let held = await engine.heldModel(),
+        guard let held,
               worthReleasing(held, decision: decision, selection: selection, available: available, allows: allows)
         else { return decision }
         await engine.releaseMemory()

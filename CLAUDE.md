@@ -157,7 +157,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - Memory guard: never load a model that won't fit in free memory; use a smaller work size first
   (… → 1024 → 768 → 512), then a smaller variant, or stop with a message. Peaks are for a fresh load, so when the
   engine holds a model from the previous job (`ImageEngine.heldModel()`: variant, models folder, bytes; the host answers
-  after any run in progress and a cancelled run's unload), `ImageEngine.releaseMemory()` frees it and the guard decides
+  after any run in progress and a cancelled run's unload, so `JobRunner.guarded` asks it before reading free memory),
+  `ImageEngine.releaseMemory()` frees it and the guard decides
   again when the decision doesn't reuse it (no plan, another variant or models folder) or the guard, given its bytes
   back, would make a different plan (`JobRunner.worthReleasing`). A model the job reuses as decided stays loaded. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,

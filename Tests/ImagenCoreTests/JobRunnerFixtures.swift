@@ -24,6 +24,9 @@ actor FakeEngine: ImageEngine {
     private(set) var releases = 0
     /// The variant the engine keeps loaded and its models folder: the last run's, until released.
     private var held: (variantID: String, root: URL)?
+    /// A cancelled run still unloading: its memory is freed only once `heldModel()` answers (the real host waits for
+    /// the unload before it does).
+    private var unloading = false
 
     /// `held` starts the engine holding that variant from `heldRoot` (by default a folder no job uses).
     init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil, held: String? = nil,
@@ -56,8 +59,19 @@ actor FakeEngine: ImageEngine {
         held = nil
     }
 
+    /// Starts the engine as if a cancelled run were still unloading the loaded model.
+    func beginUnloading() {
+        memory?.load()
+        held = nil
+        unloading = true
+    }
+
     func heldModel() async -> HeldModel? {
-        held.map { HeldModel(variantID: $0.variantID, modelsRoot: $0.root, bytes: Int64(memory?.residentBytes ?? 0)) }
+        if unloading {
+            unloading = false
+            memory?.unload()
+        }
+        return held.map { HeldModel(variantID: $0.variantID, modelsRoot: $0.root, bytes: Int64(memory?.residentBytes ?? 0)) }
     }
 
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
