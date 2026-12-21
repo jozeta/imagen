@@ -20,8 +20,8 @@ struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.m) {
             Text("imagen").font(LadaGlass.Typography.title)
-            Text(greeting(for: "world")).foregroundStyle(LadaGlass.Colors.muted)
-            LGChip("Ready", status: .ok)
+            let tier = MemoryTier.tier(forPhysicalMemory: SystemMemoryProbe().physicalMemory)
+            LGChip("Memory tier: \(tier.rawValue)", status: tier == .unsupported ? .bad : .ok)
         }
         .lgPanel()
         .padding(LadaGlass.Spacing.l)
