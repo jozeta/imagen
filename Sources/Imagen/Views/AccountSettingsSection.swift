@@ -31,7 +31,7 @@ struct AccountSettingsSection: View {
                         .font(LadaGlass.Typography.body)
                         .padding(.horizontal, LadaGlass.Spacing.m)
                         .padding(.vertical, LadaGlass.Spacing.s)
-                        .frame(width: 180)
+                        .frame(width: 160)
                         .lgSurface(cornerRadius: LadaGlass.Radius.control)
                         .disabled(account.isChecking)
                         .onSubmit(save)
@@ -43,6 +43,7 @@ struct AccountSettingsSection: View {
                     }
                     Button("Save", action: save)
                         .buttonStyle(.lg(.primary))
+                        .fixedSize() // never squeezed to "Sa…" by the field and the row's label column
                         .disabled(account.isChecking || tokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityLabel("Save the Hugging Face token")
                         .accessibilityHint("Checks the token with Hugging Face, then keeps it in the Keychain")
