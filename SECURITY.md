@@ -40,11 +40,15 @@ runtime. It has no account, no login, no token, no telemetry and no server of it
   `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`, with a revision pinned in the model catalog that
   ships inside the app (it is never fetched live). No credentials or cookies are sent. Redirects are followed only to
   `https` Hugging Face hosts (`huggingface.co`, `*.huggingface.co` and `*.hf.co`, its file CDN). Each file is hashed with SHA-256 while it
-  downloads and only moves into place when its size and hash match the catalog. Nothing is downloaded before the user
+  downloads and only moves into place when its size and hash match the catalog. Every model file is checked against
+  SHA-256 when downloaded and when a models folder is first used (a folder chosen in Settings, or files from an earlier
+  version); re-checked if a file changes (its size or modification date differs from those recorded when it last
+  matched). A file that fails is never used or silently deleted; its model is offered for download again. Nothing is downloaded before the user
   agrees in a sheet that shows the model, its size and its licence.
 - **imagen ↔ the image engine package** (`flux-2-swift-mlx`, pinned to an exact version). The package can download
   models itself; imagen never lets it. It is only given a model after imagen has checked that every file of it is
-  installed (each component's pinned revision recorded, every file the catalog's size), and it is pointed at
+  installed and verified (each component's pinned revision recorded, every file the catalog's size, with the size and
+  modification date recorded when its SHA-256 last matched), and it is pointed at
   imagen's own models folder and text encoder.
 - **imagen ↔ user-chosen files.** Opened files are checked before they are decoded: symlinks are resolved, only
   regular files are read, and files over 300 MB or images over 100 megapixels are refused. Decoding is left to macOS
@@ -55,7 +59,7 @@ runtime. It has no account, no login, no token, no telemetry and no server of it
 
 | Risk | Mitigation |
 |---|---|
-| A tampered or swapped model file (a compromised mirror, CDN or network path) | Pinned revisions and SHA-256 for every file, checked before the file is installed; host allowlist for redirects; HTTPS only |
+| A tampered or swapped model file (a compromised mirror, CDN or network path, or a models folder from elsewhere) | Pinned revisions and SHA-256 for every file, checked when downloaded and when a models folder is first used, re-checked if a file changes; host allowlist for redirects; HTTPS only |
 | A crafted image exploiting the image decoder | Size limits before decoding (300 MB, 100 MP), regular files only, the OS decoder (ImageIO) rather than our own parser |
 | Prompts or images leaving the Mac | No telemetry, analytics or crash reporting; the only requests are model downloads, which carry no user data |
 | Prompts shared by accident inside an image | Each PNG stores its prompt, profile and style, model and seed in its metadata, so a result can be traced and made again; the README says so, for users who strip metadata before sharing |

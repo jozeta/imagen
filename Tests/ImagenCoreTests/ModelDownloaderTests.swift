@@ -87,7 +87,11 @@ final class ModelDownloaderTests: XCTestCase {
         XCTAssertTrue(store.isInstalled(try variant, in: try catalog))
         XCTAssertEqual(try Data(contentsOf: weightsURL), weights)
         XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("config.json")), config)
-        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), rev40)
+        let written = try JSONDecoder().decode(ModelStore.Marker.self, from: Data(contentsOf: marker))
+        XCTAssertEqual(written.revision, rev40)
+        XCTAssertEqual(written.files["transformer/w.safetensors"], ModelStore.stamp(at: weightsURL),
+                       "the marker stamps each verified file's size and date")
+        XCTAssertEqual(written.files.count, 2)
         XCTAssertFalse(exists(partialURL))
         XCTAssertEqual(fractions.values.last, 1.0)
         XCTAssertEqual(fractions.values, fractions.values.sorted(), "progress never goes back")

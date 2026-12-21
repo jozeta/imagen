@@ -64,9 +64,9 @@ public enum SettingsError: Error, Equatable, Sendable {
                 throw JobError.engine("No runner")
             }
             do {
-                let url = try await runner.run(request, confirmDownload: confirm, events: events)
+                let result = try await runner.run(request, confirmDownload: confirm, events: events)
                 await slot.end()
-                return url
+                return result
             } catch {
                 await slot.end()
                 throw error
@@ -81,6 +81,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         }
         rebuildRunner()
         refreshInstalled()
+        checkModels()
     }
 
     public var physicalTier: MemoryTier { .tier(forPhysicalMemory: physicalMemory) }
@@ -115,6 +116,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloader = ModelDownloader(store: store)
         rebuildRunner()
         refreshInstalled()
+        checkModels()
     }
 
     public func setAppearance(_ appearance: Appearance) {
@@ -142,6 +144,29 @@ public enum SettingsError: Error, Equatable, Sendable {
     public func refreshInstalled() {
         let current = store.installedVariants(in: catalog)
         if current != installed { installed = current }
+    }
+
+    /// Hashes the models folder's files that have no matching verified stamp (a folder adopted in Settings or at
+    /// launch, an earlier version's markers, a file changed since its check), through the studio so the window shows
+    /// "Checking models…" with Cancel. Nothing starts when every file is stamped. A cancelled check is finished by the
+    /// next job that needs those files.
+    private func checkModels() {
+        let store = store
+        let unchecked = store.uncheckedComponents(in: catalog)
+        guard !unchecked.isEmpty else { return }
+        let slot = slot
+        studio.check { [weak self] progress in
+            // Counted like a job (`onJobStart` to here), so the folder can't change under a check still hashing.
+            var failure: Error?
+            do {
+                _ = try await ModelCheck.run(unchecked, in: store, progress: progress)
+            } catch {
+                failure = error
+            }
+            await self?.refreshInstalled() // a cancelled check may have stamped some models already
+            await slot.end()
+            if let failure { throw failure }
+        }
     }
 
     /// Bytes on disk of an installed model, shared parts included.

@@ -44,7 +44,7 @@ final class StyleGPUTests: XCTestCase {
     private func check(_ style: Style, seed: UInt64, prompt: String, runner: JobRunner) async throws {
         let start = ContinuousClock.now
         let url = try await runner.run(JobRequest(task: .create, style: style, prompt: prompt, seed: seed),
-                                       confirmDownload: { _ in false }, events: { _ in })
+                                       confirmDownload: { _ in false }, events: { _ in }).file
         let image = try ImageLoader.load(url)
         print("check style \(style.rawValue) seed \(seed): \(image.width)x\(image.height) in \(ContinuousClock.now - start)")
         XCTAssertEqual([image.width, image.height], [1024, 1024])

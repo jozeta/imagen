@@ -89,7 +89,9 @@ actor PipelineHost {
         return pipeline
     }
 
-    /// Checks every file of the variant is installed and verified before the package is touched, so it never downloads.
+    /// Checks every file of the variant is installed before the package is touched, so it never downloads:
+    /// `ModelStore.isInstalled` holds only while each file's size and modification date still match the stamp written
+    /// when its SHA-256 last matched (at download, or by `ModelCheck`). The hash itself isn't recomputed here.
     private func setup(for request: EngineRequest) throws -> PipelineSetup {
         let store = ModelStore(root: request.modelDirectory)
         guard store.isInstalled(request.variant, in: catalog) else {

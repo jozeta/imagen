@@ -62,7 +62,8 @@ struct PipelineSetup: Equatable, Sendable {
 typealias PipelineFactory = @Sendable (PipelineSetup) throws -> PipelineDriving
 
 public enum MLXEngineError: Error, Equatable, LocalizedError {
-    /// A file of the variant is missing or unverified; the package is never asked, so it can't download.
+    /// A file of the variant is missing, or changed since its SHA-256 was checked; the package is never asked, so it
+    /// can't download.
     case modelsMissing(variantID: String)
     case noTextEncoder(variantID: String)
     /// Width and height must be positive multiples of 16.

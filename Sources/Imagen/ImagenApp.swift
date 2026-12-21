@@ -109,6 +109,11 @@ private extension ImagenApp {
 /// Opens image files handed to the app: from Finder ("Open With", or dropped on the Dock icon) and from the command
 /// line (`swift run Imagen <path>`). A file that arrives before the window exists waits for it; one image is edited at a
 /// time, so the last one wins.
+///
+/// A cold launch from Finder needs nothing more: because this delegate handles `application(_:open:)`, AppKit treats
+/// the files as handed over rather than as a document launch, so SwiftUI still opens the studio `Window` scene (the
+/// first scene) at launch, and its `onAppear` calls `connect`, which opens the waiting file. Checked on the packaged
+/// app with `open -a release/imagen.app <image>` while it wasn't running: the studio window opens in Edit with the image.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var studio: StudioState?

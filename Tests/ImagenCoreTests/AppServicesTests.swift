@@ -7,8 +7,8 @@ import XCTest
 final class AppServicesTests: XCTestCase {
     private let gib: UInt64 = 1 << 30
 
-    private func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
-                              memory: UInt64? = nil, configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
+    func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
+                      memory: UInt64? = nil, configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
         let name = "imagen-services-tests-\(UUID().uuidString)"
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         var settings = AppSettings(defaults: UserDefaults(suiteName: name)!)
@@ -20,7 +20,7 @@ final class AppServicesTests: XCTestCase {
                            history: HistoryStore(file: fixture.historyFile))
     }
 
-    private func folder(_ name: String) throws -> URL {
+    func folder(_ name: String) throws -> URL {
         let url = try DownloadFixtures.temporaryRoot(self).appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url

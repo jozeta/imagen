@@ -88,6 +88,11 @@ private struct CanvasView: View {
     var body: some View {
         Group {
             switch state.phase {
+            case let .checking(fraction):
+                ProgressPanel(title: "Checking models…", fraction: fraction,
+                              cancelHint: "Stops checking. The models are checked again when they're next needed") {
+                    state.cancel()
+                }
             case let .downloading(fraction):
                 ProgressPanel(title: "Downloading the model", fraction: fraction) { state.cancel() }
             case let .generating(fraction):
@@ -107,7 +112,7 @@ private struct CanvasView: View {
             LGStateView(.error, title: "The image wasn't made", message: message,
                         actionTitle: "Try again") { state.generate() }
         case let .done(url):
-            ResultView(url: url, description: state.shownPrompt) {
+            ResultView(url: url, description: state.shownPrompt, note: state.historyNote) {
                 Button("Edit this") { state.open(url) }
                     .buttonStyle(.lg(.secondary))
                     .accessibilityHint("Opens this image in Edit")
@@ -120,7 +125,7 @@ private struct CanvasView: View {
 
     @ViewBuilder private var edit: some View {
         if let result = state.editResult {
-            ResultView(url: result, description: state.shownPrompt) {
+            ResultView(url: result, description: state.shownPrompt, note: state.historyNote) {
                 Button("Back to the original") { state.discardEditResult() }
                     .buttonStyle(.lg(.secondary))
                     .accessibilityHint("Goes back to the image and mask this was made from")
@@ -148,6 +153,7 @@ private struct CanvasView: View {
 private struct ProgressPanel: View {
     let title: String
     let fraction: Double
+    var cancelHint = "Stops making the image"
     let cancel: () -> Void
 
     var body: some View {
@@ -162,17 +168,19 @@ private struct ProgressPanel: View {
             Button("Cancel", action: cancel)
                 .buttonStyle(.lg(.secondary))
                 .keyboardShortcut(.cancelAction)
-                .accessibilityHint("Stops making the image")
+                .accessibilityHint(cancelHint)
         }
         .padding(LadaGlass.Spacing.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-/// The finished image, fitted to the canvas, with a way to find the file and the given actions.
+/// The finished image, fitted to the canvas, with a way to find the file and the given actions, and a note when the
+/// image isn't in the history.
 private struct ResultView<Actions: View>: View {
     let url: URL
     let description: String
+    var note: String?
     @ViewBuilder let actions: () -> Actions
     @State private var image: CGImage?
     @State private var unreadable = false
@@ -185,6 +193,13 @@ private struct ResultView<Actions: View>: View {
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: LadaGlass.Radius.small, style: .continuous))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let note {
+                    Text(note)
+                        .font(LadaGlass.Typography.body)
+                        .foregroundStyle(LadaGlass.Colors.warnText)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                }
                 HStack(spacing: LadaGlass.Spacing.s) {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         .buttonStyle(.lg(.ghost))

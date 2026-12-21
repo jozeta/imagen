@@ -4,6 +4,11 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- An image is kept when the history can't be written: a note under it says where it was saved (and, when the
+  history file can't be read or replaced, names that file) instead of the job failing.
+- Model files are checked against SHA-256 when downloaded and when a models folder is first used (a folder chosen in
+  Settings, or files from an earlier version), showing "Checking models…" with Cancel; a file that changes is checked
+  again. A model that fails its check is offered for download again; its files are never silently deleted.
 - Free memory is checked again after the model kept from the previous image is unloaded, so a second image is no
   longer made smaller than the first for no reason. Remove with an object name is checked against its own, larger
   memory need.

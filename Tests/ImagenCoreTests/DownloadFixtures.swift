@@ -41,7 +41,8 @@ enum DownloadFixtures {
         return url
     }
 
-    /// Puts a component on disk as an installed one: every file at its install path plus the marker.
+    /// Puts a component on disk as an installed one: every file at its install path plus the marker, stamped as
+    /// verified unless `marker` gives the marker's text (an earlier version's marker is the bare revision).
     static func install(_ component: ModelComponent, contents: [Data], in store: ModelStore,
                         marker: String? = nil) throws {
         let dir = store.directory(for: component)
@@ -50,7 +51,11 @@ enum DownloadFixtures {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url)
         }
-        try Data((marker ?? component.revision).utf8).write(to: dir.appendingPathComponent(".imagen-complete"))
+        if let marker {
+            try Data(marker.utf8).write(to: dir.appendingPathComponent(".imagen-complete"))
+        } else {
+            try store.writeVerifiedMarker(for: component)
+        }
     }
 }
 

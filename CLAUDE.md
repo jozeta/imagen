@@ -89,7 +89,9 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.
 - Only models that download from Hugging Face without an account or token (no gated models in M1).
-  The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading.
+  The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading: at download
+  and when a models folder is first used (`ModelCheck`); the `.imagen-complete` marker stamps each verified file's size
+  and modification date, and a file whose stamp no longer matches is hashed again before it counts as installed.
 - The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
 - Memory guard: never load a model that won't fit in free memory; use a smaller work size first
   (… → 1024 → 768 → 512), then a smaller variant, or stop with a message. Peaks are for a fresh load, so when the

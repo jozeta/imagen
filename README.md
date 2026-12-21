@@ -136,7 +136,7 @@ Settings (Command-comma):
 | Setting | Default | What it does |
 |---|---|---|
 | Output folder | `~/Pictures/imagen` | where finished images are saved, as PNG (made on the first save). The next image uses a newly chosen folder |
-| Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used; nothing is moved. Can't change while an image is being made |
+| Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made |
 | Theme | Dark | the dark or light theme, switched at once |
 | Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete… removes one after asking (parts another model uses stay). Not while an image is being made or a cancelled one is still stopping |
 | This Mac | | "Mac memory: 64 GB (Extra large tier)": the memory tier decides the model and image sizes |
@@ -148,6 +148,7 @@ Other places and switches:
 
 - **History** is kept in `~/Library/Application Support/imagen/history.json` (the images themselves stay in the
   output folder). A history file that can't be read is moved aside as `history.corrupt-<date>.json`, never deleted.
+  If the history can't be written, the image is still saved and a note under it says where.
 - **`IMAGEN_MODELS_ROOT`** (an environment variable, for testing and development) names the models folder and wins
   over the setting.
 - **`imagen --version`** (or `swift run Imagen --version`) prints the version and quits.
@@ -228,7 +229,8 @@ use, and the licence of imagen (MIT) and of each installed model, with a link to
 ## Privacy and security
 
 Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, after you agree, from
-revisions pinned in the app, with every file checked against its SHA-256 hash before it is used. There is no
+revisions pinned in the app. Every model file is checked against its SHA-256 hash when downloaded and when a models
+folder is first used; re-checked if a file changes. There is no
 telemetry, no account and no token. Each saved PNG stores its prompt, profile and style, model and seed in its metadata, so you
 can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. The threat model is
 in [SECURITY.md](SECURITY.md).

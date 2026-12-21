@@ -1,8 +1,8 @@
 import Foundation
 
 public enum HistoryError: Error, Equatable {
-    /// The history file couldn't be read and couldn't be moved aside, so this session leaves it untouched.
-    case readOnly
+    /// The history file (the URL) couldn't be read and couldn't be moved aside, so this session leaves it untouched.
+    case readOnly(URL)
 }
 
 /// One finished job: the saved PNG and what made it.
@@ -123,7 +123,7 @@ public actor HistoryStore {
     // MARK: - File
 
     private func save(_ list: [HistoryItem]) throws {
-        guard !readOnly else { throw HistoryError.readOnly }
+        guard !readOnly else { throw HistoryError.readOnly(file) }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

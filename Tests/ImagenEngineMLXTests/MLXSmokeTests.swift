@@ -19,8 +19,11 @@ final class MLXSmokeTests: XCTestCase {
         environment["IMAGEN_MODELS_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? ModelStore.defaultRoot
     }
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         try XCTSkipUnless(environment["IMAGEN_MLX_TESTS"] == "1", "GPU tests are opt-in: set IMAGEN_MLX_TESTS=1")
+        // As the app does at launch: files without a verified stamp (an earlier version's markers) are hashed once.
+        let store = ModelStore(root: modelsRoot)
+        _ = try await ModelCheck.run(store.uncheckedComponents(in: .bundled), in: store) { _ in }
     }
 
     func testGeneratesSmallImage() async throws {
@@ -134,7 +137,7 @@ final class MLXSmokeTests: XCTestCase {
                     let request = JobRequest(task: task, style: .standard, prompt: task == .replace ? "a small wooden boat" : "",
                                              source: image, strokes: strokes, seed: seed)
                     let started = Date()
-                    let url = try await runner.run(request, confirmDownload: { _ in false }, events: { _ in })
+                    let url = try await runner.run(request, confirmDownload: { _ in false }, events: { _ in }).file
                     let seconds = Date().timeIntervalSince(started)
                     let result = try ImageLoader.load(url)
                     XCTAssertEqual(result.width, image.width)
@@ -167,7 +170,7 @@ final class MLXSmokeTests: XCTestCase {
             let events = EventLog()
             let started = Date()
             let url = try await runner.run(JobRequest(task: .create, style: .standard, prompt: prompt, seed: 1),
-                                           confirmDownload: { _ in false }, events: { events.append($0) })
+                                           confirmDownload: { _ in false }, events: { events.append($0) }).file
             let image = try ImageLoader.load(url)
             let stepped = events.all.contains { if case .steppedDown = $0 { return true } else { return false } }
             steppedDown.append(stepped)

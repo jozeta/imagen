@@ -5,8 +5,35 @@ import Foundation
 /// Each component installs under `<root>/<installPath>/`, each file at `<root>/<installPath>/<installRelativePath>`,
 /// as the engine spike's "How the app feeds the package" section lays it out. A download in progress is a
 /// `<file>.partial` next to its final place. A component is installed only when its `.imagen-complete` marker holds the
-/// catalog revision **and** every file is in place at its catalog size, so a partial or unverified file never counts.
+/// catalog revision and a verified stamp (each file's size and modification date when its SHA-256 last matched), and
+/// every file is in place at its catalog size with that same size and date. A partial file never counts, and a file
+/// that changed since it was hashed counts only after `ModelCheck` hashes it again. Markers from earlier versions (the
+/// bare revision, no stamp) and folders adopted from elsewhere are checked the same way, once.
 public struct ModelStore: Sendable {
+    /// Whether a component can be used, needs hashing first, or needs downloading.
+    public enum ComponentState: Equatable, Sendable {
+        /// Marker, revision and stamp match the files on disk.
+        case installed
+        /// Every file is in place at its size under a marker of this revision, but without a matching stamp: the files
+        /// are hashed (`ModelCheck`) before they count.
+        case unchecked
+        /// Not downloaded, partly downloaded, another revision, or a file failed its check.
+        case missing
+    }
+
+    /// A file's size and modification date when its SHA-256 last matched.
+    struct Stamp: Codable, Equatable {
+        var size: Int64
+        /// Seconds since 2001-01-01 (`Date.timeIntervalSinceReferenceDate`).
+        var modified: Double
+    }
+
+    /// The marker's contents: the revision, and each file's stamp, by `installRelativePath`.
+    struct Marker: Codable, Equatable {
+        var revision: String
+        var files: [String: Stamp]
+    }
+
     public static let markerName = ".imagen-complete"
     static let partialSuffix = ".partial"
 
@@ -43,10 +70,64 @@ public struct ModelStore: Sendable {
     }
 
     public func isInstalled(_ component: ModelComponent) -> Bool {
-        guard let data = try? Data(contentsOf: markerURL(of: component)),
-              String(bytes: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) == component.revision
-        else { return false }
-        return component.files.allSatisfy { Self.regularFileSize(at: fileURL($0, of: component)) == $0.size }
+        state(of: component) == .installed
+    }
+
+    public func state(of component: ModelComponent) -> ComponentState {
+        guard let data = try? Data(contentsOf: markerURL(of: component)) else { return .missing }
+        let marker = try? JSONDecoder().decode(Marker.self, from: data)
+        let revision = marker?.revision
+            ?? String(bytes: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard revision == component.revision else { return .missing }
+        var stamped = marker != nil
+        for file in component.files {
+            guard let stamp = Self.stamp(at: fileURL(file, of: component)), stamp.size == file.size else { return .missing }
+            if marker?.files[file.installRelativePath] != stamp { stamped = false }
+        }
+        return stamped ? .installed : .unchecked
+    }
+
+    /// The variant's components that are in place but must be hashed before they count.
+    public func uncheckedComponents(of variant: ModelVariant, in catalog: ModelCatalog) -> [ModelComponent] {
+        catalog.components(of: variant).filter { state(of: $0) == .unchecked }
+    }
+
+    /// Every component of the catalog that is in place but must be hashed before it counts.
+    public func uncheckedComponents(in catalog: ModelCatalog) -> [ModelComponent] {
+        catalog.components.filter { state(of: $0) == .unchecked }
+    }
+
+    /// Writes the component's marker with each file's current size and modification date. Call it only right after
+    /// every file's SHA-256 matched (a download, or `ModelCheck`).
+    func writeVerifiedMarker(for component: ModelComponent) throws {
+        try writeMarker(for: component, stamps: currentStamps(of: component))
+    }
+
+    /// Each file's size and modification date now; nil if a file isn't a regular file.
+    func currentStamps(of component: ModelComponent) -> [String: Stamp]? {
+        var stamps: [String: Stamp] = [:]
+        for file in component.files {
+            guard let stamp = Self.stamp(at: fileURL(file, of: component)) else { return nil }
+            stamps[file.installRelativePath] = stamp
+        }
+        return stamps
+    }
+
+    func writeMarker(for component: ModelComponent, stamps: [String: Stamp]?) throws {
+        guard let stamps else { throw CocoaError(.fileNoSuchFile) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(Marker(revision: component.revision, files: stamps))
+        try data.write(to: markerURL(of: component), options: .atomic)
+    }
+
+    /// The size and modification date of a regular file (symbolic links are not followed), or nil.
+    static func stamp(at url: URL) -> Stamp? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? NSNumber,
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        return Stamp(size: size.int64Value, modified: modified.timeIntervalSinceReferenceDate)
     }
 
     public func isInstalled(_ variant: ModelVariant, in catalog: ModelCatalog) -> Bool {

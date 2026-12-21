@@ -103,7 +103,7 @@ final class HistoryStoreTests: XCTestCase {
             try await store.add(item(1))
             XCTFail("Expected the store to be read-only")
         } catch {
-            XCTAssertEqual(error as? HistoryError, .readOnly)
+            XCTAssertEqual(error as? HistoryError, .readOnly(file))
         }
         XCTAssertEqual(try Data(contentsOf: file), corrupt)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)

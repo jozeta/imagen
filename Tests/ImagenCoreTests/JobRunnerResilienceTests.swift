@@ -86,7 +86,7 @@ extension JobRunnerTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
-    func testFailedHistoryWriteRemovesTheSavedImage() async throws {
+    func testFailedHistoryWriteKeepsTheSavedImage() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
         // The history's folder is a regular file, so the history can't be written.
@@ -94,15 +94,64 @@ extension JobRunnerTests {
         try Data("x".utf8).write(to: blocker)
         let (runner, history) = makeRunner(fixture, historyFile: blocker.appendingPathComponent("history.json"))
 
-        do {
-            _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
-            XCTFail("Expected a save error")
-        } catch {
-            guard case .save = error as? JobError else { return XCTFail("Expected .save, got \(error)") }
-        }
-        XCTAssertEqual(outputFiles(fixture), [])
+        let result = try await runner.result(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
+
+        // The image is the user's work: it stays, and the job reports that history missed it.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.file.path))
+        XCTAssertEqual(outputFiles(fixture), [result.file.lastPathComponent])
+        XCTAssertEqual(result.historyProblem, .notAdded)
         let items = await history.all()
         XCTAssertEqual(items, [])
+    }
+
+    func testReadOnlyHistoryKeepsTheImageAndNamesTheFile() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        // A corrupt history in a read-only folder can't be moved aside, so the store is read-only for the session.
+        let folder = fixture.historyFile.deletingLastPathComponent().appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("history.json")
+        try Data("{ not json".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        let (runner, _) = makeRunner(fixture, historyFile: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+
+        let result = try await runner.result(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.file.path))
+        XCTAssertEqual(result.historyProblem, .readOnly(file))
+    }
+
+    func testUncheckedModelsAreCheckedBeforeTheJobWithoutADownload() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture, unchecked: true)
+        let recorder = Recorder()
+        let (runner, _) = makeRunner(fixture, recorder: recorder)
+
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
+
+        XCTAssertEqual(recorder.events.first, .checking(0))
+        XCTAssertTrue(recorder.events.contains(.checking(1)))
+        XCTAssertEqual(recorder.confirmations, [], "files that verify aren't downloaded")
+        let variant = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
+        XCTAssertTrue(fixture.store.isInstalled(variant, in: fixture.catalog))
+    }
+
+    func testAModelThatFailsItsCheckIsOfferedForDownload() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture, unchecked: true)
+        let component = try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-flux2-klein-4b-bf16" })
+        let file = try XCTUnwrap(component.files.first)
+        let url = fixture.store.directory(for: component).appendingPathComponent(file.installRelativePath)
+        try DownloadFixtures.bytes(Int(file.size), seed: 200).write(to: url)
+        let recorder = Recorder()
+        let (runner, _) = makeRunner(fixture, recorder: recorder, confirm: false)
+
+        await assertJobError(.downloadDeclined) {
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
+        }
+        XCTAssertEqual(recorder.confirmations, ["flux2-klein-4b-bf16"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a file that fails its check isn't deleted")
     }
 
     func testUnexpectedDownloaderErrorIsAJobError() async throws {

@@ -36,6 +36,9 @@ public struct JobRequest: Sendable {
 
 /// What a running job reports, in order.
 public enum JobEvent: Sendable, Equatable {
+    /// Model files already in place are hashed before they count (a models folder from elsewhere, an earlier version's
+    /// files, or a file changed since it was checked): the fraction of their bytes hashed.
+    case checking(Double)
     /// The chosen variant isn't installed; the job's `confirmDownload` is asked next.
     case needsDownload(ModelVariant)
     case downloading(Double)
@@ -64,9 +67,28 @@ public enum JobError: Error, Equatable {
     case engine(String)
     /// The model's patch could not be blended back into the image.
     case composite
-    /// The image or the history could not be written.
+    /// The image could not be written.
     case save(String)
     case cancelled
+}
+
+/// Why a saved image isn't in the history.
+public enum HistoryProblem: Sendable, Equatable {
+    /// The history file (the URL) can't be read or replaced this session (`HistoryError.readOnly`).
+    case readOnly(URL)
+    /// Writing the history failed for another reason.
+    case notAdded
+}
+
+/// A finished job: the saved PNG, and why it is missing from the history if it is.
+public struct JobResult: Sendable, Equatable {
+    public let file: URL
+    public let historyProblem: HistoryProblem?
+
+    public init(file: URL, historyProblem: HistoryProblem? = nil) {
+        self.file = file
+        self.historyProblem = historyProblem
+    }
 }
 
 /// Runs one job end to end: styled prompt → model selection → memory guard → download (after consent) → engine
@@ -94,11 +116,12 @@ public actor JobRunner {
         self.history = history
     }
 
-    /// Returns the saved PNG. Cancelling the calling Task throws `JobError.cancelled` and writes nothing.
+    /// Returns the saved PNG; a history that can't be written doesn't fail the job (the image is kept and the result
+    /// says why it isn't in the history). Cancelling the calling Task throws `JobError.cancelled` and writes nothing.
     /// Every failure is a `JobError`. `confirmDownload` is this job's own question before a download (so a cancelled
     /// job's late question can never reach a newer job's user interface).
     public func run(_ request: JobRequest, confirmDownload: @escaping @Sendable (ModelVariant) async -> Bool,
-                    events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+                    events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
         do {
             return try await perform(request, confirm: confirmDownload, events: events)
         } catch let error as JobError {
@@ -134,7 +157,7 @@ public actor JobRunner {
     }
 
     private func perform(_ request: JobRequest, confirm: @escaping @Sendable (ModelVariant) async -> Bool,
-                         events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+                         events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
         let prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
                                                     removeTarget: request.removeTarget)
         let edit = try await Self.offActor { try EditInput(request) }
@@ -159,9 +182,9 @@ public actor JobRunner {
             return pixelate ? PixelArt.pixelate(finished, factor: PixelArt.factor(width: finished.width, height: finished.height))
                 : finished
         }
-        let url = try await save(image, request: request, variant: plan.variant, seed: seed)
-        events(.finished(url))
-        return url
+        let result = try await save(image, request: request, variant: plan.variant, seed: seed)
+        events(.finished(result.file))
+        return result
     }
 
     /// Reads free memory right before deciding, so the decision reflects the moment the model would load.
@@ -212,10 +235,14 @@ public actor JobRunner {
         }
     }
 
-    /// Asks before downloading a variant that isn't installed; a "no" makes no network request.
-    /// Returns whether anything was downloaded.
+    /// Hashes the variant's files that are in place but unchecked, then asks before downloading what still isn't
+    /// installed; a "no" makes no network request. Returns whether anything was downloaded.
     private func install(_ variant: ModelVariant, confirm: @Sendable (ModelVariant) async -> Bool,
                          events: @escaping @Sendable (JobEvent) -> Void) async throws -> Bool {
+        let unchecked = store.uncheckedComponents(of: variant, in: catalog)
+        if !unchecked.isEmpty {
+            _ = try await ModelCheck.run(unchecked, in: store) { events(.checking($0)) }
+        }
         guard !store.isInstalled(variant, in: catalog) else { return false }
         events(.needsDownload(variant))
         guard await confirm(variant) else { throw JobError.downloadDeclined }
@@ -242,7 +269,7 @@ public actor JobRunner {
         }
     }
 
-    private func save(_ image: CGImage, request: JobRequest, variant: ModelVariant, seed: UInt64) async throws -> URL {
+    private func save(_ image: CGImage, request: JobRequest, variant: ModelVariant, seed: UInt64) async throws -> JobResult {
         let date = Date()
         let metadata = [
             "prompt": request.prompt, "profile": request.style.profile.rawValue, "style": request.style.recordedName,
@@ -259,12 +286,13 @@ public actor JobRunner {
             try await history.add(HistoryItem(file: url, date: date, task: request.task, style: request.style,
                                               prompt: request.prompt, variantID: variant.id, seed: seed,
                                               width: image.width, height: image.height))
+        } catch HistoryError.readOnly(let file) {
+            // The image is the user's work and is kept; only the history misses it.
+            return JobResult(file: url, historyProblem: .readOnly(file))
         } catch {
-            // A failed job leaves no image behind: the files and the history stay in step.
-            try? FileManager.default.removeItem(at: url)
-            throw JobError.save(error.localizedDescription)
+            return JobResult(file: url, historyProblem: .notAdded)
         }
-        return url
+        return JobResult(file: url)
     }
 }
 

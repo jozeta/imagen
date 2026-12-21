@@ -126,6 +126,10 @@ struct TestRunner: Sendable {
     let confirm: @Sendable (ModelVariant) async -> Bool
 
     func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+        try await result(request, events: events).file
+    }
+
+    func result(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
         try await runner.run(request, confirmDownload: confirm, events: events)
     }
 }
@@ -188,10 +192,11 @@ extension XCTestCase {
     }
 
     /// Installs the variant in `store` (the fixture's own by default).
-    func install(_ id: String, in fixture: Fixture, store: ModelStore? = nil) throws {
+    /// `unchecked`: with an earlier version's marker (the bare revision), so the files are hashed before they count.
+    func install(_ id: String, in fixture: Fixture, store: ModelStore? = nil, unchecked: Bool = false) throws {
         let component = try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-\(id)" })
         try DownloadFixtures.install(component, contents: component.files.map { fixture.contents[$0.path]! },
-                                     in: store ?? fixture.store)
+                                     in: store ?? fixture.store, marker: unchecked ? component.revision : nil)
     }
 }
 

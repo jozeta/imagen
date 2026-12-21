@@ -15,8 +15,8 @@ public enum DownloadError: Error, Equatable {
 /// Every request goes to `https://huggingface.co/<repo>/resolve/<40-hex revision>/<path>`, without an account, token,
 /// cookie or any credential. Redirects are followed only to `https` Hugging Face hosts. Each file streams into
 /// `<file>.partial` while it is hashed with SHA-256; it moves into place only when its size and hash match the
-/// catalog, and the component's marker is written only after every file has. An interrupted download resumes with a
-/// `Range` request.
+/// catalog, and the component's marker (with each file's verified size and date) is written only after every file
+/// has. An interrupted download resumes with a `Range` request.
 public actor ModelDownloader {
     /// Free space kept on top of the bytes still to download.
     static let diskMargin: Int64 = 1 << 30
@@ -150,7 +150,8 @@ public actor ModelDownloader {
         for file in component.files {
             try await fetch(file, of: component, meter: meter)
         }
-        try Data(component.revision.utf8).write(to: store.markerURL(of: component), options: .atomic)
+        // Every file's hash matched as it was fetched (or, for one already in place, just now): stamp them.
+        try store.writeVerifiedMarker(for: component)
     }
 
     private func fetch(_ file: ModelFile, of component: ModelComponent, meter: ProgressMeter) async throws {

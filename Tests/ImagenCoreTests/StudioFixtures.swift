@@ -28,7 +28,7 @@ final class FakeJob {
         let request: JobRequest
         let events: @Sendable (JobEvent) -> Void
         let confirm: @Sendable (ModelVariant) async -> Bool
-        var finish: CheckedContinuation<URL, Error>?
+        var finish: CheckedContinuation<JobResult, Error>?
         var cancelled = false
 
         init(request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void,
@@ -53,7 +53,7 @@ final class FakeJob {
     }
 
     private func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void,
-                     confirm: @escaping @Sendable (ModelVariant) async -> Bool) async throws -> URL {
+                     confirm: @escaping @Sendable (ModelVariant) async -> Bool) async throws -> JobResult {
         let call = Call(request: request, events: events, confirm: confirm)
         calls.append(call)
         return try await withTaskCancellationHandler {
@@ -76,9 +76,9 @@ final class FakeJob {
         return await confirm(variant)
     }
 
-    func succeed(_ url: URL, job: Int? = nil) {
+    func succeed(_ url: URL, historyProblem: HistoryProblem? = nil, job: Int? = nil) {
         let call = call(job)
-        call?.finish?.resume(returning: url)
+        call?.finish?.resume(returning: JobResult(file: url, historyProblem: historyProblem))
         call?.finish = nil
     }
 

@@ -4,28 +4,8 @@ import Observation
 
 /// What the window shows and does: the user's choices, the image being edited and its mask, the running job's phase,
 /// the download question and the history. The views only read this and call its methods; jobs run off the main actor
-/// through `run`, and images open off it too.
+/// through `run`, and images open off it too. Its types and the app's initializer are in `StudioState+Types`.
 @MainActor @Observable public final class StudioState {
-    public enum Mode: String, CaseIterable, Sendable {
-        case create, edit
-    }
-
-    public enum Phase: Equatable, Sendable {
-        case idle
-        case downloading(Double)
-        case generating(Double)
-        case failed(String)
-        case done(URL)
-    }
-
-    /// Runs one job (in the app: `JobRunner.run`). `events` reports progress; `confirm` asks the user before a
-    /// download and answers false if the job is cancelled while asking.
-    public typealias Run = @Sendable (JobRequest, _ events: @escaping @Sendable (JobEvent) -> Void,
-                                      _ confirm: @escaping @Sendable (ModelVariant) async -> Bool) async throws -> URL
-
-    /// The brush radius range, in image pixels.
-    public static let brushRadii: ClosedRange<CGFloat> = 5...200
-
     public var mode: Mode = .create
     /// The chosen profile; it shows its own last chosen style.
     public var profile: Profile = .photo {
@@ -47,6 +27,8 @@ import Observation
     public private(set) var pendingConsent: ModelVariant?
     /// The memory guard made the running (or last) job smaller than this Mac's usual size.
     public private(set) var steppedDown = false
+    /// The last job's image was saved but isn't in the history: where it is, and why (see `historyNote(_:savedIn:)`).
+    public private(set) var historyNote: String?
     /// The description of the image on the canvas (for its accessibility label).
     public private(set) var shownPrompt = ""
 
@@ -138,12 +120,10 @@ import Observation
     public func cancel() {
         guard isRunning else { return }
         job?.cancel()
-        job = nil
-        jobID = nil
         resolveConsent(false)
         steppedDown = false
         phase = .idle
-        openPending()
+        endJob()
     }
 
     /// The answer from the download sheet; only the first answer to a question counts.
@@ -157,6 +137,7 @@ import Observation
         mode = .create
         shownPrompt = item.prompt
         steppedDown = false
+        historyNote = nil
         phase = .done(item.file)
     }
 
@@ -244,21 +225,34 @@ import Observation
 
     // MARK: - Job
 
-    private func start(_ request: JobRequest, shownPrompt: String) {
+    /// Makes a new job current: clears the last job's notes, shows `phase` and tells the app (`onJobStart`).
+    private func beginJob(_ phase: Phase) -> UUID {
         let id = UUID()
         jobID = id
         steppedDown = false
+        historyNote = nil
+        self.phase = phase
+        onJobStart?()
+        return id
+    }
+
+    /// The current job has ended: another can start, and a file that waited opens.
+    private func endJob() {
+        job = nil
+        jobID = nil
+        openPending()
+    }
+
+    private func start(_ request: JobRequest, shownPrompt: String) {
         editResult = nil
         self.shownPrompt = shownPrompt
-        phase = .generating(0)
-
         let (stream, events) = AsyncStream.makeStream(of: JobEvent.self)
         let run = run
-        onJobStart?()
+        let id = beginJob(.generating(0))
         job = Task {
             // One consumer keeps the events in order; it is drained before the result is applied.
             let consumer = Task { for await event in stream { self.apply(event, of: id) } }
-            let result: Result<URL, Error>
+            let result: Result<JobResult, Error>
             do {
                 result = .success(try await run(request, { events.yield($0) }, { variant in
                     if Task.isCancelled { return false }
@@ -276,6 +270,8 @@ import Observation
     private func apply(_ event: JobEvent, of id: UUID) {
         guard id == jobID else { return }
         switch event {
+        case let .checking(fraction):
+            phase = .checking(fraction)
         case let .downloading(fraction):
             phase = .downloading(fraction)
         case let .generating(fraction):
@@ -287,13 +283,15 @@ import Observation
         }
     }
 
-    private func finish(_ result: Result<URL, Error>, of id: UUID, task: ImageTask) async {
+    private func finish(_ result: Result<JobResult, Error>, of id: UUID, task: ImageTask) async {
         guard id == jobID else { return }
         switch result {
-        case let .success(url):
+        case let .success(finished):
+            let url = finished.file
             let items = await loadHistory()
             guard id == jobID else { return }
             history = items
+            historyNote = finished.historyProblem.map { Self.historyNote($0, savedIn: url) }
             if task != .create { editResult = url }
             phase = .done(url)
         case .failure(JobError.cancelled), .failure(JobError.downloadDeclined), .failure(is CancellationError):
@@ -303,9 +301,7 @@ import Observation
         case .failure:
             phase = .failed(Self.message(for: .engine("")))
         }
-        job = nil
-        jobID = nil
-        openPending()
+        endJob()
     }
 
     private func openPending() {
@@ -332,11 +328,21 @@ import Observation
 }
 
 public extension StudioState {
-    /// The app's wiring: jobs run on `runner`, each asking its own download question through this state.
-    convenience init(runner: JobRunner, history: HistoryStore) {
-        self.init(run: { request, events, confirm in
-            try await runner.run(request, confirmDownload: confirm, events: events)
-        }, loadHistory: { await history.all() })
+    /// Checks the models folder like a job (progress shown, Cancel stops it, no job meanwhile); nothing while a job runs.
+    /// Ends idle either way: a component that failed is offered for download by the next job that needs it.
+    func check(_ work: @escaping Check) {
+        guard !isRunning else { return }
+        let (stream, events) = AsyncStream.makeStream(of: Double.self)
+        let id = beginJob(.checking(0))
+        job = Task {
+            let consumer = Task { for await fraction in stream { self.apply(.checking(fraction), of: id) } }
+            try? await work { events.yield($0) }
+            events.finish()
+            await consumer.value
+            guard id == self.jobID else { return }
+            self.phase = .idle
+            self.endJob()
+        }
     }
 }
 

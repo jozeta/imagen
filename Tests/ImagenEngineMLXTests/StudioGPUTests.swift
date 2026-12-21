@@ -156,6 +156,7 @@ final class StudioGPUTests: XCTestCase {
     private static func name(_ phase: StudioState.Phase) -> String {
         switch phase {
         case .idle: return "idle"
+        case .checking: return "checking"
         case .downloading: return "downloading"
         case .generating: return "generating"
         case .failed: return "failed"

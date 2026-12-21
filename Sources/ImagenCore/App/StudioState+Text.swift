@@ -81,6 +81,18 @@ public extension StudioState {
         freed == total ? diskSize(total) : "\(diskSize(total)) · deleting frees \(diskSize(freed)) (the rest is shared)"
     }
 
+    /// The note under a finished image that isn't in the history: where it was saved, and for a read-only history
+    /// which file can't be updated.
+    static func historyNote(_ problem: HistoryProblem, savedIn file: URL) -> String {
+        let saved = "Saved to \(file.deletingLastPathComponent().path), but it couldn't be added to history."
+        switch problem {
+        case .notAdded:
+            return saved
+        case let .readOnly(history):
+            return "\(saved) History can't be updated: \(history.path) can't be read or replaced."
+        }
+    }
+
     /// When a setting couldn't change for a reason imagen didn't expect.
     static let settingFailedMessage = "The setting couldn't be changed. Try again."
 
