@@ -1,0 +1,341 @@
+import Foundation
+import XCTest
+@testable import ImagenCore
+
+@MainActor
+final class StudioStateTests: XCTestCase {
+    private let output = URL(fileURLWithPath: "/tmp/imagen-tests/2026-12-21 14.05.00.png")
+    private var variant: ModelVariant { ModelCatalog.bundled.variants[0] }
+
+    func testGenerateGoesThroughPhases() async throws {
+        let fake = FakeJob()
+        let item = HistoryItem(file: output, date: Date(), task: .create, profile: .photo, prompt: "a lighthouse at dusk",
+                               variantID: "flux2-klein-4b-q4", seed: 1, width: 1024, height: 1024)
+        let state = StudioState(run: fake.runner, loadHistory: { [item] })
+        state.profile = .cartoon
+        state.aspect = .portrait
+        state.prompt = "a lighthouse at dusk"
+        XCTAssertEqual(state.phase, .idle)
+
+        state.generate()
+
+        XCTAssertEqual(state.phase, .generating(0))
+        XCTAssertTrue(state.isRunning)
+        try await waitFor { fake.started }
+        XCTAssertEqual(fake.requests.first?.task, .create)
+        XCTAssertEqual(fake.requests.first?.profile, .cartoon)
+        XCTAssertEqual(fake.requests.first?.aspect, .portrait)
+        XCTAssertEqual(fake.requests.first?.prompt, "a lighthouse at dusk")
+
+        fake.emit(.generating(0.4))
+        try await waitFor { state.phase == .generating(0.4) }
+        fake.succeed(output)
+        try await waitFor { state.phase == .done(output) }
+        XCTAssertFalse(state.isRunning)
+        XCTAssertEqual(state.history, [item])
+    }
+
+    func testDownloadProgressShowsAsDownloading() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+
+        fake.emit(.downloading(0.25))
+
+        try await waitFor { state.phase == .downloading(0.25) }
+    }
+
+    func testCancelReturnsToIdle() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+
+        state.cancel()
+
+        XCTAssertEqual(state.phase, .idle)
+        XCTAssertFalse(state.isRunning)
+        try await waitFor { fake.wasCancelled }
+        // A late event or the job's own cancelled error don't bring the old job back.
+        fake.emit(.generating(0.9))
+        fake.fail(JobError.cancelled)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(state.phase, .idle)
+    }
+
+    func testConsentRoundTrip() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+
+        let answer = Task { await fake.ask(self.variant) }
+        try await waitFor { state.pendingConsent == self.variant }
+        state.answerConsent(false)
+
+        let answered = await answer.value
+        XCTAssertFalse(answered)
+        XCTAssertNil(state.pendingConsent)
+        fake.fail(JobError.downloadDeclined)
+        try await waitFor { !state.isRunning }
+        XCTAssertEqual(state.phase, .idle, "declining shows no error")
+    }
+
+    func testConsentYesReachesTheJob() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+
+        let answer = Task { await fake.ask(self.variant) }
+        try await waitFor { state.pendingConsent != nil }
+        state.answerConsent(true)
+        state.answerConsent(false) // a second answer is ignored
+
+        let answered = await answer.value
+        XCTAssertTrue(answered)
+        XCTAssertNil(state.pendingConsent)
+    }
+
+    func testCancelWhileAskingAnswersNo() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+        let answer = Task { await fake.ask(self.variant) }
+        try await waitFor { state.pendingConsent != nil }
+
+        state.cancel()
+
+        let answered = await answer.value
+        XCTAssertFalse(answered)
+        XCTAssertNil(state.pendingConsent)
+        XCTAssertEqual(state.phase, .idle)
+    }
+
+    func testFailureShowsMessage() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+
+        fake.fail(JobError.engine("MLX: tensor shape mismatch"))
+
+        try await waitFor { !state.isRunning }
+        XCTAssertEqual(state.phase, .failed("Something went wrong while making the image. Try again."))
+    }
+
+    func testSteppedDownShowsNoteForThatJob() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+        XCTAssertFalse(state.steppedDown)
+
+        fake.emit(.steppedDown(to: "flux2-klein-4b-q8@1024", from: "flux2-klein-4b-bf16@2048"))
+
+        try await waitFor { state.steppedDown }
+        fake.succeed(output)
+        try await waitFor { !state.isRunning }
+        XCTAssertTrue(state.steppedDown, "the note stays for the rest of that job")
+        state.generate()
+        XCTAssertFalse(state.steppedDown, "a new job starts without it")
+    }
+
+    func testGenerateDisabledWhileRunning() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        XCTAssertFalse(state.canGenerate, "an empty description can't be created")
+        state.prompt = "   "
+        XCTAssertFalse(state.canGenerate)
+        state.prompt = "a cat"
+        XCTAssertTrue(state.canGenerate)
+
+        state.generate()
+        XCTAssertFalse(state.canGenerate)
+        state.generate()
+        try await waitFor { fake.started }
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(fake.requests.count, 1)
+        state.mode = .edit
+        fake.succeed(output)
+        try await waitFor { !state.isRunning }
+        XCTAssertFalse(state.canGenerate, "Create is for create mode")
+    }
+
+    func testShowingAHistoryItem() async throws {
+        let state = StudioState(run: FakeJob().runner)
+        let item = HistoryItem(file: output, date: Date(), task: .create, profile: .art, prompt: "a fox",
+                               variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512)
+
+        state.mode = .edit
+
+        state.show(item)
+
+        XCTAssertEqual(state.mode, .create)
+        XCTAssertEqual(state.phase, .done(output))
+        XCTAssertEqual(state.shownPrompt, "a fox")
+    }
+
+    func testRefreshHistoryLoadsTheStore() async {
+        let item = HistoryItem(file: output, date: Date(), task: .create, profile: .art, prompt: "a fox",
+                               variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512)
+        let state = StudioState(run: FakeJob().runner, loadHistory: { [item] })
+
+        await state.refreshHistory()
+
+        XCTAssertEqual(state.history, [item])
+    }
+
+    func testPercentText() {
+        XCTAssertEqual(StudioState.percentText(0.4), "40 percent")
+        XCTAssertEqual(StudioState.percentText(0), "0 percent")
+        XCTAssertEqual(StudioState.percentText(1), "100 percent")
+        XCTAssertEqual(StudioState.percentText(1.7), "100 percent")
+    }
+
+    func testEveryJobErrorHasMessage() {
+        let gib: Int64 = 1 << 30
+        let errors: [JobError] = [
+            .prompt(.empty), .prompt(.tooLong(max: 1000)),
+            .selection(.unsupportedMac), .selection(.featureUnavailable(.replace)),
+            .memory(neededBytes: 12 * gib + gib / 2, availableBytes: 3 * gib),
+            .sizeUnavailable, .mask(.empty), .missingSource, .downloadDeclined,
+            .download(.notEnoughDisk(needed: 8_200_000_000, available: 1)), .download(.hashMismatch(file: "raw-file.bin")),
+            .download(.badStatus(503)), .download(.disallowedHost), .download(.cancelled), .download(.network("raw-net")),
+            .engine("raw-engine"), .composite, .save("raw-save"), .cancelled,
+        ]
+        for error in errors {
+            // Exhaustive on purpose: a new JobError case doesn't compile here until it is given a message.
+            switch error {
+            case .prompt, .selection, .memory, .sizeUnavailable, .mask, .missingSource, .downloadDeclined, .download,
+                 .engine, .composite, .save, .cancelled:
+                let message = StudioState.message(for: error)
+                XCTAssertFalse(message.isEmpty, "\(error)")
+                XCTAssertFalse(message.contains("raw"), "\(error) leaks the raw error: \(message)")
+                XCTAssertFalse(message.contains("JobError"), "\(error)")
+            }
+        }
+
+        XCTAssertEqual(StudioState.message(for: .prompt(.empty)), "Describe what you want to see.")
+        XCTAssertEqual(StudioState.message(for: .selection(.unsupportedMac)),
+                       "imagen needs a Mac with Apple Silicon and at least 16 GB of memory.")
+        XCTAssertEqual(StudioState.message(for: .memory(neededBytes: 12 * gib + gib * 4 / 10, availableBytes: 3 * gib)),
+                       "Not enough free memory: this needs about 12.4 GB, 3.0 GB is free. Quit other apps and try again.")
+        XCTAssertEqual(StudioState.message(for: .download(.notEnoughDisk(needed: 8_200_000_000, available: 1))),
+                       "Not enough disk space: the model needs 8.2 GB.")
+        XCTAssertEqual(StudioState.message(for: .download(.badStatus(503))),
+                       "The download didn't finish. Check your connection and try again.")
+        XCTAssertEqual(StudioState.message(for: .mask(.empty)), "Brush over the part you want to change first.")
+        XCTAssertEqual(StudioState.message(for: .selection(.featureUnavailable(.instruct))),
+                       "This isn't available yet. It's planned for a later version.")
+        XCTAssertEqual(StudioState.message(for: .engine("x")), "Something went wrong while making the image. Try again.")
+        XCTAssertEqual(StudioState.message(for: .sizeUnavailable), "This size isn't available on this Mac yet.")
+        XCTAssertEqual(StudioState.message(for: .missingSource), "Open an image first.")
+        XCTAssertEqual(StudioState.message(for: .composite), "Something went wrong while making the image. Try again.")
+        XCTAssertEqual(StudioState.message(for: .save("x")),
+                       "The image couldn't be saved. Check that the output folder exists and has free space.")
+    }
+
+    func testNumbersIgnoreTheUserLocale() {
+        // One decimal with a point, whatever the locale (a Swedish Mac would otherwise write "12,4").
+        XCTAssertEqual(StudioState.gigabytes(12_400_000_000, unit: 1_000_000_000), "12.4")
+    }
+
+    /// Polls the main actor until `condition` holds (events reach the state asynchronously).
+    private func waitFor(_ condition: @MainActor () -> Bool, timeout: Duration = .seconds(2),
+                         file: StaticString = #filePath, line: UInt = #line) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !condition() {
+            guard clock.now < deadline else {
+                XCTFail("timed out waiting", file: file, line: line)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+}
+
+final class ConsentRelayTests: XCTestCase {
+    private var variant: ModelVariant { ModelCatalog.bundled.variants[0] }
+
+    func testAsksTheRunningJob() async {
+        let relay = ConsentRelay()
+        let answer = await relay.during(asking: { _ in true }, { await relay.ask(self.variant) })
+        XCTAssertTrue(answer)
+    }
+
+    func testNoJobMeansNo() async {
+        let relay = ConsentRelay()
+        let answer = await relay.ask(variant)
+        XCTAssertFalse(answer)
+    }
+
+    func testAnEndingJobDoesNotClearANewerOne() async {
+        let relay = ConsentRelay()
+        let (older, newer) = (relay.begin { _ in false }, relay.begin { _ in true })
+        relay.end(older)
+        let answer = await relay.ask(variant)
+        XCTAssertTrue(answer)
+        relay.end(newer)
+        let after = await relay.ask(variant)
+        XCTAssertFalse(after)
+    }
+}
+
+/// A job the test drives by hand: it records the request, then waits for `succeed` or `fail` (or a cancel).
+@MainActor
+final class FakeJob {
+    private(set) var requests: [JobRequest] = []
+    private(set) var wasCancelled = false
+    private var events: (@Sendable (JobEvent) -> Void)?
+    private var confirm: (@Sendable (ModelVariant) async -> Bool)?
+    private var finish: CheckedContinuation<URL, Error>?
+
+    var started: Bool { finish != nil }
+
+    nonisolated var runner: StudioState.Run {
+        { request, events, confirm in try await self.run(request, events: events, confirm: confirm) }
+    }
+
+    private func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void,
+                     confirm: @escaping @Sendable (ModelVariant) async -> Bool) async throws -> URL {
+        requests.append(request)
+        self.events = events
+        self.confirm = confirm
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { finish = $0 }
+        } onCancel: {
+            Task { @MainActor in self.wasCancelled = true }
+        }
+    }
+
+    func emit(_ event: JobEvent) {
+        events?(event)
+    }
+
+    func ask(_ variant: ModelVariant) async -> Bool {
+        guard let confirm else { return false }
+        return await confirm(variant)
+    }
+
+    func succeed(_ url: URL) {
+        finish?.resume(returning: url)
+        finish = nil
+    }
+
+    func fail(_ error: Error) {
+        finish?.resume(throwing: error)
+        finish = nil
+    }
+}

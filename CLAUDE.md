@@ -26,6 +26,7 @@ Tests:
 swift test
 swiftlint           # if installed (brew install swiftlint)
 IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need installed models
+IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end through StudioState
 ```
 
 Swift tools 6.0 (Xcode 16+); all targets build in Swift 5 language mode. `swift build` compiles MLX's
@@ -36,8 +37,12 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 ## Layout
 
 - `Package.swift`: SwiftPM manifest (macOS 15+, required by flux-2-swift-mlx)
-- `Sources/Imagen/`: the SwiftUI app (views and view models only, no model logic);
-  `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
+- `Sources/Imagen/`: the SwiftUI app (views only, no model logic): `ImagenApp` makes one of each service
+  (`ModelStore`, `ModelDownloader`, `MLXImageEngine`, `JobRunner`, `HistoryStore`; `IMAGEN_MODELS_ROOT` overrides
+  the models folder), `Views/` holds `StudioView` and its parts; `DesignSystem/LadaGlass.swift` is the copied
+  Låda Glass file
+- `Sources/ImagenCore/App/`: `StudioState` (the window's observable state: phases, consent, history, error
+  copy) and `ConsentRelay` (routes `JobRunner`'s download question to the running job)
 - `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
   `HardwareProfile` (RAM → tier), `ModelCatalog` (bundled JSON, pinned revisions + SHA-256),
   `ModelSelector` (profile × task × tier → model variant: the core rule), `ProfilePreset`,
