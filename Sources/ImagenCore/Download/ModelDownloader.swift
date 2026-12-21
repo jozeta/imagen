@@ -121,7 +121,9 @@ public actor ModelDownloader {
 
     /// Downloads and installs the variant's components that are not installed yet.
     /// `progress` gets the fraction of the bytes still to download, at most about ten times a second, ending at 1.
-    public func download(_ variant: ModelVariant, catalog: ModelCatalog,
+    /// `sentToken`, when given, is the token a model marked "Needs account" sends (already read by the caller), in place
+    /// of the downloader's own provider.
+    public func download(_ variant: ModelVariant, catalog: ModelCatalog, sentToken: String?? = nil,
                          progress: @escaping @Sendable (Double) -> Void) async throws {
         let needed = catalog.components(of: variant).filter { !store.isInstalled($0) }
         let remaining = store.bytesToDownload(variant, in: catalog)
@@ -132,7 +134,7 @@ public actor ModelDownloader {
         }
         let meter = ProgressMeter(total: remaining, report: progress)
         let gated = variant.needsAccount == true
-        let access = Access(gated: gated, token: gated ? token() : nil)
+        let access = Access(gated: gated, token: gated ? (sentToken ?? token()) : nil)
         for component in needed {
             try await installOnce(component, access: access, meter: meter)
         }

@@ -196,4 +196,70 @@ extension AppServicesTests {
         services.cancelDownload(gated)
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
     }
+
+    /// Refused once, then a new token is saved: the sign-in prompts and their message go, and Download is back.
+    func testSavingANewTokenClearsTheSignInPrompts() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .body(status: 401, data: Data()) }
+        let account = try await signedInAccount()
+        let services = makeServices(fixture, account: account)
+        try services.download(gated)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertTrue(services.needsSignInAgain(for: gated))
+
+        let newer = "hf_" + String(repeating: "Sv2", count: 9) // secret-scan:allow
+        _ = await account.save(newer)
+        XCTAssertFalse(services.needsSignInAgain(for: gated))
+        XCTAssertNil(services.downloadFailure(for: gated))
+        XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action,
+                       .download(bytes: Int64(fixture.contents["weights-2.bin"]!.count)))
+        XCTAssertEqual(services.banner(for: .generate, reason: .noModel(recommended: gated)).action, .download(gated))
+    }
+
+    func testRemovingTheTokenClearsTheSignInPrompts() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .body(status: 401, data: Data()) }
+        let account = try await signedInAccount()
+        let services = makeServices(fixture, account: account)
+        try services.download(gated)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        let removed = await account.remove()
+        XCTAssertNil(removed)
+        XCTAssertFalse(services.needsSignInAgain(for: gated))
+        XCTAssertNil(services.downloadFailure(for: gated))
+    }
+
+    func testAnInstalledModelLosesItsSignInPrompt() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .body(status: 401, data: Data()) }
+        let services = makeServices(fixture, account: try await signedInAccount())
+        try services.download(gated)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        try install(gated.id, in: fixture)
+        services.refreshInstalled()
+        XCTAssertFalse(services.needsSignInAgain(for: gated))
+    }
+
+    /// A 401 to the token a download read before a new Save is about the old token: no sign-in prompt.
+    func testARefusalOfAnOlderTokenAsksNothing() async throws {
+        let (fixture, gated) = try gatedFixture()
+        // The stub holds its lock while it asks for a reply: signal from inside instead of polling its requests.
+        let asked = DispatchSemaphore(value: 0), answer = DispatchSemaphore(value: 0)
+        StubProtocol.reset { _ in
+            asked.signal()
+            answer.wait()
+            return .body(status: 401, data: Data())
+        }
+        let account = try await signedInAccount()
+        let services = makeServices(fixture, account: account)
+        try services.download(gated)
+        while asked.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
+        let newer = "hf_" + String(repeating: "Nw6", count: 9) // secret-scan:allow
+        _ = await account.save(newer)
+        answer.signal()
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertFalse(services.needsSignInAgain(for: gated))
+        XCTAssertNotEqual(services.downloadFailure(for: gated), StudioState.message(for: DownloadError.needsSignIn))
+        XCTAssertEqual(account.status, .signedIn(name: nil))
+    }
 }

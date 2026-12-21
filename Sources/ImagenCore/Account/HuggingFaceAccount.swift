@@ -43,6 +43,11 @@ import Observation
 
     /// Called after a Remove deleted the token (AppServices stops the downloads that were sending it).
     @ObservationIgnored public var onRemoved: (@MainActor () -> Void)?
+    /// Called after a Save wrote a new token.
+    @ObservationIgnored public var onSaved: (@MainActor () -> Void)?
+    /// Pairs each token read with the count of writes, under one lock: a download can tell whether the token it sent is
+    /// still the stored one.
+    @ObservationIgnored private nonisolated let ledger: TokenLedger
 
     /// Reads the stored token for each download that needs it (never kept in this object). Called off the main actor,
     /// outside the store queue, so it only ever reads (`TokenStore.read()` never writes).
@@ -51,7 +56,9 @@ import Observation
     public init(store: TokenStore, check: @escaping Check = { await HuggingFaceWhoAmI.check($0) }) {
         self.store = store
         self.check = check
-        tokenProvider = { (try? store.read())?.value }
+        let ledger = TokenLedger()
+        self.ledger = ledger
+        tokenProvider = { ledger.read { (try? store.read())?.value } }
     }
 
     public var isSignedIn: Bool {
@@ -61,6 +68,16 @@ import Observation
 
     /// The store was read and holds no token (or can't be read, so no token would be sent).
     public var isSignedOut: Bool { status == .signedOut }
+
+    /// The stored token (nil when none can be read) and the number of token writes so far, read together. Off the main
+    /// actor; only reads.
+    public nonisolated func readToken() -> TokenRead {
+        let store = store
+        return ledger.readWithCount { (try? store.read())?.value }
+    }
+
+    /// The number of token writes so far (Saves and Removes that reached the store).
+    public nonisolated var tokenWrites: Int { ledger.count }
 
     /// "Not signed in. …", "Signed in as <name>" or "Signed in".
     public var statusText: String {
@@ -111,10 +128,12 @@ import Observation
         generation += 1
         let mine = generation
         isChecking = false
-        let store = store
+        let (store, ledger) = (store, ledger)
         let removed = await onStore { () -> Bool in
-            try? store.migrateIfNeeded()
-            return (try? store.delete()) != nil
+            ledger.write {
+                try? store.migrateIfNeeded()
+                return (try? store.delete()) != nil
+            }
         }
         writes += 1
         if removed {
@@ -128,14 +147,17 @@ import Observation
 
     /// Writes the token; on success shows `signedIn` unless a newer Save or Remove came meanwhile.
     private func keep(_ token: HuggingFaceToken, as signedIn: Status, generation mine: Int) async -> Bool {
-        let store = store
+        let (store, ledger) = (store, ledger)
         let saved = await onStore { () -> Bool in
-            try? store.migrateIfNeeded()
-            return (try? store.save(token)) != nil
+            ledger.write {
+                try? store.migrateIfNeeded()
+                return (try? store.save(token)) != nil
+            }
         }
         writes += 1
         if saved {
             if mine == generation { status = signedIn }
+            onSaved?()
             return true
         }
         await settleFromStore(generation: mine)
@@ -164,5 +186,38 @@ import Observation
         await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: call()) }
         }
+    }
+}
+
+/// A token read and the write count at that moment. Its descriptions never show the token.
+public struct TokenRead: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public let token: String?
+    public let writes: Int
+
+    public var description: String { "TokenRead(token: \(token == nil ? "none" : "redacted"), writes: \(writes))" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: ["writes": writes], displayStyle: .struct) }
+}
+
+/// Counts token writes; a write and its count change, and a read and the count it sees, each happen under one lock.
+final class TokenLedger: @unchecked Sendable {
+    private let lock = NSLock()
+    private var writes = 0
+
+    var count: Int { lock.withLock { writes } }
+
+    func write<T>(_ change: () -> T) -> T {
+        lock.withLock {
+            defer { writes += 1 }
+            return change()
+        }
+    }
+
+    func read<T>(_ load: () -> T) -> T {
+        lock.withLock { load() }
+    }
+
+    func readWithCount(_ load: () -> String?) -> TokenRead {
+        lock.withLock { TokenRead(token: load(), writes: writes) }
     }
 }
