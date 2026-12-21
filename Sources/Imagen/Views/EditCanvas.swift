@@ -3,10 +3,12 @@ import SwiftUI
 
 /// The image being edited, fitted to the canvas, with its mask as a translucent accent overlay. In Replace and Remove
 /// a drag paints (or erases) the mask; strokes are stored in image pixels, so the mask fits the full-size image.
-/// Edit by instruction shows the image without the brush.
+/// Edit by instruction shows the image without the brush. The canvas takes keyboard focus when an image opens and
+/// when a stroke starts, and then handles the brush keys: [ and ] (size) and E (brush or eraser).
 struct EditCanvas: View {
     @Bindable var state: StudioState
     let source: CGImage
+    var focus: FocusState<EditFocus?>.Binding
 
     /// The stroke being drawn, in image pixels; empty between strokes.
     @State private var points: [CGPoint] = []
@@ -47,6 +49,13 @@ struct EditCanvas: View {
                 }
             }
         }
+        .focusable()
+        .focusEffectDisabled()
+        .focused(focus, equals: .canvas)
+        .onKeyPress(characters: CharacterSet(charactersIn: "[]eE"), phases: .down) { press in
+            handle(press) ? .handled : .ignored
+        }
+        .task(id: ObjectIdentifier(source)) { focus.wrappedValue = .canvas }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(state.sourceName.isEmpty ? "Image to edit" : "Image to edit: \(state.sourceName)")
         .accessibilityValue(maskDescription)
@@ -68,6 +77,21 @@ struct EditCanvas: View {
         }
     }
 
+    private func handle(_ press: KeyPress) -> Bool {
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return false }
+        let key: EditKey
+        switch press.characters {
+        case "[": key = .smaller
+        case "]": key = .larger
+        case "e", "E": key = .eraser
+        default: return false
+        }
+        guard let action = EditKeys.action(for: key, fieldFocused: false, mode: state.mode, editTask: state.editTask,
+                                           isRunning: state.isRunning) else { return false }
+        state.perform(action)
+        return true
+    }
+
     /// A drag that starts on the image paints one stroke; points that wander off the image are held at its edge.
     private func brush(_ geometry: CanvasGeometry) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
@@ -80,6 +104,7 @@ struct EditCanvas: View {
                         return
                     }
                     points = [start]
+                    focus.wrappedValue = .canvas // leave the text field, so the brush keys work
                 } else {
                     let next = geometry.clampedImagePoint(for: drag.location)
                     // Skip moves of under a pixel; they add nothing to the mask.
@@ -105,6 +130,8 @@ private struct MaskOverlay: View {
     var body: some View {
         Canvas { context, _ in
             context.clip(to: Path(geometry.imageFrame))
+            // The accent token at a fixed opacity; the outline below uses fixed white and black, not theme tokens, so
+            // it stays visible over any photo (Låda Glass has no photo-overlay token).
             let colour = LadaGlass.accent.color
             for stroke in strokes {
                 let points = stroke.points.map(geometry.viewPoint(for:))

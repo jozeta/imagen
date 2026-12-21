@@ -82,21 +82,6 @@ final class StudioStateEditTests: XCTestCase {
         XCTAssertEqual(state.sourceName, "other.png")
     }
 
-    func testOpenWhileRunningDoesNothing() async throws {
-        let fake = FakeJob()
-        let state = StudioState(run: fake.runner)
-        state.prompt = "a cat"
-        state.generate()
-        try await waitFor { fake.started }
-
-        state.open(try png())
-        try await Task.sleep(for: .milliseconds(100))
-
-        XCTAssertEqual(state.mode, .create)
-        XCTAssertNil(state.source)
-        fake.fail(JobError.cancelled)
-    }
-
     func testEditingAHistoryItemOpensItsFile() async throws {
         let state = StudioState(run: FakeJob().runner)
         let file = try png(width: 96, height: 64, name: "made.png")
@@ -337,6 +322,39 @@ extension StudioStateEditTests {
     }
 
     // MARK: - Text
+
+    func testRemoveNamesWhatWasRemoved() async throws {
+        let fake = FakeJob()
+        let state = try await openedState(fake)
+        state.addStroke(stroke)
+        state.editTask = .remove
+        state.removeTarget = " bench "
+        state.edit()
+        XCTAssertEqual(state.shownPrompt, "Removed the bench")
+        try await waitFor { fake.started }
+        fake.fail(JobError.cancelled)
+        try await waitFor { !state.isRunning }
+        state.removeTarget = ""
+        state.edit()
+        XCTAssertEqual(state.shownPrompt, "Removed part of the image")
+        try await waitFor { fake.count == 2 && fake.started }
+        fake.fail(JobError.cancelled)
+    }
+
+    func testBrushStepsAreAboutATenthAndClamped() {
+        let state = StudioState(run: FakeJob().runner)
+        state.adjustBrush(larger: true)
+        XCTAssertEqual(state.brushRadius, 45)
+        state.brushRadius = 120
+        state.adjustBrush(larger: false)
+        XCTAssertEqual(state.brushRadius, 108)
+        state.brushRadius = 7
+        state.adjustBrush(larger: false)
+        XCTAssertEqual(state.brushRadius, 5)
+        state.brushRadius = 195
+        state.adjustBrush(larger: true)
+        XCTAssertEqual(state.brushRadius, 200)
+    }
 
     func testInstructNoteSaysHowManyMegapixels() {
         XCTAssertEqual(StudioState.instructNote(side: 1024), "Edits by instruction work at about 1 megapixel.")

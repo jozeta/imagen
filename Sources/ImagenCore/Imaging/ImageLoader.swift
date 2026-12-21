@@ -12,12 +12,18 @@ public enum ImageLoadError: Error, Equatable {
 /// Opens untrusted image files defensively: size and pixel limits are checked before anything is decoded.
 public enum ImageLoader {
     /// Returns an 8-bit sRGB RGBA image with the EXIF orientation applied.
+    /// Symbolic links are followed first, so the limits apply to the file actually read; anything but a regular file
+    /// (a folder, a pipe, a device) is not an image.
     public static func load(_ url: URL, maxPixels: Int = 100_000_000, maxBytes: Int64 = 300 << 20) throws -> CGImage {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = (attributes[.size] as? NSNumber)?.int64Value else { throw ImageLoadError.unreadable }
+        let file = url.resolvingSymlinksInPath()
+        guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            throw ImageLoadError.unreadable
+        }
+        guard values.isRegularFile == true, let bytes = values.fileSize else { throw ImageLoadError.notAnImage }
+        let size = Int64(bytes)
         guard size <= maxBytes else { throw ImageLoadError.fileTooBig(bytes: size, max: maxBytes) }
 
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               CGImageSourceGetType(source) != nil, CGImageSourceGetCount(source) > 0 else { throw ImageLoadError.notAnImage }
 
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],

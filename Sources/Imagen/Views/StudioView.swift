@@ -9,6 +9,7 @@ struct StudioView: View {
     let catalog: ModelCatalog
     let store: ModelStore
     private let tier = MemoryTier.tier(forPhysicalMemory: SystemMemoryProbe().physicalMemory)
+    @FocusState private var focus: EditFocus?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -19,7 +20,7 @@ struct StudioView: View {
                 .frame(width: 1)
                 .accessibilityHidden(true)
             VStack(spacing: LadaGlass.Spacing.m) {
-                CanvasView(state: state)
+                CanvasView(state: state, focus: $focus)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .dropDestination(for: URL.self) { urls, _ in
                         guard !state.isRunning, let url = urls.first(where: \.isFileURL) else { return false }
@@ -30,7 +31,8 @@ struct StudioView: View {
                     PromptBar(state: state)
                 } else if state.source != nil, state.editResult == nil {
                     EditToolbar(state: state,
-                                instructNote: StudioState.instructNote(profile: state.profile, tier: tier, catalog: catalog))
+                                instructNote: StudioState.instructNote(profile: state.profile, tier: tier, catalog: catalog),
+                                focus: $focus)
                 }
             }
             .padding(LadaGlass.Spacing.l)
@@ -58,6 +60,7 @@ struct StudioView: View {
 /// The image, the work in progress, or what to do next.
 private struct CanvasView: View {
     @Bindable var state: StudioState
+    var focus: FocusState<EditFocus?>.Binding
 
     var body: some View {
         Group {
@@ -103,7 +106,7 @@ private struct CanvasView: View {
                     .accessibilityHint("Edits the new image, with a fresh mask")
             }
         } else if let source = state.source {
-            EditCanvas(state: state, source: source)
+            EditCanvas(state: state, source: source, focus: focus)
         } else if state.isOpening {
             ProgressView().accessibilityLabel("Opening the image")
         } else if case let .failed(message) = state.phase {

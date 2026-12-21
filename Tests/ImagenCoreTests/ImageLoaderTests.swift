@@ -40,6 +40,50 @@ final class ImageLoaderTests: XCTestCase {
         }
     }
 
+    func testSymlinkToAnOversizedFileIsMeasuredAtItsTarget() throws {
+        // A sparse 400 MB file: the byte limit must apply to it, not to the small link pointing at it.
+        let big = fixtures.folder.appendingPathComponent("big.png")
+        FileManager.default.createFile(atPath: big.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: big)
+        try handle.seek(toOffset: 400 << 20)
+        try handle.write(contentsOf: Data([0]))
+        try handle.close()
+        let link = fixtures.folder.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: big)
+
+        XCTAssertThrowsError(try ImageLoader.load(link)) {
+            guard case let .fileTooBig(bytes, max)? = $0 as? ImageLoadError else { return XCTFail("wrong error \($0)") }
+            XCTAssertGreaterThan(bytes, 400 << 20)
+            XCTAssertEqual(max, 300 << 20)
+        }
+    }
+
+    func testSymlinkToAnImageOpens() throws {
+        let url = try fixtures.write(fixtures.solid(width: 20, height: 10), as: .png, name: "a.png")
+        let link = fixtures.folder.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+        XCTAssertEqual(try ImageLoader.load(link).width, 20)
+    }
+
+    func testRejectsADirectory() throws {
+        let folder = fixtures.folder.appendingPathComponent("photos.png", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try ImageLoader.load(folder)) { XCTAssertEqual($0 as? ImageLoadError, .notAnImage) }
+    }
+
+    func testRejectsAFIFOWithoutBlocking() throws {
+        let fifo = fixtures.folder.appendingPathComponent("pipe.png")
+        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+        let done = expectation(description: "load returns")
+        let outcome = Outcome()
+        Thread.detachNewThread {
+            do { _ = try ImageLoader.load(fifo) } catch { outcome.error = error as? ImageLoadError }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+        XCTAssertEqual(outcome.error, .notAnImage)
+    }
+
     func testRejectsMissingFile() {
         let url = fixtures.folder.appendingPathComponent("missing.png")
         XCTAssertThrowsError(try ImageLoader.load(url)) { XCTAssertEqual($0 as? ImageLoadError, .unreadable) }
@@ -91,4 +135,9 @@ final class ImageLoaderTests: XCTestCase {
         }
         XCTAssertEqual(try ImageLoader.load(url).width, 16)
     }
+}
+
+/// The error a background load ended with.
+private final class Outcome: @unchecked Sendable {
+    var error: ImageLoadError?
 }

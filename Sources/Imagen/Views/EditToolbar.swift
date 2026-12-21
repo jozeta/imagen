@@ -3,17 +3,15 @@ import ImagenCore
 import SwiftUI
 
 /// Below the edit canvas: Replace, Remove or Instruct; the brush (tool, size, undo, clear) for the masked edits; the
-/// text for the edit and the button that runs it (⌘↩). Brush keys: [ and ] change the size, E switches brush and
-/// eraser, ⌘Z undoes the last stroke; they are off while a text field has focus, so typing stays typing.
+/// text for the edit and the button that runs it (⌘↩). The brush keys ([ ] E) are handled by the canvas, ⌘Z by the
+/// app's Edit menu (`EditKeys` decides what each does).
 struct EditToolbar: View {
     @Bindable var state: StudioState
     /// "Edits by instruction work at about … megapixels." for this Mac; nil when it can't edit.
     let instructNote: String?
 
-    private enum Field { case text }
-    @FocusState private var focused: Field?
-
-    private var typing: Bool { focused != nil }
+    /// Shared with the canvas: painting takes focus away from the text field, so the brush keys work.
+    var focus: FocusState<EditFocus?>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.s) {
@@ -49,7 +47,7 @@ struct EditToolbar: View {
                     .padding(.horizontal, LadaGlass.Spacing.m)
                     .padding(.vertical, LadaGlass.Spacing.s)
                     .lgSurface(cornerRadius: LadaGlass.Radius.control)
-                    .focused($focused, equals: .text)
+                    .focused(focus, equals: .field)
                     .accessibilityLabel(fieldLabel)
                     .onSubmit { state.edit() }
                 Button(actionTitle) { state.edit() }
@@ -78,25 +76,22 @@ struct EditToolbar: View {
                 Label(state.erasing ? "Eraser" : "Brush", systemImage: state.erasing ? "eraser" : "paintbrush.pointed")
             }
             .buttonStyle(.lg(.secondary))
-            .keyboardShortcut(key("e"))
             .accessibilityHint("Switches between painting and erasing the mask. E.")
 
             Text("Size")
                 .font(LadaGlass.Typography.body)
                 .foregroundStyle(LadaGlass.Colors.muted)
                 .accessibilityHidden(true)
-            Button { state.brushRadius -= step } label: { Image(systemName: "minus") }
+            Button { state.adjustBrush(larger: false) } label: { Image(systemName: "minus") }
                 .buttonStyle(.lg(.ghost))
-                .keyboardShortcut(key("["))
                 .accessibilityLabel("Smaller brush")
                 .accessibilityHint("Left bracket")
             Slider(value: $state.brushRadius, in: StudioState.brushRadii)
                 .frame(minWidth: 80, maxWidth: 140)
                 .accessibilityLabel("Brush size")
                 .accessibilityValue("\(Int(state.brushRadius)) pixels")
-            Button { state.brushRadius += step } label: { Image(systemName: "plus") }
+            Button { state.adjustBrush(larger: true) } label: { Image(systemName: "plus") }
                 .buttonStyle(.lg(.ghost))
-                .keyboardShortcut(key("]"))
                 .accessibilityLabel("Larger brush")
                 .accessibilityHint("Right bracket")
             Text("\(Int(state.brushRadius)) px")
@@ -108,7 +103,6 @@ struct EditToolbar: View {
             Spacer(minLength: 0)
             Button { state.undoStroke() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                 .buttonStyle(.lg(.ghost))
-                .keyboardShortcut(typing ? nil : KeyboardShortcut("z", modifiers: .command))
                 .disabled(state.strokes.isEmpty || state.isRunning)
                 .accessibilityHint("Removes the last brush stroke. Command-Z.")
             Button { state.clearMask() } label: { Label("Clear", systemImage: "xmark.circle") }
@@ -118,14 +112,6 @@ struct EditToolbar: View {
         }
         .disabled(state.isRunning)
     }
-
-    /// A one-key shortcut, off while typing.
-    private func key(_ character: Character) -> KeyboardShortcut? {
-        typing ? nil : KeyboardShortcut(KeyEquivalent(character), modifiers: [])
-    }
-
-    /// One step of [ and ]: about a tenth of the current size, at least 5 pixels.
-    private var step: CGFloat { max(5, (state.brushRadius / 10).rounded()) }
 
     private var text: Binding<String> {
         state.editTask == .remove ? $state.removeTarget : $state.editPrompt
@@ -160,6 +146,25 @@ struct EditToolbar: View {
         case .remove: return "Removes what you brushed over. Command-Return."
         case .instruct: return "Changes the whole image as described. Command-Return."
         case .create, .replace: return "Replaces what you brushed over with the description. Command-Return."
+        }
+    }
+}
+
+/// What has keyboard focus on the Edit screen.
+enum EditFocus: Hashable {
+    case field, canvas
+}
+
+@MainActor
+extension StudioState {
+    /// Does what an Edit key asks for; `undoText` passes ⌘Z on to the focused field or the window (the usual undo).
+    func perform(_ action: EditKeyAction) {
+        switch action {
+        case .smallerBrush: adjustBrush(larger: false)
+        case .largerBrush: adjustBrush(larger: true)
+        case .toggleEraser: erasing.toggle()
+        case .undoStroke: undoStroke()
+        case .undoText: NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
         }
     }
 }

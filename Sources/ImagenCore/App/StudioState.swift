@@ -68,16 +68,22 @@ import Observation
     private var radius: CGFloat = 40
     private let run: Run
     private let loadHistory: @Sendable () async -> [HistoryItem]
+    private let loadImage: @Sendable (URL) throws -> CGImage
     private var job: Task<Void, Never>?
     /// Identifies the current job, so a cancelled job's late events and result are ignored.
     private var jobID: UUID?
     private var consent: CheckedContinuation<Bool, Never>?
     /// Identifies the latest open, so an older, slower open can't replace a newer image.
     private var openID: UUID?
+    /// A file asked to open while a job ran (from Finder or the command line); the newest opens when the job ends.
+    private var pendingOpen: URL?
 
-    public init(run: @escaping Run, loadHistory: @escaping @Sendable () async -> [HistoryItem] = { [] }) {
+    /// `loadImage` opens a file to edit (tests can slow it down).
+    public init(run: @escaping Run, loadHistory: @escaping @Sendable () async -> [HistoryItem] = { [] },
+                loadImage: @escaping @Sendable (URL) throws -> CGImage = { try ImageLoader.load($0) }) {
         self.run = run
         self.loadHistory = loadHistory
+        self.loadImage = loadImage
     }
 
     public var isRunning: Bool { jobID != nil }
@@ -115,7 +121,8 @@ import Observation
         let target = task == .remove ? ProfilePreset.removeInstructionTarget(removeTarget) : nil
         let request = JobRequest(task: task, profile: profile, prompt: task == .remove ? "" : editPrompt, source: source,
                                  strokes: task == .instruct ? [] : strokes, removeTarget: target)
-        start(request, shownPrompt: task == .remove ? "Removed \(target ?? "an object")" : editPrompt)
+        start(request, shownPrompt: task == .remove ? target.map { "Removed the \($0)" } ?? "Removed part of the image"
+            : editPrompt)
     }
 
     /// Stops the running job and goes back to idle at once; an open download question is answered "no".
@@ -127,6 +134,7 @@ import Observation
         resolveConsent(false)
         steppedDown = false
         phase = .idle
+        openPending()
     }
 
     /// The answer from the download sheet; only the first answer to a question counts.
@@ -152,28 +160,36 @@ import Observation
 
     /// Opens an image file to edit (from the Open panel, a drop, Finder or the command line) and switches to Edit.
     /// Loading happens off the main actor; failures show as the phase's message and keep the current image.
-    /// Does nothing while a job runs.
+    /// While a job runs the file waits, and the newest one asked for opens when the job ends.
     public func open(_ url: URL) {
-        guard !isRunning else { return }
+        guard !isRunning else {
+            pendingOpen = url
+            return
+        }
         mode = .edit
         dismissMessage()
         let id = UUID()
         openID = id
         isOpening = true
         Task {
-            let result = await Task.detached(priority: .userInitiated) { Result { try ImageLoader.load(url) } }.value
+            let load = self.loadImage
+            let result = await Task.detached(priority: .userInitiated) { Result { try load(url) } }.value
             guard id == self.openID else { return }
             self.openID = nil
             self.isOpening = false
+            // A job started meanwhile (Create, from the other mode) owns the phase and the result.
+            let jobRunning = self.isRunning
             switch result {
             case let .success(image):
                 self.source = image
                 self.sourceName = url.lastPathComponent
                 self.strokes = []
-                self.editResult = nil
-                self.phase = .idle
+                if !jobRunning {
+                    self.editResult = nil
+                    self.phase = .idle
+                }
             case let .failure(error):
-                self.phase = .failed(Self.message(for: error as? ImageLoadError ?? .unreadable))
+                if !jobRunning { self.phase = .failed(Self.message(for: error as? ImageLoadError ?? .unreadable)) }
             }
         }
     }
@@ -201,6 +217,12 @@ import Observation
         guard !stroke.points.isEmpty else { return }
         strokes.append(stroke)
         dismissMessage()
+    }
+
+    /// `[` and `]`: about a tenth of the current size (at least 5 pixels), held within `brushRadii`.
+    public func adjustBrush(larger: Bool) {
+        let step = max(5, (brushRadius / 10).rounded())
+        brushRadius += larger ? step : -step
     }
 
     public func undoStroke() {
@@ -273,6 +295,13 @@ import Observation
         }
         job = nil
         jobID = nil
+        openPending()
+    }
+
+    private func openPending() {
+        guard let url = pendingOpen else { return }
+        pendingOpen = nil
+        open(url)
     }
 
     private func askConsent(_ variant: ModelVariant, for id: UUID) async -> Bool {

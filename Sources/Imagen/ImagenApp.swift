@@ -34,6 +34,17 @@ struct ImagenApp: App {
                     .keyboardShortcut("o", modifiers: .command)
                     .disabled(studio.isRunning)
             }
+            // ⌘Z undoes the last brush stroke in Edit, and is the usual undo everywhere else (and in text fields).
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") {
+                    let fieldFocused = NSApp.keyWindow?.firstResponder is NSText // a text field's field editor
+                    studio.perform(EditKeys.action(for: .undo, fieldFocused: fieldFocused, mode: studio.mode,
+                                                   editTask: studio.editTask, isRunning: studio.isRunning) ?? .undoText)
+                }
+                .keyboardShortcut("z", modifiers: .command)
+                Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
         }
     }
 }
@@ -44,7 +55,7 @@ struct ImagenApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var studio: StudioState?
-    private var waiting: URL? = AppDelegate.commandLineFiles(CommandLine.arguments).last
+    private var waiting: URL? = LaunchArguments.files(in: CommandLine.arguments).last
 
     func connect(_ studio: StudioState) {
         self.studio = studio
@@ -57,25 +68,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let file = urls.last(where: \.isFileURL) else { return }
         if let studio { studio.open(file) } else { waiting = file }
-    }
-
-    /// Paths after the program name that name existing files. AppKit's own `-Option value` arguments are skipped.
-    nonisolated static func commandLineFiles(_ arguments: [String]) -> [URL] {
-        var files: [URL] = []
-        var skipNext = false
-        for argument in arguments.dropFirst() {
-            if skipNext {
-                skipNext = false
-            } else if argument.hasPrefix("-") {
-                skipNext = !argument.hasPrefix("-psn_") // Finder's old process serial number has no value
-            } else {
-                var isDirectory: ObjCBool = false
-                if FileManager.default.fileExists(atPath: argument, isDirectory: &isDirectory), !isDirectory.boolValue {
-                    files.append(URL(fileURLWithPath: argument).standardizedFileURL)
-                }
-            }
-        }
-        return files
     }
 }
 
