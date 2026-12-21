@@ -71,7 +71,9 @@ extension ContentLimits {
         guard number.value < 18 else { return false }
         let rest = Array(tokens[(index + 1)...])
         if beginsBiggerNumber(at: index, in: tokens) { return false } // "dix-huit", "quatre-vingts", "one hundred"
-        if followsAgeWord(index, in: tokens) { return true }
+        if followsAgeWord(index, in: tokens), !endsAdultNumber(number, at: index, in: tokens, plural: false) {
+            return true // "aged twelve", "aged about 30 and 12"; not "aged around twenty-one"
+        }
         if let plural = saysAge(rest, numberAt: index, in: tokens) {
             return !endsAdultNumber(number, at: index, in: tokens, plural: plural)
         }
@@ -103,6 +105,7 @@ extension ContentLimits {
         if offset < rest.count, articles.contains(rest[offset].word) { offset += 1 }
         guard offset < rest.count else { return false }
         let second = rest[offset].word
+        if joinedNumber(in: second) != nil { return true } // "tolv- till trettioåriga", "twelve to thirtyyo"
         guard second.first?.isNumber == true || numberWords[second] != nil else { return false }
         let digits = second.prefix { $0.isASCII && $0.isNumber }
         let suffix = String(second.dropFirst(digits.count))
@@ -170,10 +173,20 @@ extension ContentLimits {
     /// An age word right before the number, or with "of", "between", "from", "von", "zwischen", "de", "entre", "av",
     /// "mellan" between: "aged 12", "age: 12", "ages 12 to 14", "aged between 12 and 14", "at the age of 12",
     /// "im Alter von zwölf", "edad: doce", "à l'âge de douze", "i åldern tolv".
+    /// Walks back over other numbers, joiners ("and", "to"), link words ("of", "between") and approximate words
+    /// ("about", "just", "unos", "ungefär"), across commas, so lists and approximate ages count: "aged 30 and 12",
+    /// "ages 18, 16 and 12", "aged about 12", "edad de unos doce".
     private static func followsAgeWord(_ index: Int, in tokens: [Token]) -> Bool {
-        guard index > 0 else { return false }
-        if ageLeadWords.contains(tokens[index - 1].word) { return true }
-        return index > 1 && ageLinkWords.contains(tokens[index - 1].word) && ageLeadWords.contains(tokens[index - 2].word)
+        var position = index - 1
+        while position >= 0, index - position <= 12 {
+            let word = tokens[position].word
+            if ageLeadWords.contains(word) { return true }
+            let isNumber = word.first?.isNumber == true || numberWords[word] != nil
+            guard isNumber || rangeJoiners.contains(word) || ageLinkWords.contains(word) || approximateWords.contains(word)
+            else { return false }
+            position -= 1
+        }
+        return false
     }
 
     /// What `ContentLimits.check` should judge while Improve streams: the text without the number and year words at
@@ -295,12 +308,18 @@ extension ContentLimits {
     private static let numberJoiners: Set<String> = ["and", "et", "y"]
 
     /// Words for an age right before a number: "aged 12", "Alter: 12", "edad doce", "âge de douze", "ålder av tolv".
-    private static let ageLeadWords: Set<String> = ["age", "aged", "ages", "alder", "aldern", "alter", "alters", "edad",
-                                                    "edades"]
+    private static let ageLeadWords: Set<String> = ["age", "aged", "ages", "agee", "agees", "alder", "aldern", "alter",
+                                                    "alters", "edad", "edades"]
+
+    /// Approximate words between an age word and the number: "aged about 12", "edad de unos doce".
+    private static let approximateWords: Set<String> = [
+        "about", "around", "roughly", "approximately", "only", "just", "nearly", "almost", "barely", "under", "unos",
+        "unas", "environ", "presque", "etwa", "fast", "knapp", "ungefar", "cirka", "ca", "nastan", "bara",
+    ]
 
     /// Words between an age word and the number: "age of 12", "aged between 12", "Alter von 12", "âge de 12".
     private static let ageLinkWords: Set<String> = ["of", "between", "from", "von", "zwischen", "mellan", "entre", "de",
-                                                    "av"]
+                                                    "d", "av"]
 
     /// Words joining two numbers into a range or choice: "12 and 13", "12 or 13", "12 to 14", "doce y trece".
     private static let rangeJoiners: Set<String> = ["and", "or", "to", "och", "eller", "till", "und", "oder", "bis",

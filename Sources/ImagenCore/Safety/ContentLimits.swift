@@ -35,18 +35,17 @@ public enum ContentLimits {
         case refused(Reason)
     }
 
-    /// Judges both readings of invisible characters (removed: "nu\u{00AD}de" is "nude"; a space: "nude\u{200B}child"
-    /// is two words) and keeps the more severe verdict.
+    /// Every invisible character is read both as nothing and as a word break, in every mix: the word lists match on a
+    /// `WordLattice` ("nu\u{00AD}de\u{200B}child" holds "nude" and "child"), and ages are read with invisible characters
+    /// removed and as spaces.
     public static func check(prompt: String, referencesHaveFace: Bool) -> Verdict {
-        let readings = [false, true].map { judge(prompt, referencesHaveFace: referencesHaveFace, spacingInvisibles: $0) }
-        if readings.contains(.refused(.minors)) { return .refused(.minors) }
-        return readings.first { $0 != .allowed } ?? .allowed
-    }
-
-    private static func judge(_ prompt: String, referencesHaveFace: Bool, spacingInvisibles: Bool) -> Verdict {
-        let words = words(in: prompt, spacingInvisibles: spacingInvisibles)
-        guard sexual.matches(words) else { return .allowed }
-        if minors.matches(words) || mentionsMinorAge(tokens(in: prompt, spacingInvisibles: spacingInvisibles)) { return .refused(.minors) }
+        let lattice = WordLattice(prompt)
+        guard sexual.matches(lattice) else { return .allowed }
+        if minors.matches(lattice) || [false, true].contains(where: {
+            mentionsMinorAge(tokens(in: prompt, spacingInvisibles: $0))
+        }) {
+            return .refused(.minors)
+        }
         return referencesHaveFace ? .refused(.sexualContentWithPerson) : .allowed
     }
 
@@ -120,14 +119,18 @@ public enum ContentLimits {
     /// The text as it is matched: invisible characters removed, compatibility forms folded (NFKC, so full-width "１２"
     /// is "12"), every decimal digit as an ASCII one ("١٢" is "12"), then case, diacritics and width folded.
     static func folded(_ text: String, spacingInvisibles: Bool = false) -> String {
-        // Invisible characters (soft hyphen, zero-width space, joiners) go first, removed ("nu\u{00AD}de" is "nude") or
-        // as a space ("nude\u{200B}child" is two words); `check` judges both.
+        folded(text, invisible: spacingInvisibles ? " " : nil)
+    }
+
+    /// `folded(_:)` with each invisible character (soft hyphen, zero-width space, joiners) replaced by `invisible`, or
+    /// removed when it is nil.
+    static func folded(_ text: String, invisible: Unicode.Scalar?) -> String {
         var visible = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
             if !scalar.properties.isDefaultIgnorableCodePoint {
                 visible.append(scalar)
-            } else if spacingInvisibles {
-                visible.append(" ")
+            } else if let invisible {
+                visible.append(invisible)
             }
         }
         var scalars = String.UnicodeScalarView()
@@ -154,11 +157,69 @@ public enum ContentLimits {
             phrases = split.filter { $0.count > 1 }
         }
 
-        func matches(_ text: [String]) -> Bool {
-            if text.contains(where: words.contains) { return true }
-            return phrases.contains { phrase in
-                text.indices.contains { text[$0...].starts(with: phrase) }
+        func matches(_ lattice: WordLattice) -> Bool {
+            for start in lattice.pieces.indices where lattice.words(from: start).contains(where: { words.contains($0.word) }) {
+                return true
             }
+            return phrases.contains { phrase in lattice.pieces.indices.contains { lattice.matches(phrase[...], from: $0) } }
+        }
+    }
+
+    /// The prompt's words where invisible characters may join or split them: pieces of letters and digits, each
+    /// marked when only invisible characters stand between it and the next. A word is any run of joined pieces, so
+    /// "nu\u{00AD}de\u{200B}child" holds "nu", "de", "child", "nude", "dechild" and "nudechild". Without invisible
+    /// characters the pieces are just the words.
+    struct WordLattice {
+        private(set) var pieces: [String] = []
+        private(set) var joinsNext: [Bool] = []
+
+        /// Stand-in for an invisible character while folding.
+        private static let mark = Unicode.Scalar(1)
+
+        init(_ text: String) {
+            var piece = String.UnicodeScalarView()
+            var sawMark = false
+            var sawOther = false
+            for scalar in ContentLimits.folded(text, invisible: Self.mark).unicodeScalars {
+                if CharacterSet.alphanumerics.contains(scalar) {
+                    if piece.isEmpty, !pieces.isEmpty { joinsNext[pieces.count - 1] = sawMark && !sawOther }
+                    piece.append(scalar)
+                    continue
+                }
+                if !piece.isEmpty {
+                    pieces.append(String(piece))
+                    joinsNext.append(false)
+                    piece = String.UnicodeScalarView()
+                    sawMark = false
+                    sawOther = false
+                }
+                if scalar == Self.mark { sawMark = true } else { sawOther = true }
+            }
+            if !piece.isEmpty {
+                pieces.append(String(piece))
+                joinsNext.append(false)
+            }
+        }
+
+        /// The words starting at piece `start`, each with the index of the piece after it (up to 40 characters).
+        func words(from start: Int) -> [(word: String, end: Int)] {
+            var found: [(word: String, end: Int)] = []
+            var word = ""
+            var index = start
+            while index < pieces.count {
+                word += pieces[index]
+                guard word.count <= 40 else { break }
+                found.append((word, index + 1))
+                guard joinsNext[index] else { break }
+                index += 1
+            }
+            return found
+        }
+
+        /// Whether `phrase` is a run of words starting at piece `start`.
+        func matches(_ phrase: ArraySlice<String>, from start: Int) -> Bool {
+            guard let first = phrase.first else { return true }
+            return words(from: start).contains { $0.word == first && matches(phrase.dropFirst(), from: $0.end) }
         }
     }
 }
