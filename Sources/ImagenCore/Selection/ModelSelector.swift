@@ -2,15 +2,19 @@
 /// (of the ~square pixel budget) it may work at. Text creation stays at 1024 because larger sizes garble lettering.
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
-    public static let variantLadder = ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"]
+    public static let variantLadder = [q4ID, q8ID, bf16ID]
+
+    private static let q4ID = "flux2-klein-4b-q4"
+    private static let q8ID = "flux2-klein-4b-q8"
+    private static let bf16ID = "flux2-klein-4b-bf16"
 
     /// The variant a tier prefers; nil for `.unsupported`.
     public static func preferredVariantID(tier: MemoryTier) -> String? {
         switch tier {
         case .unsupported: return nil
-        case .small: return variantLadder[0]
-        case .medium: return variantLadder[1]
-        case .large, .xlarge: return variantLadder[2]
+        case .small: return q4ID
+        case .medium: return q8ID
+        case .large, .xlarge: return bf16ID
         }
     }
 
@@ -56,6 +60,7 @@ public enum ModelSelector {
             catalog.variant(id: id).flatMap { $0.tasks.contains(task) ? $0 : nil }
         }
         guard let preferred = usable.first else { throw SelectionError.featureUnavailable(task) }
-        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: task.workKind, maxSide: maxSide)
+        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()),
+                         kind: task.workKind, maxSide: maxSide)
     }
 }
