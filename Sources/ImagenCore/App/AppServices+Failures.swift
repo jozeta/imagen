@@ -20,15 +20,15 @@ public extension AppServices {
 
 extension AppServices {
     /// Records why a download ended, if it failed: the message, and what to offer (the model page for its terms,
-    /// Settings → General to sign in again). A refusal of a token older than the stored one asks nothing.
-    func record(_ failure: Error?, of variant: ModelVariant, read: TokenRead?) {
+    /// Settings → General to sign in again). A refusal of a token that is no longer the stored one asks nothing.
+    func record(_ failure: Error?, of variant: ModelVariant, refusedStored: Bool) {
         switch failure {
         case nil, DownloadError.cancelled?, is CancellationError:
             break
         case let error as SettingsError:
             downloadFailures[variant.id] = StudioState.message(for: error)
             if error == .needsAccount { signInAgain.insert(variant.id) }
-        case DownloadError.needsSignIn? where read.map({ $0.writes != account.tokenWrites }) ?? false:
+        case DownloadError.needsSignIn? where !refusedStored:
             // A newer token was saved (or the token removed) since this download read it.
             downloadFailures[variant.id] = StudioState.message(for: .network(""))
         case let error as DownloadError:

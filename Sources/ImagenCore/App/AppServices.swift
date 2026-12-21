@@ -46,6 +46,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     public internal(set) var modelPages: [String: URL] = [:]
     /// Models whose last download was refused for the token, by ID (cleared with their failure).
     public internal(set) var signInAgain: Set<String> = []
+    /// Bumped on the main actor whenever a Save or Remove changes the token.
+    @ObservationIgnored private var tokenChanges = 0
     /// Debug builds only: the tier `IMAGEN_FORCED_TIER` names, which wins over the setting and is never saved.
     private let debugTier: MemoryTier?
 
@@ -110,10 +112,14 @@ public enum SettingsError: Error, Equatable, Sendable {
         studio.restoreStyle(settings.style)
         studio.onJobStart = { slot.begin() }
         account.onRemoved = { [weak self] in
+            self?.tokenChanges += 1
             self?.cancelGatedDownloads()
             self?.clearSignInPrompts()
         }
-        account.onSaved = { [weak self] in self?.clearSignInPrompts() }
+        account.onSaved = { [weak self] in
+            self?.tokenChanges += 1
+            self?.clearSignInPrompts()
+        }
         studio.onChoiceChange = { [weak self] style in self?.settings.style = style }
         rebuildRunner()
         refreshInstalled()
@@ -233,7 +239,7 @@ public enum SettingsError: Error, Equatable, Sendable {
             if gated, !account.isSignedIn {
                 await account.refresh()
                 guard account.isSignedIn else {
-                    self?.downloadEnded(variant, token: token, read: nil, failure: SettingsError.needsAccount)
+                    self?.downloadEnded(variant, token: token, refusedStored: true, failure: SettingsError.needsAccount)
                     return
                 }
             }
@@ -241,17 +247,25 @@ public enum SettingsError: Error, Equatable, Sendable {
             let consumer = Task { @MainActor [weak self] in
                 for await fraction in stream { self?.progressed(variant.id, token: token, fraction: fraction) }
             }
-            // The token and the write count, read together off the main actor: a refusal is then tied to this token.
-            let read: TokenRead? = gated ? await Task.detached { account.readToken() }.value : nil
+            // The token this download sends, read off the main actor (only for a model marked "Needs account").
+            let sent: String? = gated ? await Task.detached { account.tokenProvider() }.value : nil
             var failure: Error?
             do {
-                try await downloader.download(variant, catalog: catalog, sentToken: read.map(\.token)) { progress.yield($0) }
+                try await downloader.download(variant, catalog: catalog, sentToken: gated ? .some(sent) : .none) {
+                    progress.yield($0)
+                }
             } catch {
                 failure = error
             }
             progress.finish()
             await consumer.value
-            self?.downloadEnded(variant, token: token, read: read, failure: failure)
+            // A refusal of a token that is no longer the stored one (saved or removed meanwhile) asks nothing.
+            var refusedStored = true
+            if case DownloadError.needsSignIn? = failure, let sent {
+                let before = self?.tokenChanges
+                refusedStored = await account.isStillStored(sent) && before == self?.tokenChanges
+            }
+            self?.downloadEnded(variant, token: token, refusedStored: refusedStored, failure: failure)
         }
         downloadTasks[variant.id] = (token, task)
     }
@@ -274,13 +288,13 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloads[id] = fraction
     }
 
-    /// `read`: the token the download sent and the write count then (gated models only).
-    private func downloadEnded(_ variant: ModelVariant, token: UUID, read: TokenRead?, failure: Error?) {
+    /// `refusedStored`: a sign-in refusal was of the token still stored (always true when none was sent).
+    private func downloadEnded(_ variant: ModelVariant, token: UUID, refusedStored: Bool, failure: Error?) {
         guard downloadTasks[variant.id]?.token == token else { return }
         downloadTasks[variant.id] = nil
         downloads[variant.id] = nil
         refreshInstalled()
-        record(failure, of: variant, read: read)
+        record(failure, of: variant, refusedStored: refusedStored)
     }
 
     private func requireIdle() throws {

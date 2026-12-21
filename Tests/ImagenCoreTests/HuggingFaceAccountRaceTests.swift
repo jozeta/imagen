@@ -9,42 +9,25 @@ final class HuggingFaceAccountRaceTests: XCTestCase {
     let fake = "hf_" + String(repeating: "a1B2", count: 8) // secret-scan:allow
     let otherFake = "hf_" + String(repeating: "Zz9", count: 10) // secret-scan:allow
 
-    /// The write count is never behind a lock held across Keychain calls: reading it while a save is stuck (say, on a
-    /// Keychain prompt) returns at once.
-    func testTheWriteCountDoesNotWaitForAKeychainCall() async throws {
-        let store = BlockingSaveTokenStore()
-        let account = HuggingFaceAccount(store: store) { _ in .accepted(name: nil) }
-        let saving = Task { await account.save(fake) }
-        while store.saveStarted.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
-
-        let answered = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            _ = account.tokenWrites
-            _ = account.tokenProvider()
-            answered.signal()
-        }
-        XCTAssertEqual(answered.wait(timeout: .now() + 1), .success, "blocked behind the save")
-        store.finishSave.signal()
-        _ = await saving.value
-        XCTAssertEqual(account.tokenWrites, 1)
+    func testIsStillStoredComparesWithTheStoredToken() async throws {
+        let store = InMemoryTokenStore()
+        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
+        let nothing = await account.isStillStored(fake)
+        XCTAssertFalse(nothing)
+        _ = await account.save(fake)
+        let same = await account.isStillStored(fake)
+        let other = await account.isStillStored(otherFake)
+        XCTAssertTrue(same)
+        XCTAssertFalse(other)
     }
 
-    func testOnlyWritesThatChangedTheStoreCount() async throws {
+    /// Remove deletes and nothing else: no read before it.
+    func testRemoveOnlyDeletes() async throws {
         let store = ThreadRecordingTokenStore()
         let account = HuggingFaceAccount(store: store) { _ in .accepted(name: nil) }
-        let removedNothing = await account.remove()
-        XCTAssertNil(removedNothing)
-        XCTAssertEqual(account.tokenWrites, 0, "nothing was stored")
-        _ = await account.save(fake)
-        XCTAssertEqual(account.tokenWrites, 1)
-        store.failWrites = true
-        _ = await account.save(otherFake)
-        XCTAssertEqual(account.tokenWrites, 1, "a failed save changed nothing")
-        _ = await account.remove()
-        XCTAssertEqual(account.tokenWrites, 1, "a failed remove changed nothing")
-        store.failWrites = false
-        _ = await account.remove()
-        XCTAssertEqual(account.tokenWrites, 2)
+        let removed = await account.remove()
+        XCTAssertNil(removed)
+        XCTAssertEqual(store.calls.map(\.name), ["delete"])
     }
 
     /// A download's token read, then Remove: both keychains end up empty, and the read wrote nothing.
