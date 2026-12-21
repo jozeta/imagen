@@ -3,11 +3,12 @@ import ImagenCore
 import SwiftUI
 
 /// Thumbnails of finished images, newest first; choosing one shows it on the canvas, and its context menu (or the
-/// accessibility action) opens it in Edit.
+/// accessibility actions) opens it in Edit or uses its settings again (style, size, prompt and reference images).
 struct HistoryStrip: View {
     let items: [HistoryItem]
     let select: (HistoryItem) -> Void
     let edit: (HistoryItem) -> Void
+    let useAgain: (HistoryItem) -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 56, maximum: 96), spacing: LadaGlass.Spacing.xs)]
 
@@ -25,10 +26,18 @@ struct HistoryStrip: View {
                             .accessibilityLabel(item.prompt.isEmpty ? "Image" : item.prompt)
                             .help(item.prompt)
                             .contextMenu {
+                                if item.task == .create {
+                                    Button("Use again") { useAgain(item) }
+                                }
                                 Button("Edit this") { edit(item) }
                                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
                             }
                             .accessibilityAction(named: "Edit this") { edit(item) }
+                            .accessibilityActions {
+                                if item.task == .create {
+                                    Button("Use again") { useAgain(item) }
+                                }
+                            }
                     }
                 }
             }

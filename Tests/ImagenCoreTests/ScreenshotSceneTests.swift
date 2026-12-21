@@ -166,5 +166,39 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertEqual(state.phase, .idle)
         XCTAssertEqual(state.history, [])
     }
+
+    func testReadsTheReferenceAndImproveScenes() {
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "create-references",
+                                                          "IMAGEN_SCREENSHOT_REFERENCES": "/a/man.png:/a/chair.png"]),
+                       .references(images: [URL(fileURLWithPath: "/a/man.png"), URL(fileURLWithPath: "/a/chair.png")],
+                                   prompt: "the man from image 1 sitting in the armchair from image 2", style: .standard))
+        XCTAssertNil(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "create-references"]))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "improve",
+                                                          "IMAGEN_SCREENSHOT_PROMPT": "A black dog, sleek.",
+                                                          "IMAGEN_SCREENSHOT_ORIGINAL": "a black dog",
+                                                          "IMAGEN_SCREENSHOT_STYLE": "mangaAnime"]),
+                       .improve(prompt: "A black dog, sleek.", original: "a black dog", style: .mangaAnime))
+    }
+
+    func testReferencesSceneShowsNumberedReferencesWithoutAJob() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        let first = try png()
+        let second = try images.write(images.solid(width: 200, height: 300), as: .png, name: "chair.png")
+        try await state.stage(.references(images: [first, second], prompt: "the man from image 1", style: .cartoon))
+        XCTAssertEqual(state.mode, .create)
+        XCTAssertEqual(state.references.map(\.name), ["bench.png", "chair.png"])
+        XCTAssertEqual(state.prompt, "the man from image 1")
+        XCTAssertEqual(state.style, .cartoon)
+        XCTAssertEqual(fake.count, 0)
+    }
+
+    func testImproveSceneShowsTheImprovedPromptWithTheWayBack() async throws {
+        let state = StudioState(run: FakeJob().runner, improve: { _, _, _, _ in "" })
+        try await state.stage(.improve(prompt: "A black dog, sleek.", original: "a black dog", style: .mangaAnime))
+        XCTAssertEqual(state.prompt, "A black dog, sleek.")
+        XCTAssertTrue(state.canUndoImprove)
+        XCTAssertFalse(state.isImproving)
+    }
 }
 #endif

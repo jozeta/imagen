@@ -106,7 +106,7 @@ public enum ModelTable {
     /// What a model is for, from its features.
     public static func usedFor(_ features: [AppFeature]) -> String {
         let makes = features.contains { $0.makesImages }
-        let edits = features.contains { !$0.makesImages }
+        let edits = features.contains { $0.editsImages }
         switch (makes, edits) {
         case (true, true): return "Making and editing images"
         case (true, false): return "Making images"

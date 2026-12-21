@@ -188,4 +188,48 @@ extension JobRunnerTests {
         let sent = try XCTUnwrap(sentValue)
         XCTAssertTrue(sent.prompt.contains(ProfilePreset.noLetteringWithReferences))
     }
+
+    /// The face rule covers the opened image in every edit too (Replace, Remove, Instruct).
+    func testNudityWithAFaceInTheEditedImageIsRefused() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: true)
+        let source = JobRunnerTests.solid(256, 256, red: 1, green: 1, blue: 1)
+        let strokes = [BrushStroke(points: [CGPoint(x: 128, y: 128)], radius: 40, erases: false)]
+        await assertJobError(.contentRefused(.sexualContentWithPerson)) {
+            try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a naked body", source: source,
+                                            strokes: strokes)) { _ in }
+        }
+        await assertJobError(.contentRefused(.sexualContentWithPerson)) {
+            try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "", source: source,
+                                            strokes: strokes, removeTarget: "her clothes, nude")) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
+
+    /// The real detector on a portrait opened in Edit by instruction.
+    func testTheFaceDetectorStopsANudeInstructionOnAPortrait() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let history = HistoryStore(file: fixture.historyFile)
+        let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * JobRunnerTests.gib,
+                                                                         available: 60 * JobRunnerTests.gib),
+                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               history: history)
+        let portrait = try ReferenceImageTests.portrait()
+        do {
+            _ = try await runner.run(JobRequest(task: .instruct, style: .standard, prompt: "make her naked",
+                                                source: portrait)) { _ in }
+            XCTFail("Expected a refusal")
+        } catch {
+            XCTAssertEqual(error as? JobError, .contentRefused(.sexualContentWithPerson))
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+        _ = try await runner.run(JobRequest(task: .instruct, style: .standard, prompt: "make it night",
+                                            source: portrait)) { _ in }
+    }
 }

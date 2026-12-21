@@ -3,8 +3,9 @@ import ImagenCore
 import SwiftUI
 
 /// The one window: the sidebar (Generate Image or Edit, size, history) beside the canvas and the prompt bar (Generate
-/// Image) or the edit toolbar (Edit). An image dropped on the canvas opens for editing. When the feature the window is
-/// set to has no model, a banner above the canvas says why and offers the download.
+/// Image, with its reference images just above it) or the edit toolbar (Edit). An image dropped on the canvas opens
+/// for editing. When the feature the window is set to has no model, a banner above the canvas says why and offers
+/// the download.
 struct StudioView: View {
     let services: AppServices
     let navigation: SettingsNavigation
@@ -42,6 +43,9 @@ struct StudioView: View {
                         return true
                     }
                 if state.mode == .create {
+                    if state.showsReferences, !state.references.isEmpty || state.isAddingReferences {
+                        ReferenceStrip(state: state)
+                    }
                     PromptBar(state: state)
                 } else if state.source != nil, state.editResult == nil {
                     EditToolbar(state: state,

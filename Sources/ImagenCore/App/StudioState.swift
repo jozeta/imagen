@@ -1,10 +1,13 @@
 import CoreGraphics
 import Foundation
 import Observation
+import os
 
 /// What the window shows and does: the user's choices, the image being edited and its mask, the running job's phase,
 /// which features the installed models allow, and the history. The views only read this and call its methods; jobs run off the main actor
-/// through `run`, and images open off it too. Its types and the app's initializer are in `StudioState+Types`.
+/// through `run`, and images open off it too. Its types and the app's initializer are in `StudioState+Types`; reference
+/// images in `StudioState+References`, ✨ Improve prompt in `StudioState+Improve`. One thing runs at a time: a job, a
+/// models check or an Improve (the runner is re-entrant, so the studio keeps them apart).
 @MainActor @Observable public final class StudioState {
     public var mode: Mode = .create
     /// The chosen look, from the one Style menu; Create, Replace and Instruct use it.
@@ -17,10 +20,16 @@ import Observation
     @ObservationIgnored public var onJobStart: (() -> Void)?
     public var aspect: AspectRatio = .square
     /// Create's description.
-    public var prompt = ""
-    public private(set) var phase: Phase = .idle
+    public var prompt = "" {
+        didSet {
+            guard prompt != oldValue else { return }
+            improveMessage = nil
+            if prompt.isEmpty { improvement = nil }
+        }
+    }
+    public internal(set) var phase: Phase = .idle
     /// Newest first.
-    public private(set) var history: [HistoryItem] = []
+    public internal(set) var history: [HistoryItem] = []
     /// Which features the installed models allow (`AppServices` keeps it current). A feature not listed counts as
     /// available.
     public private(set) var availability: [AppFeature: FeatureAvailability] = [:]
@@ -29,7 +38,33 @@ import Observation
     /// The last job's image was saved but isn't in the history: where it is, and why (see `historyNote(_:savedIn:)`).
     public private(set) var historyNote: String?
     /// The description of the image on the canvas (for its accessibility label).
-    public private(set) var shownPrompt = ""
+    public internal(set) var shownPrompt = ""
+
+    // MARK: References and Improve
+
+    /// Generate Image's reference images, in order ("image 1", "image 2"…); at most `ReferenceScaling.maxCount`.
+    public internal(set) var references: [ReferenceImage] = []
+    /// Why the last files added didn't all become references; nil when they did.
+    public internal(set) var referenceMessage: String?
+    /// Files are being opened as references.
+    public var isAddingReferences: Bool { addingReferences > 0 }
+    var addingReferences = 0
+    /// Bumped when the whole list is replaced ("Use again"), so an older add's late result is dropped.
+    var referenceGeneration = 0
+    /// ✨ Improve is rewriting the prompt.
+    public internal(set) var isImproving = false
+    /// Why the last Improve didn't change the prompt; cleared when the prompt changes.
+    public internal(set) var improveMessage: String?
+    /// The last improvement (one level of ⌘Z), and the user's own text the history keeps with an improved prompt.
+    var improvement: Improvement?
+    /// The running Improve: its ID (late text from a stopped one is ignored), task, the user's text and stop flag.
+    var improveID: UUID?
+    var improveTask: Task<Void, Never>?
+    var improveOriginal = ""
+    var improveStop: OSAllocatedUnfairLock<Bool>?
+    let improveRun: Improve?
+    /// The file of a history item's reference copy (nil for a name that isn't one).
+    let referenceURL: @Sendable (String) -> URL?
 
     // MARK: Edit
 
@@ -40,12 +75,12 @@ import Observation
     /// What Remove takes away (optional).
     public var removeTarget = ""
     /// The image being edited, full size.
-    public private(set) var source: CGImage?
+    public internal(set) var source: CGImage?
     /// The opened file's name (for the canvas's accessibility label).
-    public private(set) var sourceName = ""
+    public internal(set) var sourceName = ""
     public private(set) var isOpening = false
     /// The mask, in image pixels, in the order painted.
-    public private(set) var strokes: [BrushStroke] = []
+    public internal(set) var strokes: [BrushStroke] = []
     public var erasing = false
     /// In image pixels, held within `brushRadii`.
     public var brushRadius: CGFloat {
@@ -58,7 +93,7 @@ import Observation
     private var radius: CGFloat = 40
     private let run: Run
     private let loadHistory: @Sendable () async -> [HistoryItem]
-    private let loadImage: @Sendable (URL) throws -> CGImage
+    let loadImage: @Sendable (URL) throws -> CGImage
     private var job: Task<Void, Never>?
     /// Identifies the current job, so a cancelled job's late events and result are ignored.
     private var jobID: UUID?
@@ -67,47 +102,30 @@ import Observation
     /// A file asked to open while a job ran (from Finder or the command line); the newest opens when the job ends.
     private var pendingOpen: URL?
 
-    /// `loadImage` opens a file to edit (tests can slow it down).
+    /// `loadImage` opens a file to edit or a reference (tests can slow it down); `improve` runs ✨ Improve prompt
+    /// (none: the button stays off); `referenceURL` finds a history item's reference copies (`HistoryStore.referenceURL`).
     public init(run: @escaping Run, loadHistory: @escaping @Sendable () async -> [HistoryItem] = { [] },
-                loadImage: @escaping @Sendable (URL) throws -> CGImage = { try ImageLoader.load($0) }) {
+                loadImage: @escaping @Sendable (URL) throws -> CGImage = { try ImageLoader.load($0) },
+                improve: Improve? = nil, referenceURL: @escaping @Sendable (String) -> URL? = { _ in nil }) {
         self.run = run
         self.loadHistory = loadHistory
         self.loadImage = loadImage
+        improveRun = improve
+        self.referenceURL = referenceURL
     }
 
     public var isRunning: Bool { jobID != nil }
 
     public var canGenerate: Bool {
-        mode == .create && !isRunning && isAvailable(.generate)
+        mode == .create && !isRunning && !isImproving && isAvailable(.generate)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// The edit button is enabled: the edit's model is installed, an image is open and, except for Remove, there is
     /// text. A missing mask is reported by `edit()` instead, so the user learns what to do.
     public var canEdit: Bool {
-        mode == .edit && !isRunning && !isOpening && source != nil && isAvailable(currentFeature)
+        mode == .edit && !isRunning && !isImproving && !isOpening && source != nil && isAvailable(currentFeature)
             && (editTask == .remove || !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-
-    /// The feature the window is set to: Generate Image, or the chosen edit.
-    public var currentFeature: AppFeature {
-        mode == .create ? .generate : AppFeature(task: editTask == .create ? .replace : editTask)
-    }
-
-    /// Model files are being hashed ("Checking models…").
-    public var isCheckingModels: Bool {
-        if case .checking = phase { return true }
-        return false
-    }
-
-    /// Whether the installed models allow the feature (a feature not listed counts as available).
-    public func isAvailable(_ feature: AppFeature) -> Bool {
-        availability[feature]?.isAvailable ?? true
-    }
-
-    /// Takes in which features the installed models allow (after a download or removal, or a tier change).
-    public func setAvailability(_ availability: [AppFeature: FeatureAvailability]) {
-        if availability != self.availability { self.availability = availability }
     }
 
     public func refreshHistory() async {
@@ -117,7 +135,9 @@ import Observation
     /// Starts a Create job with the current style, size and description; does nothing if `canGenerate` is false.
     public func generate() {
         guard canGenerate else { return }
-        start(JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect), shownPrompt: prompt)
+        let original = improvement.flatMap { prompt == $0.original ? nil : $0.original }
+        start(JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect, references: references.map(\.image),
+                         originalPrompt: original), shownPrompt: prompt)
     }
 
     /// Starts the chosen edit on the open image; does nothing if `canEdit` is false. Replace and Remove without a painted
@@ -240,7 +260,7 @@ import Observation
     // MARK: - Job
 
     /// Makes a new job current: clears the last job's notes, shows `phase` and tells the app (`onJobStart`).
-    private func beginJob(_ phase: Phase) -> UUID {
+    func beginJob(_ phase: Phase) -> UUID {
         let id = UUID()
         jobID = id
         steppedDown = false
@@ -251,7 +271,7 @@ import Observation
     }
 
     /// The current job has ended: another can start, and a file that waited opens.
-    private func endJob() {
+    func endJob() {
         job = nil
         jobID = nil
         openPending()
@@ -324,7 +344,7 @@ public extension StudioState {
     /// Checks the models folder like a job (progress shown, Cancel stops it, no job meanwhile); nothing while a job runs.
     /// Ends idle either way: a model that failed its check shows as not installed, with Download.
     func check(_ work: @escaping Check) {
-        guard !isRunning else { return }
+        guard !isRunning, !isImproving else { return }
         let (stream, events) = AsyncStream.makeStream(of: Double.self)
         let id = beginJob(.checking(0))
         job = Task {
@@ -339,55 +359,25 @@ public extension StudioState {
     }
 }
 
-#if DEBUG
 public extension StudioState {
-    /// Debug builds only (`ScreenshotScene`): shows `scene` without starting a job or a download. The history shows
-    /// only the scene's own finished image, never the user's.
-    func stage(_ scene: ScreenshotScene) async throws {
-        history = []
-        switch scene {
-        case let .editMask(url, prompt):
-            let load = loadImage
-            let image = try await Task.detached(priority: .userInitiated) { try load(url) }.value
-            mode = .edit
-            editTask = .replace
-            editPrompt = prompt
-            source = image
-            sourceName = url.lastPathComponent
-            strokes = Self.screenshotStrokes(width: CGFloat(image.width), height: CGFloat(image.height))
-            brushRadius = strokes.first?.radius ?? brushRadius
-        case .editEmpty:
-            mode = .edit
-        case let .noModels(prompt):
-            // `AppServices` shows every feature as needing a model.
-            mode = .create
-            self.prompt = prompt
-        case let .done(url, prompt):
-            mode = .create
-            self.prompt = prompt
-            shownPrompt = prompt
-            phase = .done(url)
-            history = [HistoryItem(file: url, date: Date(), task: .create, style: style, prompt: prompt,
-                                   variantID: "", seed: 0, width: 0, height: 0)]
-        case let .styles(url, prompt, chosen):
-            mode = .create
-            // Not reported: a screenshot doesn't change the user's saved choice.
-            restoreStyle(chosen)
-            self.prompt = prompt
-            shownPrompt = prompt
-            phase = url.map { .done($0) } ?? .idle
-            history = url.map { [HistoryItem(file: $0, date: Date(), task: .create, style: style, prompt: prompt,
-                                             variantID: "", seed: 0, width: 0, height: 0)] } ?? []
-        }
+    /// The feature the window is set to: Generate Image, or the chosen edit.
+    var currentFeature: AppFeature {
+        mode == .create ? .generate : AppFeature(task: editTask == .create ? .replace : editTask)
     }
 
-    /// Five horizontal strokes over the lower middle of the image.
-    private static func screenshotStrokes(width: CGFloat, height: CGFloat) -> [BrushStroke] {
-        let radius = min(max(height * 0.045, brushRadii.lowerBound), brushRadii.upperBound)
-        return [0.50, 0.57, 0.64, 0.71, 0.78].map { row in
-            BrushStroke(points: stride(from: 0.15, through: 0.89, by: 0.02).map { CGPoint(x: width * $0, y: height * row) },
-                        radius: radius, erases: false)
-        }
+    /// Model files are being hashed ("Checking models…").
+    var isCheckingModels: Bool {
+        if case .checking = phase { return true }
+        return false
+    }
+
+    /// Whether the installed models allow the feature (a feature not listed counts as available).
+    func isAvailable(_ feature: AppFeature) -> Bool {
+        availability[feature]?.isAvailable ?? true
+    }
+
+    /// Takes in which features the installed models allow (after a download or removal, or a tier change).
+    func setAvailability(_ availability: [AppFeature: FeatureAvailability]) {
+        if availability != self.availability { self.availability = availability }
     }
 }
-#endif

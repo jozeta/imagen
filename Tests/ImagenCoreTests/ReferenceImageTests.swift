@@ -116,6 +116,21 @@ final class ReferenceImageTests: XCTestCase {
                 XCTAssertNotNil(fourBit.peak(kind: .reference, side: 768))
             }
         }
+        // Medium: q8 at 1024, then (q8 768 is unmeasured, so skipped) q4 1024, then q4 768, then a refusal.
+        let medium = try ModelSelector.select(style: .standard, task: .create, kind: .reference, tier: .medium,
+                                              catalog: .bundled)
+        let plans = [Int64(60) << 30, 19 << 30, 16 << 30, 2 << 30].map {
+            MemoryGuard.decide(medium, availableBytes: $0)
+        }
+        let catalog = ModelCatalog.bundled
+        let eightBit = try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q8"))
+        let fourBit = try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q4"))
+        XCTAssertEqual(plans[0], .load(LoadPlan(variant: eightBit, side: 1024)))
+        XCTAssertEqual(plans[1], .steppedDown(to: LoadPlan(variant: fourBit, side: 1024),
+                                              from: LoadPlan(variant: eightBit, side: 1024)))
+        XCTAssertEqual(plans[2], .steppedDown(to: LoadPlan(variant: fourBit, side: 768),
+                                              from: LoadPlan(variant: eightBit, side: 1024)))
+        guard case .refuse = plans[3] else { return XCTFail("expected a refusal, got \(plans[3])") }
     }
 
     func testComicAndMangaPresetsAskForNoLetteringOnlyWithReferences() throws {

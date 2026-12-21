@@ -33,6 +33,10 @@ model files, no sampler settings, no account.
     <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings, General tab: the output and models folders with Choose buttons, and the Dark or Light theme"><br>Settings → General: where images and models are kept, and the theme</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/create-references.png" alt="Generate Image with two reference images over the prompt, numbered 1 (a man's portrait) and 2 (a red armchair), the caption “Refer to them in your prompt, e.g. the person in image 1 as a manga character.” and the description “the man from image 1 sitting in the armchair from image 2”"><br>Use your own images: up to three numbered references over the prompt; refer to them as image 1, image 2…</td>
+    <td width="50%"><img src="docs/screenshots/improve.png" alt="Generate Image after Improve prompt: “a black dog” rewritten for the Manga/Anime style into a fuller description of line art and cel shading, with “Back to your text (⌘Z)” above it and the sparkles button at the right end of the text field"><br>✨ Improve prompt rewrites a short description for the chosen style; ⌘Z puts your own text back</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
     <td width="50%"></td>
   </tr>
@@ -46,6 +50,10 @@ model files, no sampler settings, no account.
 
 - **Generate Image:** text to image with one Style menu of 38 looks in sections, from cinematic photos to
   watercolour, comics, pixel art and neon-sign lettering (see [Styles](#styles)). Square, landscape or portrait.
+- **Your own images:** add up to three reference images ("the woman from image 1 as a manga character", "the man
+  from image 1 in the armchair from image 2"); the style still applies.
+- **✨ Improve prompt:** rewrites a short description into a fuller one for the chosen style, on your Mac, with the
+  model you already have.
 - **Replace:** brush over part of an image and type what should be there instead.
 - **Remove:** brush over an object and it's erased, with the background filled in. Naming the object is optional.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
@@ -174,7 +182,11 @@ Other places and switches:
 | Keys | What they do |
 |---|---|
 | Command-Return | Create, Replace, Remove or Instruct (the button next to the text field and the Style menu) |
-| Esc | cancel the image being made |
+| Esc | cancel the image being made, or stop Improve prompt (your text comes back) |
+| Command-I | Improve prompt |
+| Command-Z | right after Improve prompt: back to your own text |
+| Delete | with a reference image's thumbnail focused (Tab to it): remove it |
+| Option-Left / Option-Right | with a reference image's thumbnail focused: move it one place |
 | Command-O | open an image to edit |
 | `[` and `]` | smaller and larger brush (typed as your keyboard types them; on many non-US layouts with Option, e.g. Option-8 and Option-9 on a Swedish one) |
 | E | switch between brush and eraser |
@@ -216,6 +228,25 @@ image shows on the canvas with **Show in Finder** and **Edit this**, is saved in
 history. If your Mac is short of free memory, a "Made smaller to fit free memory" note says the image was made at a
 smaller size or with a smaller model.
 
+**Use your own images.** In Generate Image, press **Add images…** (the photo button left of the text field) or drop
+image files on the prompt bar. Up to three images show as numbered thumbnails above the prompt; refer to them by
+number: "the woman from image 1 as a cartoon character", "the man from image 1 sitting in the armchair from image 2".
+The Style menu still sets the look. Drag a thumbnail onto another to reorder them (or focus one and use
+Option-Left/Right), and press its **×** (or Delete) to remove it; with none left, Create works from the text alone.
+References are scaled to about half a megapixel each, and an image with references is made at up to 1024 × 1024
+(1536 on Macs with 64 GB or more). Comic and Manga / anime styles leave out speech bubbles and captions when you use
+references. **Hard limit:** when a reference (or, in Edit, the opened image) shows a face, descriptions asking for
+nudity or sexual content are refused before anything runs, and anything sexualising minors is always refused; no
+setting turns this off. The references are kept with the history item, so **Use again** brings them back.
+
+**Improve a prompt.** Type a short description and press **✨** at the right end of the text field (Command-I). The
+description is rewritten in place for the chosen style (lighting, composition, detail), keeping your subject, count,
+colours and any quoted words; it takes a few seconds and streams in as it's written. **Stop** (or Esc) keeps your own
+text. Right after an improvement, **Back to your text** (Command-Z) puts your own words back; once you edit the new
+text, Command-Z undoes typing as usual. The history keeps both your text and the one used. Improve prompt runs on the
+text encoder of the installed image model, so it needs the same model as Generate Image (Settings → Models lists it
+under the model's features).
+
 **Download a model.** A fresh install has no model, so Generate Image, Replace, Remove and Edit by instruction are
 greyed out, and a banner above the canvas says why: "Generate Image needs an image model. Download FLUX.2 Klein 4B
 (8-bit), 8.3 GB, recommended for this Mac, to turn it on." Press **Download** in the banner, or open
@@ -251,8 +282,8 @@ watercolour"); no brush is needed. The whole image is changed at the size the no
 **After an edit.** **Keep editing this** makes the result the image to edit, with a fresh mask; **Back to the
 original** returns to the image and mask you started from. Every result is saved in the output folder.
 
-**Use the history.** Click a thumbnail in the sidebar to show that image; its context menu has **Edit this** and
-**Show in Finder**.
+**Use the history.** Click a thumbnail in the sidebar to show that image; its context menu has **Use again** (its style,
+size, description and reference images back in Generate Image), **Edit this** and **Show in Finder**.
 
 **Manage models.** Open Settings (Command-comma) → **Models**. Each model shows what it's for, its features, size and
 recommended memory. **Download** fetches one; **Remove…** deletes one after asking (parts another installed model
@@ -281,6 +312,11 @@ Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commerc
 ## What's new
 
 ### Upcoming release (0.1.0, the first version)
+
+- Use your own images: up to three numbered reference images in Generate Image ("the woman from image 1 as a manga
+  character"), kept with the history item for **Use again**.
+- ✨ Improve prompt (Command-I) rewrites a short description for the chosen style, streaming in; Esc or Command-Z
+  gives your own text back.
 
 - Settings → Models: a table of every model with what it's for, its features, size and recommended memory, and
   Download or Remove; this Mac's memory and the Tier menu sit above it. Features without a model are greyed out
@@ -328,6 +364,10 @@ IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests
 `StudioGPUTests.testEditsAPhotoThroughTheStudio` runs Replace, Remove (with and without a name) and Edit by
 instruction through the Edit screen's state; it needs `IMAGEN_CHECK_SOURCE` and takes `IMAGEN_CHECK_MASK` and
 `IMAGEN_CHECK_OUTPUT` the same way.
+`StudioGPUTests.testAReferenceAsACartoonAndAMangaCharacterThroughTheStudio` adds `IMAGEN_CHECK_REFERENCE` (a
+portrait) as image 1 and makes it a cartoon and a manga character at the medium tier, writing `r3-*.png` to
+`IMAGEN_CHECK_OUTPUT`. `ReferenceImproveGPUTests` runs Create with two references (`IMAGEN_CHECK_REFERENCES`, two
+paths separated by a comma) and Improve prompt in three styles, writing `r2-*` files to `IMAGEN_CHECK_OUTPUT`.
 
 ### Screenshots
 
@@ -341,9 +381,12 @@ shows only the state's own image:
 | `edit-empty` | Edit with no image open |
 | `no-models` | Generate Image with a description, greyed out as on a fresh install whatever is installed: the banner offers the model recommended for this Mac (use an empty `IMAGEN_MODELS_ROOT` to see its full size) |
 | `done` | Generate Image showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
+| `create-references` | Generate Image with the reference images `IMAGEN_SCREENSHOT_REFERENCES` names (paths separated by `:`) over the prompt |
+| `improve` | Generate Image with an improved description (`IMAGEN_SCREENSHOT_PROMPT`) and Back to your text, for the user's text `IMAGEN_SCREENSHOT_ORIGINAL` |
 | `styles` | Generate Image with the style `IMAGEN_SCREENSHOT_STYLE` names (a style's key such as `poster`; default the 90s dark antihero style), showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
-`IMAGEN_SCREENSHOT_PROMPT` sets the description. For example:
+`IMAGEN_SCREENSHOT_PROMPT` sets the description and `IMAGEN_SCREENSHOT_STYLE` the style of `styles`,
+`create-references` and `improve`. For example:
 
 ```sh
 swift build

@@ -95,7 +95,8 @@ public enum SettingsError: Error, Equatable, Sendable {
                 await slot.end()
                 throw error
             }
-        }, loadHistory: { await history.all() })
+        }, loadHistory: { await history.all() }, improve: Self.improve(through: slot),
+        referenceURL: { history.referenceURL($0) })
         studio.restoreStyle(settings.style)
         studio.onJobStart = { slot.begin() }
         studio.onChoiceChange = { [weak self] style in self?.settings.style = style }
@@ -113,9 +114,9 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// The tier choice jobs use: the debug variable's, else the setting's (nil is Automatic).
     private var workingTierChoice: MemoryTier? { debugTier ?? settings.chosenTier }
 
-    /// A job (or a models check) is running, or a cancelled job's task hasn't returned yet: models can't be
-    /// downloaded, removed or moved.
-    public var isJobRunning: Bool { studio.isRunning || slot.activeJobs > 0 }
+    /// A job (or a models check, or ✨ Improve) is running, or a cancelled one's task hasn't returned yet: models
+    /// can't be downloaded, removed or moved.
+    public var isJobRunning: Bool { studio.isRunning || studio.isImproving || slot.activeJobs > 0 }
 
     /// A job runs or a model downloads, so models can't be removed and the models folder can't change.
     public var isBusy: Bool { isJobRunning || !downloads.isEmpty }
@@ -272,9 +273,10 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// launch, an earlier version's markers, a file changed since its check), through the studio so the window shows
     /// "Checking models…" with Cancel. Nothing starts when every file is stamped, or while a job or check runs. Runs at
     /// launch and when the models folder changes; after a cancelled check, the models it didn't finish stay off
-    /// (greyed out) until it runs again: at the next launch, or from Check models in the studio's banner.
+    /// (greyed out) until it runs again: at the next launch, or from Check models in the studio's banner. Not while a
+    /// model downloads either: the downloader writes into the folder being checked.
     public func checkModels() {
-        guard !isJobRunning else { return }
+        guard !isBusy else { return }
         let store = store
         let unchecked = store.uncheckedComponents(in: catalog)
         guard !unchecked.isEmpty else { return }
@@ -306,6 +308,28 @@ public enum SettingsError: Error, Equatable, Sendable {
     private func rebuildRunner() {
         slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, store: store,
                                 engine: engine, outputFolder: settings.outputFolder, history: history)
+    }
+}
+
+extension AppServices {
+    /// ✨ Improve prompt on the current runner, counted like a job (`onJobStart` to its return): the encoder loads
+    /// from the models folder.
+    fileprivate static func improve(through slot: RunnerSlot) -> StudioState.Improve {
+        { prompt, style, references, onText in
+            guard let runner = await slot.runner else {
+                await slot.end()
+                throw JobError.engine("No runner")
+            }
+            do {
+                let improved = try await runner.improve(prompt: prompt, style: style, references: references,
+                                                        onText: onText)
+                await slot.end()
+                return improved
+            } catch {
+                await slot.end()
+                throw error
+            }
+        }
     }
 }
 

@@ -22,6 +22,30 @@ public extension StudioState {
     /// Checks model files (in the app: `ModelCheck.run` on the models folder); reports the fraction done.
     typealias Check = @Sendable (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
 
+    /// Runs ✨ Improve prompt (in the app: `JobRunner.improve`): the prompt, the style, the reference images, and
+    /// `onText`, told the cleaned text so far (false stops it). Returns the improved prompt.
+    typealias Improve = @Sendable (_ prompt: String, _ style: Style, _ references: [CGImage],
+                                   _ onText: @escaping @Sendable (String) -> Bool) async throws -> String
+
+    /// One reference image: the loaded image and the file it came from.
+    struct ReferenceImage: Identifiable, Sendable {
+        public let id: UUID
+        public let image: CGImage
+        public let name: String
+
+        public init(id: UUID = UUID(), image: CGImage, name: String) {
+            self.id = id
+            self.image = image
+            self.name = name
+        }
+    }
+
+    /// An improved prompt and the user's text it came from.
+    struct Improvement: Equatable, Sendable {
+        let original: String
+        let improved: String
+    }
+
     /// The brush radius range, in image pixels.
     static let brushRadii: ClosedRange<CGFloat> = 5...200
 
@@ -29,6 +53,8 @@ public extension StudioState {
     convenience init(runner: JobRunner, history: HistoryStore) {
         self.init(run: { request, events in
             try await runner.run(request, events: events)
-        }, loadHistory: { await history.all() })
+        }, loadHistory: { await history.all() }, improve: { prompt, style, references, onText in
+            try await runner.improve(prompt: prompt, style: style, references: references, onText: onText)
+        }, referenceURL: { history.referenceURL($0) })
     }
 }

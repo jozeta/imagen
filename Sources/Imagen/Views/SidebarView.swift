@@ -24,7 +24,8 @@ struct SidebarView: View {
             }
 
             section("History") {
-                HistoryStrip(items: state.history, select: { state.show($0) }, edit: { state.edit($0) })
+                HistoryStrip(items: state.history, select: { state.show($0) }, edit: { state.edit($0) },
+                             useAgain: { state.useAgain($0) })
             }
             .frame(maxHeight: .infinity, alignment: .top)
 

@@ -44,6 +44,8 @@ struct FeatureBanner: View {
         .lgSurface(cornerRadius: LadaGlass.Radius.control)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(feature.displayName) is turned off")
+        // A refusal is about the model it was for (a tier change can recommend another).
+        .onChange(of: recommended?.id) { refusal = nil }
     }
 
     @ViewBuilder private var buttons: some View {
@@ -55,7 +57,7 @@ struct FeatureBanner: View {
             } else if services.needsCheck(recommended) {
                 Button("Check models") { services.checkModels() }
                     .buttonStyle(.lg(.primary))
-                    .disabled(services.isJobRunning)
+                    .disabled(services.isBusy)
                     .accessibilityHint("Checks the model files already on this Mac, then turns \(feature.displayName) on")
             } else {
                 Button("Download") { download(recommended) }

@@ -61,4 +61,42 @@ extension AppServicesTests {
         XCTAssertFalse(services.needsCheck(eightBit))
         XCTAssertTrue(services.studio.isAvailable(.generate))
     }
+
+    /// A check can't start while a model downloads (the downloader writes into the folder being hashed).
+    func testCheckModelsWaitsForDownloads() async throws {
+        let fixture = try makeFixture()
+        StubProtocol.reset { _ in .stall(status: 200, data: Data()) }
+        let services = makeServices(fixture)
+        try install("flux2-klein-4b-q4", in: fixture, unchecked: true)
+        let bf16 = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
+        try services.download(bf16)
+
+        services.checkModels()
+
+        XCTAssertFalse(services.studio.isRunning, "no check while a download runs")
+        services.cancelDownload(bf16)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        services.checkModels()
+        XCTAssertTrue(services.studio.isRunning)
+        try await waitFor({ !services.isJobRunning }, timeout: .seconds(10))
+    }
+
+    /// ✨ Improve runs through the current runner and counts as a job, so models can't change under it.
+    func testImproveRunsThroughTheRunnerAndCountsAsAJob() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine(improved: "A black dog in a sunlit park, golden light.")
+        let services = makeServices(fixture, engine: engine)
+        XCTAssertTrue(services.studio.isAvailable(.improve))
+        services.studio.prompt = "a black dog"
+
+        services.studio.improve()
+
+        XCTAssertTrue(services.isJobRunning)
+        XCTAssertThrowsError(try services.delete(try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))))
+        try await waitFor({ !services.isJobRunning }, timeout: .seconds(5))
+        XCTAssertEqual(services.studio.prompt, "A black dog in a sunlit park, golden light.")
+        let asked = await engine.improveRequests.map(\.prompt)
+        XCTAssertEqual(asked, ["a black dog"])
+    }
 }

@@ -20,7 +20,7 @@ final class StudioGPUTests: XCTestCase {
     }
 
     /// The app's wiring on a temporary output folder and history.
-    private func makeStudio() -> (StudioState, HistoryStore) {
+    private func makeStudio(tier: MemoryTier? = nil) -> (StudioState, HistoryStore) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("imagen-studio-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let root = environment["IMAGEN_MODELS_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -28,7 +28,7 @@ final class StudioGPUTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         let store = ModelStore(root: root)
         let history = HistoryStore(file: folder.appendingPathComponent("history.json"))
-        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: nil, store: store,
+        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: tier, store: store,
                                engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: history)
         return (StudioState(runner: runner, history: history), history)
@@ -67,6 +67,35 @@ final class StudioGPUTests: XCTestCase {
         print("check studio: \(image.width)x\(image.height) \(state.history.first?.variantID ?? "?")")
         if let output = environment["IMAGEN_CHECK_OUTPUT"] {
             let copy = URL(fileURLWithPath: output).appendingPathComponent("studio-lighthouse.png")
+            try? FileManager.default.removeItem(at: copy)
+            try FileManager.default.copyItem(at: url, to: copy)
+        }
+    }
+
+    /// A reference image through Generate Image with the real Cartoon and Manga / anime presets at the medium tier, as
+    /// the prompt bar runs it (Add images…, then Create). Needs `IMAGEN_CHECK_REFERENCE` (a portrait) and
+    /// `IMAGEN_CHECK_OUTPUT` (the results, `r3-*.png`, to look at: no speech bubbles or captions).
+    func testAReferenceAsACartoonAndAMangaCharacterThroughTheStudio() async throws {
+        guard let reference = environment["IMAGEN_CHECK_REFERENCE"], let output = environment["IMAGEN_CHECK_OUTPUT"] else {
+            throw XCTSkip("set IMAGEN_CHECK_REFERENCE and IMAGEN_CHECK_OUTPUT to run the reference check")
+        }
+        let (state, history) = makeStudio(tier: .medium)
+        state.addReferences([URL(fileURLWithPath: reference)])
+        while state.isAddingReferences { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(state.references.count, 1, state.referenceMessage ?? "")
+        for (style, name, words) in [(Style.cartoon, "cartoon", "a cartoon"), (.mangaAnime, "manga", "a manga")] {
+            state.style = style
+            state.prompt = "the woman from image 1 as \(words) character"
+            let start = ContinuousClock.now
+            state.generate()
+            while state.isRunning { try await Task.sleep(for: .milliseconds(50)) }
+            guard case let .done(url) = state.phase else { return XCTFail("\(name): expected done, got \(state.phase)") }
+            let item = await history.all().first
+            XCTAssertEqual(item?.references.count, 1)
+            let image = try ImageLoader.load(url)
+            print("check r3 \(name): \(image.width)x\(image.height) \(item?.variantID ?? "?") "
+                + "\(ContinuousClock.now - start) stepped down \(state.steppedDown)")
+            let copy = URL(fileURLWithPath: output).appendingPathComponent("r3-\(name).png")
             try? FileManager.default.removeItem(at: copy)
             try FileManager.default.copyItem(at: url, to: copy)
         }

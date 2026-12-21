@@ -6,7 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A simple local AI image generator and editor for Apple Silicon Macs: text to image (Generate Image)
 with one Style menu (`Style`, 38 in all, in `StyleGroup` sections, one model), and editing an opened image
-(Replace and Remove with a brush mask, Edit by instruction). Settings → Models lists every catalog model (features,
+(Replace and Remove with a brush mask, Edit by instruction), up to three reference images in Generate Image, and
+✨ Improve prompt (rewrites the description with the installed model's text encoder). Settings → Models lists every catalog model (features,
 size, recommended memory, Download/Remove) and recommends one for the Mac; features without an installed model are
 greyed out with a banner that offers the download. The app picks each job's model and size itself. Public and open source (MIT code); images are for non-commercial use.
 
@@ -39,10 +40,12 @@ swift test
 swiftlint           # if installed (brew install swiftlint)
 IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need installed models
 IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end through StudioState
+IMAGEN_MLX_TESTS=1 swift test --filter ReferenceImproveGPUTests  # references + Improve through JobRunner (r2-* outputs)
 ```
 
 README screenshots (debug builds only; release builds don't contain it): `IMAGEN_SCREENSHOT_STATE` = `edit-mask`,
-`edit-empty`, `no-models`, `done` or `styles` opens the window in that state without starting a job (`ScreenshotScene`),
+`edit-empty`, `no-models`, `done`, `styles`, `create-references` (`IMAGEN_SCREENSHOT_REFERENCES`, `:`-separated) or
+`improve` (`IMAGEN_SCREENSHOT_ORIGINAL`) opens the window in that state without starting a job (`ScreenshotScene`),
 with `IMAGEN_SCREENSHOT_IMAGE`, `IMAGEN_SCREENSHOT_PROMPT` and `IMAGEN_SCREENSHOT_STYLE`; `IMAGEN_SCREENSHOT_SETTINGS`
 (`general`/`models`) also opens Settings on that tab; capture only the app window (`screencapture -o -l <id>`). To keep
 the owner's defaults, history and models untouched, run a copy of the binary under another name (its own defaults
@@ -62,7 +65,8 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   `init` before any UI. `Views/` holds `StudioView` and its parts (`FeatureBanner`: a greyed-out feature's message
   with Download / Open Settings), `SettingsView` (General and Models tabs; `ModelsSettingsView` is the models
   table; `SettingsNavigation` picks the tab, never saved), `AboutView`;
-  `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
+  `ReferenceStrip` (numbered reference thumbnails over the prompt bar, `AddImagesPanel`), `PromptBar` (Add images…, ✨ /
+Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
 - `Sources/ImagenCore/App/`: `AppServices` (one of each service, kept in line with `AppSettings`: rebuilds the
   `ModelStore`/`ModelDownloader`/`JobRunner` when the models folder changes, only while no job runs; the runner when
   the output folder or chosen tier changes; each job takes the runner current when it starts; one `MLXImageEngine`
@@ -72,7 +76,11 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   whenever the installed models or the tier change),
   `AppSettings` (`UserDefaults`-backed), `AppVersion` (bundled `Resources/VERSION`, which must equal the repo's
   `VERSION`: `testVersionMatchesRepoFile`), `StudioState` (the window's observable state: phases, which features
-  are available, history, the opened image, its brush strokes and the edit result) and `StudioState+Text` (error
+  are available, history, the opened image, its brush strokes and the edit result; one thing at a time: a job, a check or
+  an Improve, since `JobRunner` is a re-entrant actor), `StudioState+References` (add/remove/reorder, files through
+  `loadImage`, "Use again" loads history copies the same way), `StudioState+Improve` (streams into `prompt`, Stop or
+  any failure restores the user's text, one-level ⌘Z; `AppFeature.improve` follows Generate Image's availability),
+  `StudioState+Screenshots` (debug staging) and `StudioState+Text` (error
   copy, notes, captions, the greyed-out feature messages). `Imaging/CanvasGeometry` maps view points
   to image pixels (aspect-fit) for the brush
 - `Sources/Imagen/ImagenApp.swift`: also the `AppDelegate` that opens files from Finder and the command line
@@ -93,7 +101,7 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   the generation's own path, and the host awaits a full unload before the next job;
   `PackagePipeline` is the only file that calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
-  opt-in GPU tests in `MLXSmokeTests` and `StudioGPUTests`)
+  opt-in GPU tests in `MLXSmokeTests`, `StudioGPUTests` and `ReferenceImproveGPUTests`)
 - `docs/superpowers/specs/`: approved designs
 
 ## Architecture rules
@@ -124,8 +132,10 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
 - Content limits (owner rule, always on, `Safety/ContentLimits.swift`, one tested word list, English + basic Swedish):
-  sexual or nude prompts are refused when a reference shows a face (`Imaging/FaceDetector`, Apple Vision, on-device);
-  minors with sexual or nude words are always refused. `JobRunner` checks them before anything loads.
+  sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
+  (`Imaging/FaceDetector`, Apple Vision, on-device; only run when the text would be refused with a face); minors with
+  sexual or nude words are always refused. `JobRunner` checks them before anything loads, and Improve checks the
+  user's text and its answer (a refusal after streaming discards the streamed text).
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
   history, settings, About, signed/notarized DMG. M2 = extend canvas, upscale, click-to-select, Qwen-Image / Qwen-Image-Edit.

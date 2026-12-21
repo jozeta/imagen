@@ -1,7 +1,8 @@
 /// A feature of the app that needs a model. Each runs one `ImageTask`; a model supports the features whose task its
-/// catalog entry lists. New features (reference images, Improve prompt, Upscale…) are added here with their task.
+/// catalog entry lists. New features (Upscale…) are added here with their task. ✨ Improve prompt runs the text encoder
+/// of the model Generate Image would use, so it counts as a `.create` feature (`init(task:)` never gives it).
 public enum AppFeature: String, CaseIterable, Sendable {
-    case generate, replace, remove, instruct
+    case generate, replace, remove, instruct, improve
 
     public init(task: ImageTask) {
         switch task {
@@ -14,7 +15,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
 
     public var task: ImageTask {
         switch self {
-        case .generate: return .create
+        case .generate, .improve: return .create
         case .replace: return .replace
         case .remove: return .remove
         case .instruct: return .instruct
@@ -28,11 +29,15 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .replace: return "Replace"
         case .remove: return "Remove"
         case .instruct: return "Edit by instruction"
+        case .improve: return "Improve prompt"
         }
     }
 
-    /// Whether the feature makes a new image (rather than editing one).
+    /// Whether the feature makes a new image.
     var makesImages: Bool { self == .generate }
+
+    /// Whether the feature changes an opened image.
+    var editsImages: Bool { [.replace, .remove, .instruct].contains(self) }
 }
 
 /// Why a feature can't be used on this Mac right now.

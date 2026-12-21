@@ -118,7 +118,7 @@ public actor JobRunner {
     let engine: ImageEngine
     private let outputFolder: URL
     private let history: HistoryStore
-    private let faceDetector: @Sendable (CGImage) async -> Bool
+    let faceDetector: @Sendable (CGImage) async -> Bool
 
     /// `faceDetector` tells whether a reference shows a face (tests give a fixed answer).
     public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
@@ -204,24 +204,6 @@ public actor JobRunner {
         let result = try await save(image, request: request, references: references, variant: plan.variant, seed: seed)
         events(.finished(result.file))
         return result
-    }
-
-    /// The owner's content limits, before anything loads: faces are looked for only when there are references.
-    private func checkLimits(_ request: JobRequest, references: [CGImage]) async throws {
-        let hasFace = await anyFace(in: references)
-        try Task.checkCancellation()
-        try Self.requireAllowed([request.prompt, request.removeTarget ?? ""].joined(separator: " "), hasFace: hasFace)
-    }
-
-    func anyFace(in references: [CGImage]) async -> Bool {
-        for reference in references where await faceDetector(reference) { return true }
-        return false
-    }
-
-    static func requireAllowed(_ text: String, hasFace: Bool) throws {
-        if case let .refused(reason) = ContentLimits.check(prompt: text, referencesHaveFace: hasFace) {
-            throw JobError.contentRefused(reason)
-        }
     }
 
     /// Selects among the models whose files are all in place (verified or not), lets the memory guard decide, and

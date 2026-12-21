@@ -254,7 +254,7 @@ private struct ModelRowView: View {
         case .check:
             Button("Check") { services.checkModels() }
                 .buttonStyle(.lg(row.badges.contains(.recommended) ? .primary : .secondary))
-                .disabled(services.isJobRunning)
+                .disabled(services.isBusy)
                 .accessibilityLabel("Check \(row.variant.displayName)")
                 .accessibilityHint("Checks the model files already on this Mac, then turns its features on")
         case .needsAccount:

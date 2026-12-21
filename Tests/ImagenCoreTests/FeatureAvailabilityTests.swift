@@ -64,8 +64,9 @@ final class FeatureAvailabilityTests: XCTestCase {
     }
 
     func testFeaturesFollowTheTasks() {
-        XCTAssertEqual(AppFeature.allCases.map(\.task), [.create, .replace, .remove, .instruct])
-        XCTAssertEqual(AppFeature.allCases.map(\.displayName), ["Generate Image", "Replace", "Remove", "Edit by instruction"])
+        XCTAssertEqual(AppFeature.allCases.map(\.task), [.create, .replace, .remove, .instruct, .create])
+        XCTAssertEqual(AppFeature.allCases.map(\.displayName),
+                       ["Generate Image", "Replace", "Remove", "Edit by instruction", "Improve prompt"])
         for task in ImageTask.allCases { XCTAssertEqual(AppFeature(task: task).task, task) }
     }
 
