@@ -4,10 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A simple local AI image generator, text 2 image and image editor
+A simple local AI image generator and editor for Apple Silicon Macs: text to image with profiles
+(Photo, Cartoon, Manga/Anime, Art, Text), and editing an opened image (Replace and Remove with a
+brush mask, Edit by instruction). The app picks, sizes and downloads models itself, so the user never
+configures models. Public and open source (MIT code); images are for non-commercial use.
 
-Project type: Swift / macOS app. Created 2026-12-21. **Keep this file up to date** as the project takes shape:
-replace the starter sections below with the real commands, architecture and rules once they exist.
+Project type: Swift / macOS app. Created 2026-12-21. **The approved design is
+`docs/superpowers/specs/2026-12-21-imagen-design.md`**: read it before planning or building.
+Keep this file up to date as the project takes shape.
 
 ## Commands
 
@@ -23,12 +27,37 @@ swift test
 swiftlint           # if installed (brew install swiftlint)
 ```
 
+Planned: mlx-swift compiles its Metal shaders only through Xcode's build system, so once the MLX
+engine is added, build and test move to `xcodebuild`. Update these commands, the README and CI then.
+
 ## Layout
 
 - `Package.swift`: SwiftPM manifest (macOS 14+)
-- `Sources/Imagen/`: the SwiftUI app; `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
-- `Sources/ImagenCore/`: logic, kept out of the views so it can be tested
+- `Sources/Imagen/`: the SwiftUI app (views and view models only, no model logic);
+  `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
+- `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
+  `HardwareProfile` (RAM → tier), `ModelCatalog` (bundled JSON, pinned revisions + SHA-256),
+  `ModelSelector` (profile × task × tier → model variant: the core rule), `ProfilePreset`,
+  `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
+- `Sources/ImagenEngineMLX/` (planned): the `ImageEngine` conformance wrapping an MLX Swift package
 - `Tests/ImagenCoreTests/`: tests
+- `docs/superpowers/specs/`: approved designs
+
+## Architecture rules
+
+- The UI never names a model. It asks for a task with a profile; `ModelSelector` picks the model and
+  `ImageEngine` runs it. Engine packages stay swappable behind that protocol.
+- Only models that download from Hugging Face without an account or token (no gated models in M1).
+  The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading.
+- The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
+- Memory guard: never load a model that won't fit in free memory; step down a variant or stop with a
+  message. A hidden "force tier" setting exists for testing the lower tiers.
+- Replace/Remove regenerate only the masked region and composite it back at full resolution.
+- If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
+- Milestones: M1 = profiles + Create, Replace, Remove, Edit by instruction, automatic model setup,
+  history, settings, About, signed/notarized DMG. M2 = extend canvas, upscale, click-to-select.
+- Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
+  (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.
 
 ## Design
 
