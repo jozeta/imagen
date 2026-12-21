@@ -148,7 +148,7 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
-- Content limits (owner rule, always on, `Safety/ContentLimits.swift`, ages in `ContentLimits+Age.swift` with word tables in `+AgeWords` and the prompt's word tokens in `+Tokens`, tested
+- Content limits (owner rule, always on, `Safety/ContentLimits.swift`, ages in `ContentLimits+Age.swift` with word tables in `+AgeWords` the prompt's word tokens in `+Tokens` and Improve's streaming hold-back in `+Streaming`, tested
   word lists in English and basic Swedish, German, French, Spanish):
   sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
   (`Imaging/FaceDetector`, Apple Vision, on-device; only run when the text would be refused with a face); minors with

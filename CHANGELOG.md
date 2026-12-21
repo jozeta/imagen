@@ -37,10 +37,13 @@ All notable changes to imagen are listed here, newest first.
   numbered lists ("ages 18. 19. 12") and "åldrarna 12 och 13" are caught, and "aged 25 or older, 3 poses" is no
   longer refused, while "aged 19 or maybe 13", "aged 30, like 12", "aged 30 or under about 12", "ages 18, 19 or
   younger 12" hedges in Swedish, German, French and Spanish, and "more or less" (also after
-  "åldrarna" or "under") are. Hedged ages before a year word are caught too: "12 or so years old", "12ish",
-  "twelve-ish", "12 oder so Jahre", "12 o así años", and a second number after a hedge ("12 or maybe 30 years old").
-  So are minimums right before a year word: "12 or more years old", "12 and up years", "12 eller mer år", "12 o más
-  años"; "2 or more 30-year-olds" is still a count.
+  "åldrarna" or "under") are. Hedges and bounds before a year word are read through
+  ("12 or so years old", "12ish", "twelvish", "12 more or less years old", "12 o así años", "12 or more years old",
+  "12 and downwards years old", "12 och nedåt år", "12 oder aufwärts Jahre"); a bound is judged by its number, so
+  "30 or younger years old" stays an adult's age and "2 or more 30-year-olds" a count. A hedge or comparison joins a
+  minor's age to a second number with an age word, with or without "or" ("12 or maybe 30 years old", "12 about 30
+  years old", "12 omkring 30 år", "12 ou près de 30 ans", "12 or younger than 30 years old"), while "zwei über
+  30-jährige", "2 nearly 30-year-olds", "dos de treinta años" and "8 from 20 years old" stay counts.
 - Generate and Improve prompt wait while files are still opening as reference images.
 - Reference images on a Mac whose recommended model isn't installed (for example only the 8-bit model on a 16 GB
   Mac) no longer stop with "size unavailable"; when a model has no larger measured size for reference work, the note
