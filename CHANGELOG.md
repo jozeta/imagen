@@ -26,7 +26,8 @@ All notable changes to imagen are listed here, newest first.
   before judging it. Age lists ("ages 12 to 14", "12-30 years old") invisible characters inside or between words in any mix, lists and approximate ages after an age word ("aged 30 and
   12", "aged about 12") are caught. A nudity word together with an invisible or control character inside a word is refused; whitespace and line breaks
   never count as invisible, and long number lists without an age word are no longer refused;
-  numbered lists ("ages 18. 19. 12") and "åldrarna 12 och 13" are caught.
+  numbered lists ("ages 18. 19. 12") and "åldrarna 12 och 13" are caught, and "aged 25 or older, 3 poses" is no
+  longer refused.
 - Generate and Improve prompt wait while files are still opening as reference images.
 - Reference images on a Mac whose recommended model isn't installed (for example only the 8-bit model on a 16 GB
   Mac) no longer stop with "size unavailable"; when a model has no larger measured size for reference work, the note

@@ -192,6 +192,7 @@ extension ContentLimits {
     /// "ages 18, 16 and 12", "aged about 12", "edad de unos doce".
     private static func followsAgeWord(_ index: Int, in tokens: [Token]) -> Bool {
         var position = index - 1
+        var sawCommonWord = false
         while position >= 0 {
             if isAgeLead(at: position, in: tokens) { return true }
             guard index - position <= 60 else {
@@ -199,12 +200,34 @@ extension ContentLimits {
                 return sentenceHasAgeLead(before: position, in: tokens)
             }
             let word = tokens[position].word
-            let isNumber = word.first?.isNumber == true || numberWords[word] != nil
-            guard isNumber || rangeJoiners.contains(word) || ageLinkWords.contains(word) || approximateWords.contains(word)
-            else { return false }
+            if isNumber(word) {
+                // A common word after a number in the list ("25 or older, 3") ends it.
+                if sawCommonWord { return false }
+                position -= 1
+                continue
+            }
+            if let length = comparisonPhraseLength(endingAt: position, in: tokens) {
+                position -= length // "no more than 12", "up to 12"
+                continue
+            }
+            if commonApproximateWords.contains(word) {
+                sawCommonWord = true
+            } else if !(rangeJoiners.contains(word) || ageLinkWords.contains(word) || approximateWords.contains(word)) {
+                return false
+            }
             position -= 1
         }
         return false
+    }
+
+    /// The length of a `comparisonPhrases` entry that ends at `position` with a number right after it (no comma or
+    /// full stop between).
+    private static func comparisonPhraseLength(endingAt position: Int, in tokens: [Token]) -> Int? {
+        guard position + 1 < tokens.count, isNumber(tokens[position + 1].word), !tokens[position + 1].afterPause else {
+            return nil
+        }
+        let words = tokens[...position].map(\.word)
+        return comparisonPhrases.first { words.suffix($0.count).elementsEqual($0) }?.count
     }
 
     private static func sentenceHasAgeLead(before position: Int, in tokens: [Token]) -> Bool {
@@ -230,7 +253,8 @@ extension ContentLimits {
         guard contextAgeLeadWords.contains(word) else { return false }
         var next = position + 1
         while next < tokens.count, !tokens[next].afterPause,
-              ageLinkWords.contains(tokens[next].word) || approximateWords.contains(tokens[next].word) {
+              ageLinkWords.contains(tokens[next].word) || approximateWords.contains(tokens[next].word)
+              || commonApproximateWords.contains(tokens[next].word) {
             next += 1
         }
         return next < tokens.count && !tokens[next].afterPause && isNumber(tokens[next].word)

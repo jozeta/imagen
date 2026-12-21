@@ -24,14 +24,26 @@ extension ContentLimits {
 
     /// Approximate words between an age word and the number: "aged about 12", "edad de unos doce".
     static let approximateWords: Set<String> = [
-        "about", "around", "roughly", "approximately", "only", "just", "nearly", "almost", "barely", "under", "unos",
-        "unas", "environ", "presque", "etwa", "fast", "knapp", "ungefar", "cirka", "ca", "nastan", "bara", "over",
-        "below", "less", "than", "younger", "circa", "approx", "ungefahr", "casi", "alrededor", "aproximadamente", "vers",
-        "runt", "omkring", "drygt", "kring", "unter", "uber", "mas", "menos", "moins", "plus", "at", "most", "up",
-        "no", "not", "more", "older", "above", "maybe", "perhaps", "like", "some", "peu", "pres", "como", "hogst", "max",
-        "hochstens",
+        "about", "around", "roughly", "approximately", "only", "just", "nearly", "almost", "barely", "unos", "unas",
+        "environ", "presque", "etwa", "fast", "knapp", "ungefar", "cirka", "ca", "nastan", "bara", "circa", "approx",
+        "ungefahr", "casi", "alrededor", "aproximadamente", "vers", "runt", "omkring", "drygt", "kring", "unter", "uber",
+        "peu", "pres", "como", "hogst", "max", "hochstens",
     ]
 
+    /// Common words that only count right after the age word, before the list's first number ("aged maybe 12",
+    /// "edad de menos de doce"), or in `comparisonPhrases` right before a number. In a list they end the walk-back:
+    /// "aged 25 or older, 3 poses", "ages 30 and 32, no 2 alike".
+    static let commonApproximateWords: Set<String> = [
+        "no", "not", "more", "older", "younger", "some", "like", "at", "up", "most", "above", "maybe", "perhaps", "less",
+        "than", "over", "below", "under", "plus", "mas", "menos", "moins",
+    ]
+
+    /// Fixed phrases right before a number: "aged no more than 12", "aged up to 12", "aged over 12".
+    static let comparisonPhrases: [[String]] = [
+        ["no", "more", "than"], ["not", "more", "than"], ["no", "older", "than"], ["at", "most"], ["up", "to"],
+        ["more", "than"], ["less", "than"], ["older", "than"], ["younger", "than"], ["over"], ["under"], ["above"],
+        ["below"],
+    ]
     /// Words between an age word and the number: "age of 12", "aged between 12", "Alter von 12", "âge de 12".
     static let ageLinkWords: Set<String> = ["of", "between", "from", "von", "zwischen", "mellan", "entre", "de",
                                                     "d", "av"]
