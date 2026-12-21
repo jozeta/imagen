@@ -23,9 +23,11 @@ public struct ModelStore: Sendable {
         return support.appendingPathComponent("imagen/Models", isDirectory: true)
     }
 
-    /// `root + installPath`.
+    /// `root + installPath`. A component built outside a validated catalog can't point outside the root.
     public func directory(for component: ModelComponent) -> URL {
-        root.appendingPathComponent(component.installPath, isDirectory: true)
+        let directory = root.appendingPathComponent(component.installPath, isDirectory: true)
+        precondition(Self.isContained(directory, in: root), "A model component's folder must be inside the models root")
+        return directory
     }
 
     func fileURL(_ file: ModelFile, of component: ModelComponent) -> URL {
@@ -68,6 +70,13 @@ public struct ModelStore: Sendable {
                 try FileManager.default.removeItem(at: dir)
             }
         }
+    }
+
+    /// Whether `url` lies strictly inside `root`, after resolving `.` and `..` (symbolic links are not resolved).
+    static func isContained(_ url: URL, in root: URL) -> Bool {
+        let rootParts = root.standardizedFileURL.pathComponents
+        let parts = url.standardizedFileURL.pathComponents
+        return parts.count > rootParts.count && Array(parts.prefix(rootParts.count)) == rootParts
     }
 
     /// The size of a regular file (symbolic links are not followed), or nil.

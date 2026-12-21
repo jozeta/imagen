@@ -65,6 +65,8 @@ final class StubProtocol: URLProtocol {
         case failAfter(status: Int, data: Data, error: Error)
         /// Sends the headers and `data`, then never finishes (until the task is cancelled).
         case stall(status: Int, data: Data)
+        /// A complete 200 response that finishes only after `seconds`, so concurrent downloads overlap.
+        case slow(data: Data, seconds: TimeInterval)
     }
 
     struct Recorded {
@@ -129,6 +131,12 @@ final class StubProtocol: URLProtocol {
         case let .stall(status, data):
             send(status: status, headers: [:], url: url, client: client)
             deliver(data, to: client)
+        case let .slow(data, seconds):
+            send(status: 200, headers: [:], url: url, client: client)
+            deliver(data, to: client)
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [self] in
+                client.urlProtocolDidFinishLoading(self)
+            }
         }
     }
 

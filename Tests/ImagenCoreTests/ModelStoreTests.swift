@@ -25,6 +25,15 @@ final class ModelStoreTests: XCTestCase {
                        root.appendingPathComponent("org/model-bf16").standardizedFileURL.path)
     }
 
+    func testContainmentCheckRejectsPathsOutsideTheRoot() throws {
+        let root = try Fixture.temporaryRoot(self)
+        XCTAssertTrue(ModelStore.isContained(root.appendingPathComponent("org/model"), in: root))
+        XCTAssertFalse(ModelStore.isContained(root.appendingPathComponent("../elsewhere"), in: root))
+        XCTAssertFalse(ModelStore.isContained(root.appendingPathComponent("org/../../elsewhere"), in: root))
+        XCTAssertFalse(ModelStore.isContained(root, in: root), "a component never installs into the root itself")
+        XCTAssertFalse(ModelStore.isContained(URL(fileURLWithPath: root.path + "-sibling/x"), in: root))
+    }
+
     func testInstalledComponentNeedsMarkerAndEveryFileAtItsSize() throws {
         let store = ModelStore(root: try Fixture.temporaryRoot(self))
         XCTAssertFalse(store.isInstalled(transformer))

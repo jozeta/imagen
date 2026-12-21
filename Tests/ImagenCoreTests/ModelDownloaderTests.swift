@@ -188,29 +188,27 @@ final class ModelDownloaderTests: XCTestCase {
         XCTAssertFalse(exists(dir))
     }
 
+    /// The transport reports the full disk (the session's own write failed).
     func testDiskFullMidDownloadCleansUp() async {
         let outOfSpace = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
         StubProtocol.reset { [weights] _ in .failAfter(status: 200, data: weights.prefix(50), error: outOfSpace) }
-        do {
-            try await download()
-            XCTFail("expected an error")
-        } catch {
-            XCTAssertNotNil(error as? DownloadError)
-        }
+        await assertDownloadFails(.notEnoughDisk(needed: Int64(weights.count) + (1 << 30), available: 1 << 50))
         XCTAssertFalse(exists(marker))
         XCTAssertFalse(exists(partialURL), "a full disk frees the partial")
         XCTAssertFalse(store.isInstalled(fixtureComponent))
     }
 
-    func testNetworkErrorKeepsThePartialForResume() async {
-        StubProtocol.reset { [weights] _ in .failAfter(status: 200, data: weights.prefix(50), error: URLError(.networkConnectionLost)) }
+    /// Writing a chunk to the partial file fails with ENOSPC.
+    func testDiskFullOnWriteFreesThePartial() async throws {
+        let downloader = ModelDownloader(store: store, session: StubProtocol.session(), diskSpace: { _ in 1 << 50 },
+                                         writeChunk: { _, _ in throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC)) })
         do {
-            try await download()
-            XCTFail("expected an error")
+            try await downloader.download(try variant, catalog: try catalog) { _ in }
+            XCTFail("expected .notEnoughDisk")
         } catch {
-            guard case .network = error as? DownloadError else { return XCTFail("got \(error)") }
+            XCTAssertEqual(error as? DownloadError, .notEnoughDisk(needed: Int64(weights.count) + (1 << 30), available: 1 << 50))
         }
-        XCTAssertEqual(try? Data(contentsOf: partialURL), weights.prefix(50))
+        XCTAssertFalse(exists(partialURL))
         XCTAssertFalse(exists(marker))
     }
 
@@ -269,6 +267,79 @@ final class ModelDownloaderTests: XCTestCase {
             XCTAssertNil(request.headers.first { $0.key.lowercased() == "authorization" }, request.url.absoluteString)
             XCTAssertNil(request.headers.first { $0.key.lowercased() == "cookie" }, request.url.absoluteString)
         }
+    }
+}
+
+extension ModelDownloaderTests {
+    // MARK: - Files in place without a marker
+
+    func placeFinalFiles(weights placed: Data) throws {
+        try FileManager.default.createDirectory(at: weightsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try placed.write(to: weightsURL)
+        try config.write(to: dir.appendingPathComponent("config.json"))
+    }
+
+    func testTamperedFinalFileWithoutMarkerIsDownloadedAgain() async throws {
+        var tampered = weights
+        tampered[0] ^= 0xFF
+        try placeFinalFiles(weights: tampered)
+        try await download()
+        XCTAssertEqual(try Data(contentsOf: weightsURL), weights)
+        XCTAssertEqual(StubProtocol.requests.map(\.url.lastPathComponent), ["w.safetensors"])
+        XCTAssertTrue(store.isInstalled(fixtureComponent))
+    }
+
+    func testVerifiedFinalFileWithoutMarkerIsKeptWithoutARequest() async throws {
+        try placeFinalFiles(weights: weights)
+        try await download()
+        XCTAssertTrue(StubProtocol.requests.isEmpty)
+        XCTAssertTrue(store.isInstalled(fixtureComponent))
+    }
+
+    // MARK: - Concurrent downloads
+
+    func testOverlappingDownloadsOfSharedComponentInstallCorrectBytes() async throws {
+        let encoderA = Fixture.bytes(30, seed: 1)
+        let encoderB = Fixture.bytes(30, seed: 2)
+        let shared = fixtureComponent
+        let catalog = try ModelCatalog(components: [
+            shared,
+            Fixture.component("enc-a", installPath: "enc/a", files: [Fixture.file("a.safetensors", content: encoderA)]),
+            Fixture.component("enc-b", installPath: "enc/b", files: [Fixture.file("b.safetensors", content: encoderB)]),
+        ], variants: [
+            Fixture.variant("va", components: ["transformer", "enc-a"]),
+            Fixture.variant("vb", components: ["transformer", "enc-b"]),
+        ])
+        let files = ["transformer/w.safetensors": weights, "vae/config.json": config,
+                     "a.safetensors": encoderA, "b.safetensors": encoderB]
+        StubProtocol.reset { request in
+            guard case let .body(200, _, data) = Self.serve(request, files: files) else { return Self.serve(request, files: files) }
+            return .slow(data: data, seconds: 0.2)
+        }
+        let downloader = downloader()
+        let first = try XCTUnwrap(catalog.variant(id: "va"))
+        let second = try XCTUnwrap(catalog.variant(id: "vb"))
+        async let downloadA: Void = downloader.download(first, catalog: catalog) { _ in }
+        async let downloadB: Void = downloader.download(second, catalog: catalog) { _ in }
+        _ = try await (downloadA, downloadB)
+
+        let sharedRequests = StubProtocol.requests.filter { $0.url.lastPathComponent == "w.safetensors" }
+        XCTAssertEqual(sharedRequests.count, 1, "the shared file is fetched once")
+        XCTAssertEqual(Fixture.sha256Hex(try Data(contentsOf: weightsURL)), shared.files[0].sha256)
+        XCTAssertTrue(store.isInstalled(first, in: catalog))
+        XCTAssertTrue(store.isInstalled(second, in: catalog))
+    }
+
+    func testNetworkErrorKeepsThePartialForResume() async {
+        StubProtocol.reset { [weights] _ in .failAfter(status: 200, data: weights.prefix(50), error: URLError(.networkConnectionLost)) }
+        do {
+            try await download()
+            XCTFail("expected an error")
+        } catch {
+            guard case .network = error as? DownloadError else { return XCTFail("got \(error)") }
+        }
+        XCTAssertEqual(try? Data(contentsOf: partialURL), weights.prefix(50))
+        XCTAssertFalse(exists(marker))
     }
 }
 

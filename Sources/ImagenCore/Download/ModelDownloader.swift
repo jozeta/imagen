@@ -25,12 +25,23 @@ public actor ModelDownloader {
     private let store: ModelStore
     private let session: URLSession
     private let diskSpace: @Sendable (URL) -> Int64
+    private let writeChunk: @Sendable (FileHandle, Data) throws -> Void
+    /// Component installs in progress, by component ID. Variants share components (every one shares the VAE), so a
+    /// second download of a component waits for the running one instead of writing the same partial file.
+    private var inFlight: [String: Task<Void, Error>] = [:]
 
     public init(store: ModelStore, session: URLSession = .shared,
                 diskSpace: @escaping @Sendable (URL) -> Int64 = { ModelDownloader.availableDiskSpace($0) }) {
+        self.init(store: store, session: session, diskSpace: diskSpace) { try $0.write(contentsOf: $1) }
+    }
+
+    /// Tests: `writeChunk` stands in for writing a received chunk to the partial file.
+    init(store: ModelStore, session: URLSession, diskSpace: @escaping @Sendable (URL) -> Int64,
+         writeChunk: @escaping @Sendable (FileHandle, Data) throws -> Void) {
         self.store = store
         self.session = session
         self.diskSpace = diskSpace
+        self.writeChunk = writeChunk
     }
 
     /// Space available for important downloads on the volume holding `url` (or its nearest existing parent).
@@ -78,9 +89,30 @@ public actor ModelDownloader {
         }
         let meter = ProgressMeter(total: remaining, report: progress)
         for component in needed {
-            try await install(component, meter: meter)
+            try await installOnce(component, meter: meter)
         }
         meter.finish()
+    }
+
+    /// Installs the component unless it is installed already, joining a download of it that is already running.
+    /// A joined download that fails or is cancelled is not this caller's failure: it then installs it itself.
+    private func installOnce(_ component: ModelComponent, meter: ProgressMeter) async throws {
+        while !store.isInstalled(component) {
+            if Task.isCancelled { throw DownloadError.cancelled }
+            if let running = inFlight[component.id] {
+                _ = try? await running.value
+                continue
+            }
+            let task = Task { try await self.install(component, meter: meter) }
+            inFlight[component.id] = task
+            defer { inFlight[component.id] = nil }
+            try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            return
+        }
     }
 
     // MARK: - Components and files
@@ -109,7 +141,8 @@ public actor ModelDownloader {
         try fileManager.createDirectory(at: final.deletingLastPathComponent(), withIntermediateDirectories: true)
 
         // A file already in place (an earlier run stopped before the marker) is kept only if it verifies.
-        if ModelStore.regularFileSize(at: final) == file.size, try Self.sha256Hex(ofFileAt: final) == file.sha256 {
+        if ModelStore.regularFileSize(at: final) == file.size,
+           try await Self.hashOffPool(final).finalize().hexString == file.sha256 {
             return
         }
         try Self.removeIfPresent(final)
@@ -117,7 +150,7 @@ public actor ModelDownloader {
         var hasher = SHA256()
         var length: Int64 = 0
         if let size = ModelStore.regularFileSize(at: partial), size <= file.size {
-            hasher = try Self.hasher(ofFileAt: partial)
+            hasher = try await Self.hashOffPool(partial)
             length = size
         } else {
             try Self.removeIfPresent(partial)
@@ -130,12 +163,16 @@ public actor ModelDownloader {
             (hasher, length) = try await transfer(file, of: component, to: partial, from: (hasher, length), meter: meter)
         }
 
-        let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
-        guard length == file.size, digest == file.sha256 else {
+        guard length == file.size, hasher.finalize().hexString == file.sha256 else {
             try? fileManager.removeItem(at: partial)
             throw DownloadError.hashMismatch(file: file.path)
         }
         try fileManager.moveItem(at: partial, to: final)
+        // The stream verified; the file on disk must still be the one that was streamed.
+        guard ModelStore.regularFileSize(at: final) == file.size else {
+            try? fileManager.removeItem(at: final)
+            throw DownloadError.hashMismatch(file: file.path)
+        }
     }
 
     /// Streams the rest of the file into `partial`, continuing from `start` (the hash and length of what it holds).
@@ -151,7 +188,7 @@ public actor ModelDownloader {
         defer { try? handle.close() }
         try handle.seekToEnd()
         let transfer = FileTransfer(handle: handle, hasher: hasher, length: length, limit: file.size, file: file.path,
-                                    meter: meter)
+                                    meter: meter, writeChunk: writeChunk)
         do {
             try await transfer.run(request, in: session)
             return transfer.state
@@ -191,8 +228,15 @@ public actor ModelDownloader {
         return hasher
     }
 
-    private static func sha256Hex(ofFileAt url: URL) throws -> String {
-        try hasher(ofFileAt: url).finalize().map { String(format: "%02x", $0) }.joined()
+    /// Hashes a file (up to several GB) on a detached utility task, off the actor and the caller's executor.
+    /// Cancelling the caller cancels the hashing.
+    private static func hashOffPool(_ url: URL) async throws -> SHA256 {
+        let work = Task.detached(priority: .utility) { try hasher(ofFileAt: url) }
+        return try await withTaskCancellationHandler {
+            try await work.value
+        } onCancel: {
+            work.cancel()
+        }
     }
 
     static func isOutOfSpace(_ error: Error) -> Bool {
@@ -204,190 +248,7 @@ public actor ModelDownloader {
     }
 }
 
-/// Reports the fraction of `total` bytes received, at most about ten times a second.
-final class ProgressMeter: @unchecked Sendable {
-    private let lock = NSLock()
-    private let total: Int64
-    private let report: @Sendable (Double) -> Void
-    private var done: Int64 = 0
-    private var lastReport: UInt64 = 0
-
-    init(total: Int64, report: @escaping @Sendable (Double) -> Void) {
-        self.total = total
-        self.report = report
-    }
-
-    func add(_ bytes: Int) {
-        lock.lock()
-        done += Int64(bytes)
-        let now = DispatchTime.now().uptimeNanoseconds
-        let due = now - lastReport >= 100_000_000
-        if due { lastReport = now }
-        let fraction = total > 0 ? min(1, Double(done) / Double(total)) : 1
-        lock.unlock()
-        if due { report(fraction) }
-    }
-
-    func finish() {
-        report(1)
-    }
-}
-
-/// One file's request: streams the body into the partial file and the hasher, and enforces the host policy.
-private final class FileTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private let handle: FileHandle
-    private let limit: Int64
-    private let file: String
-    private let meter: ProgressMeter
-    private let resumeOffset: Int64
-    private var hasher: SHA256
-    private var length: Int64
-    private var failure: Error?
-    private var cancelled = false
-    private var task: URLSessionDataTask?
-    private var continuation: CheckedContinuation<Void, Error>?
-
-    init(handle: FileHandle, hasher: SHA256, length: Int64, limit: Int64, file: String, meter: ProgressMeter) {
-        self.handle = handle
-        self.hasher = hasher
-        self.length = length
-        self.resumeOffset = length
-        self.limit = limit
-        self.file = file
-        self.meter = meter
-    }
-
-    var state: (SHA256, Int64) {
-        lock.lock()
-        defer { lock.unlock() }
-        return (hasher, length)
-    }
-
-    func run(_ request: URLRequest, in session: URLSession) async throws {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                lock.lock()
-                if cancelled {
-                    lock.unlock()
-                    continuation.resume(throwing: CancellationError())
-                    return
-                }
-                let task = session.dataTask(with: request)
-                task.delegate = self
-                self.task = task
-                self.continuation = continuation
-                lock.unlock()
-                task.resume()
-            }
-        } onCancel: {
-            lock.lock()
-            cancelled = true
-            let task = task
-            lock.unlock()
-            task?.cancel()
-        }
-    }
-
-    /// Records the first failure and stops the request. Call with the lock held.
-    private func fail(_ error: Error, _ task: URLSessionTask) {
-        if failure == nil { failure = error }
-        task.cancel()
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let url = request.url, ModelDownloader.isAllowed(url) else {
-            lock.lock()
-            fail(DownloadError.disallowedHost, task)
-            lock.unlock()
-            completionHandler(nil)
-            return
-        }
-        var next = request
-        next.setValue(nil, forHTTPHeaderField: "Authorization")
-        next.setValue(nil, forHTTPHeaderField: "Cookie")
-        next.httpShouldHandleCookies = false
-        next.setValue(task.originalRequest?.value(forHTTPHeaderField: "Range"), forHTTPHeaderField: "Range")
-        completionHandler(next)
-    }
-
-    /// Never answers an authentication challenge with a credential; server trust is checked the default way.
-    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
-            completionHandler(.performDefaultHandling, nil)
-        } else {
-            completionHandler(.cancelAuthenticationChallenge, nil)
-        }
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard failure == nil else { return completionHandler(.cancel) }
-        guard let http = response as? HTTPURLResponse, let url = http.url, ModelDownloader.isAllowed(url) else {
-            fail(DownloadError.disallowedHost, dataTask)
-            return completionHandler(.cancel)
-        }
-        switch http.statusCode {
-        case 206 where resumeOffset > 0 && Self.rangeStart(http) == resumeOffset:
-            completionHandler(.allow)
-        case 200:
-            // The server sent the whole file (it ignored or never got a Range): start the file again.
-            do {
-                try handle.truncate(atOffset: 0)
-                hasher = SHA256()
-                length = 0
-                completionHandler(.allow)
-            } catch {
-                fail(error, dataTask)
-                completionHandler(.cancel)
-            }
-        default:
-            fail(DownloadError.badStatus(http.statusCode), dataTask)
-            completionHandler(.cancel)
-        }
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard failure == nil else { return }
-        guard length + Int64(data.count) <= limit else {
-            // More bytes than the catalog size can never verify; stop before they fill the disk.
-            fail(DownloadError.hashMismatch(file: file), dataTask)
-            return
-        }
-        do {
-            try handle.write(contentsOf: data)
-        } catch {
-            fail(error, dataTask)
-            return
-        }
-        hasher.update(data: data)
-        length += Int64(data.count)
-        meter.add(data.count)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        lock.lock()
-        let continuation = continuation
-        self.continuation = nil
-        let outcome: Error? = failure ?? (cancelled ? CancellationError() : error)
-        lock.unlock()
-        if let outcome {
-            continuation?.resume(throwing: outcome)
-        } else {
-            continuation?.resume()
-        }
-    }
-
-    /// The first byte of a `Content-Range: bytes <start>-<end>/<total>` header.
-    private static func rangeStart(_ response: HTTPURLResponse) -> Int64? {
-        guard let value = response.value(forHTTPHeaderField: "Content-Range"), value.hasPrefix("bytes "),
-              let dash = value.firstIndex(of: "-") else { return nil }
-        return Int64(value[value.index(value.startIndex, offsetBy: 6)..<dash])
-    }
+extension SHA256.Digest {
+    /// Lowercase hex, as the catalog writes hashes.
+    var hexString: String { map { String(format: "%02x", $0) }.joined() }
 }
