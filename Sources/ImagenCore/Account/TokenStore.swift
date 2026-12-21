@@ -71,12 +71,15 @@ public struct KeychainAPI: Sendable {
 /// The token as one generic password (service `io.github.jozeta.imagen.huggingface`, account `token`), never
 /// synchronized through iCloud.
 ///
-/// It is kept in the data protection keychain, where `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` applies (usable
-/// only while the Mac is unlocked, never restored to another Mac), when the app's signature carries an application
-/// identifier. A build without one (`swift run`, an ad hoc or Developer ID build without a provisioning profile) gets
-/// `errSecMissingEntitlement` there; only then does the store fall back to the login keychain, where the accessibility
-/// attribute is ignored and macOS may ask for the keychain password when a rebuilt app reads an item an earlier build
-/// made.
+/// Where it is kept depends on the build. With an application identifier in the app's signature, it goes in the data
+/// protection keychain, where `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` applies (usable only while the Mac is
+/// unlocked, never moved to another Mac); saving updates the item in place, so a failed save keeps the old token, and
+/// an item an earlier build left in the login keychain is moved over when read and removed when saving. A build
+/// without one (`swift run`, an ad hoc or Developer ID build without a provisioning profile) gets
+/// `errSecMissingEntitlement` there and uses the login keychain instead, where that accessibility attribute doesn't
+/// apply and macOS may ask for the keychain password when a rebuilt app reads an earlier build's item. There every save
+/// deletes the item and adds a fresh one (never an update), so the token never goes into an item someone else planted
+/// with an access list of their choosing; a failed add there leaves no token. Remove deletes it from both keychains.
 public struct KeychainTokenStore: TokenStore {
     static let service = "io.github.jozeta.imagen.huggingface"
     static let account = "token"
@@ -97,46 +100,74 @@ public struct KeychainTokenStore: TokenStore {
         return query
     }
 
-    /// Runs a call in the data protection keychain, and again in the login keychain only when this build lacks the
-    /// entitlement for the first.
-    private func run<T>(_ call: (_ dataProtection: Bool) -> (OSStatus, T)) -> (OSStatus, T) {
-        let first = call(true)
-        return first.0 == errSecMissingEntitlement ? call(false) : first
+    private func copy(dataProtection: Bool) -> (OSStatus, Data?) {
+        var query = Self.itemQuery(dataProtection: dataProtection)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return api.copy(query)
     }
 
-    public func read() throws -> HuggingFaceToken? {
-        let (status, data) = run { dataProtection -> (OSStatus, Data?) in
-            var query = Self.itemQuery(dataProtection: dataProtection)
-            query[kSecReturnData as String] = true
-            query[kSecMatchLimit as String] = kSecMatchLimitOne
-            return api.copy(query)
-        }
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw KeychainError(status: status) }
+    private func add(_ data: Data, dataProtection: Bool) -> OSStatus {
+        var query = Self.itemQuery(dataProtection: dataProtection)
+        query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        query[kSecAttrLabel as String] = "imagen Hugging Face token"
+        query[kSecValueData as String] = data
+        return api.add(query)
+    }
+
+    private func remove(dataProtection: Bool) -> OSStatus {
+        api.delete(Self.itemQuery(dataProtection: dataProtection))
+    }
+
+    private static func token(_ data: Data?) -> HuggingFaceToken? {
         guard let data, let text = String(data: data, encoding: .utf8) else { return nil }
         return try? HuggingFaceToken(validating: text)
     }
 
-    /// Updates the item in place, or adds it when there is none: a failure never loses the token already stored.
+    public func read() throws -> HuggingFaceToken? {
+        let (status, data) = copy(dataProtection: true)
+        switch status {
+        case errSecSuccess:
+            return Self.token(data)
+        case errSecItemNotFound, errSecMissingEntitlement:
+            let (loginStatus, loginData) = copy(dataProtection: false)
+            if loginStatus == errSecItemNotFound { return nil }
+            guard loginStatus == errSecSuccess else { throw KeychainError(status: loginStatus) }
+            guard let token = Self.token(loginData) else { return nil }
+            // An earlier build's login keychain item moves to the data protection keychain when that one is usable.
+            if status == errSecItemNotFound, add(Data(token.value.utf8), dataProtection: true) == errSecSuccess {
+                _ = remove(dataProtection: false)
+            }
+            return token
+        default:
+            throw KeychainError(status: status)
+        }
+    }
+
     public func save(_ token: HuggingFaceToken) throws {
         let data = Data(token.value.utf8)
-        var (status, _) = run { dataProtection in
-            (api.update(Self.itemQuery(dataProtection: dataProtection), [kSecValueData as String: data]), ())
+        var status = api.update(Self.itemQuery(dataProtection: true), [kSecValueData as String: data])
+        if status == errSecItemNotFound { status = add(data, dataProtection: true) }
+        switch status {
+        case errSecSuccess:
+            _ = remove(dataProtection: false) // an earlier build's copy
+        case errSecMissingEntitlement:
+            // Login keychain: never update an item that may not be ours; replace it with a fresh one.
+            let removed = remove(dataProtection: false)
+            guard removed == errSecSuccess || removed == errSecItemNotFound else { throw KeychainError(status: removed) }
+            let added = add(data, dataProtection: false)
+            guard added == errSecSuccess else { throw KeychainError(status: added) }
+        default:
+            throw KeychainError(status: status)
         }
-        if status == errSecItemNotFound {
-            (status, _) = run { dataProtection in
-                var query = Self.itemQuery(dataProtection: dataProtection)
-                query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-                query[kSecAttrLabel as String] = "imagen Hugging Face token"
-                query[kSecValueData as String] = data
-                return (api.add(query), ())
-            }
-        }
-        guard status == errSecSuccess else { throw KeychainError(status: status) }
     }
 
     public func delete() throws {
-        let (status, _) = run { dataProtection in (api.delete(Self.itemQuery(dataProtection: dataProtection)), ()) }
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
+        let fromDataProtection = remove(dataProtection: true)
+        let fromLogin = remove(dataProtection: false)
+        for status in [fromDataProtection, fromLogin]
+        where status != errSecSuccess && status != errSecItemNotFound && status != errSecMissingEntitlement {
+            throw KeychainError(status: status)
+        }
     }
 }

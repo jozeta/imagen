@@ -3,26 +3,31 @@ import Security
 import XCTest
 @testable import ImagenCore
 
-/// The Keychain store's calls, made against a fake Keychain: unit tests never touch the real one.
+/// The Keychain store's calls, made against a fake Keychain: unit tests never touch the real one. "dp" is the data
+/// protection keychain, "login" the file-based login keychain.
 final class KeychainTokenStoreTests: XCTestCase {
     let fake = "hf_" + String(repeating: "Kc4", count: 9) // secret-scan:allow
+    let older = "hf_" + String(repeating: "Ol8", count: 9) // secret-scan:allow
 
-    func testSavingUpdatesAnExistingItemWithoutDeletingIt() throws {
+    func token(_ text: String) throws -> HuggingFaceToken { try HuggingFaceToken(validating: text) }
+
+    // MARK: - Data protection keychain available
+
+    func testSavingUpdatesAnExistingItemInPlace() throws {
         let keychain = FakeKeychain()
-        keychain.items[true] = Data("old".utf8)
-        let store = KeychainTokenStore(api: keychain.api)
-        try store.save(try HuggingFaceToken(validating: fake))
-        XCTAssertEqual(keychain.items[true], Data(fake.utf8))
-        XCTAssertFalse(keychain.calls.contains("delete"))
-        XCTAssertFalse(keychain.calls.contains("add"))
+        keychain.items[.dataProtection] = Data(older.utf8)
+        try KeychainTokenStore(api: keychain.api).save(try token(fake))
+        XCTAssertEqual(keychain.items[.dataProtection], Data(fake.utf8))
+        XCTAssertTrue(keychain.calls.contains("update:dp"))
+        XCTAssertFalse(keychain.calls.contains("delete:dp"))
+        XCTAssertFalse(keychain.calls.contains("add:dp"))
     }
 
     func testSavingAddsWhenThereIsNoItem() throws {
         let keychain = FakeKeychain()
         let store = KeychainTokenStore(api: keychain.api)
-        try store.save(try HuggingFaceToken(validating: fake))
-        XCTAssertEqual(keychain.calls, ["update", "add"])
-        XCTAssertEqual(keychain.items[true], Data(fake.utf8))
+        try store.save(try token(fake))
+        XCTAssertEqual(keychain.items[.dataProtection], Data(fake.utf8))
         XCTAssertEqual(keychain.lastAdd?[kSecAttrAccessible as String] as? String,
                        kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
         XCTAssertEqual(keychain.lastAdd?[kSecUseDataProtectionKeychain as String] as? Bool, true)
@@ -31,33 +36,81 @@ final class KeychainTokenStoreTests: XCTestCase {
 
     func testAFailedUpdateKeepsTheOldToken() throws {
         let keychain = FakeKeychain()
-        keychain.items[true] = Data("old".utf8)
+        keychain.items[.dataProtection] = Data(older.utf8)
         keychain.failUpdate = errSecInteractionNotAllowed
-        let store = KeychainTokenStore(api: keychain.api)
-        XCTAssertThrowsError(try store.save(try HuggingFaceToken(validating: fake)))
-        XCTAssertEqual(keychain.items[true], Data("old".utf8))
+        XCTAssertThrowsError(try KeychainTokenStore(api: keychain.api).save(try token(fake)))
+        XCTAssertEqual(keychain.items[.dataProtection], Data(older.utf8))
     }
 
-    func testWithoutTheEntitlementItFallsBackToTheLoginKeychain() throws {
+    func testSavingRemovesAnOldLoginKeychainCopy() throws {
         let keychain = FakeKeychain()
-        keychain.dataProtectionAvailable = false
+        keychain.items[.login] = Data(older.utf8)
+        try KeychainTokenStore(api: keychain.api).save(try token(fake))
+        XCTAssertEqual(keychain.items[.dataProtection], Data(fake.utf8))
+        XCTAssertNil(keychain.items[.login])
+    }
+
+    func testReadingMovesALoginKeychainItemIntoTheDataProtectionKeychain() throws {
+        let keychain = FakeKeychain()
+        keychain.items[.login] = Data(older.utf8)
         let store = KeychainTokenStore(api: keychain.api)
-        XCTAssertNil(try store.read())
-        try store.save(try HuggingFaceToken(validating: fake))
-        XCTAssertEqual(keychain.items[false], Data(fake.utf8))
-        XCTAssertNil(keychain.items[true])
-        XCTAssertEqual(try store.read()?.value, fake)
+        XCTAssertEqual(try store.read()?.value, older)
+        XCTAssertEqual(keychain.items[.dataProtection], Data(older.utf8))
+        XCTAssertNil(keychain.items[.login])
+        XCTAssertEqual(keychain.lastAdd?[kSecAttrAccessible as String] as? String,
+                       kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    }
+
+    func testDeletingRemovesTheItemFromBothKeychains() throws {
+        let keychain = FakeKeychain()
+        keychain.items[.dataProtection] = Data(fake.utf8)
+        keychain.items[.login] = Data(older.utf8)
+        let store = KeychainTokenStore(api: keychain.api)
         try store.delete()
-        XCTAssertNil(keychain.items[false])
-        XCTAssertNoThrow(try store.delete())
+        XCTAssertTrue(keychain.items.isEmpty)
+        XCTAssertNoThrow(try store.delete(), "nothing to delete is fine")
+    }
+
+    func testDeletingAnItemOnlyInTheLoginKeychain() throws {
+        let keychain = FakeKeychain()
+        keychain.items[.login] = Data(older.utf8)
+        try KeychainTokenStore(api: keychain.api).delete()
+        XCTAssertNil(keychain.items[.login])
     }
 
     func testOtherErrorsAreNotRetriedElsewhere() {
         let keychain = FakeKeychain()
         keychain.failCopy = errSecInteractionNotAllowed
+        XCTAssertThrowsError(try KeychainTokenStore(api: keychain.api).read())
+        XCTAssertEqual(keychain.calls, ["copy:dp"])
+    }
+
+    // MARK: - Without the entitlement (login keychain only)
+
+    func testWithoutTheEntitlementItUsesTheLoginKeychain() throws {
+        let keychain = FakeKeychain()
+        keychain.dataProtectionAvailable = false
         let store = KeychainTokenStore(api: keychain.api)
-        XCTAssertThrowsError(try store.read())
-        XCTAssertEqual(keychain.calls, ["copy"])
+        XCTAssertNil(try store.read())
+        try store.save(try token(fake))
+        XCTAssertEqual(keychain.items[.login], Data(fake.utf8))
+        XCTAssertNil(keychain.items[.dataProtection])
+        XCTAssertEqual(try store.read()?.value, fake)
+        try store.delete()
+        XCTAssertNil(keychain.items[.login])
+        XCTAssertNoThrow(try store.delete())
+    }
+
+    /// An item someone else put in the login keychain (with an access list of their choosing) is replaced by a fresh
+    /// one, never updated, so the token never goes into their item.
+    func testAPlantedLoginItemIsReplacedNotUpdated() throws {
+        let keychain = FakeKeychain()
+        keychain.dataProtectionAvailable = false
+        keychain.items[.login] = Data("planted".utf8)
+        try KeychainTokenStore(api: keychain.api).save(try token(fake))
+        XCTAssertFalse(keychain.calls.contains("update:login"))
+        XCTAssertEqual(Array(keychain.calls.filter { $0.hasSuffix(":login") }.suffix(2)), ["delete:login", "add:login"])
+        XCTAssertEqual(keychain.items[.login], Data(fake.utf8))
     }
 
     func testTheItemQueries() {
@@ -71,42 +124,47 @@ final class KeychainTokenStoreTests: XCTestCase {
     }
 }
 
-/// A Keychain in memory: one item per keychain kind (data protection or not), with failures on request.
+/// A Keychain in memory: one item per keychain, with failures on request. Calls are recorded as "<call>:dp|login".
 final class FakeKeychain: @unchecked Sendable {
-    var items: [Bool: Data] = [:]
+    enum Kind: Hashable { case dataProtection, login }
+
+    var items: [Kind: Data] = [:]
     var calls: [String] = []
     var dataProtectionAvailable = true
     var failUpdate: OSStatus?
     var failCopy: OSStatus?
     var lastAdd: [String: Any]?
 
-    private func kind(_ query: [String: Any]) -> Bool? {
-        let dataProtection = query[kSecUseDataProtectionKeychain as String] as? Bool == true
-        return dataProtection && !dataProtectionAvailable ? nil : dataProtection
+    private func kind(_ query: [String: Any]) -> Kind {
+        query[kSecUseDataProtectionKeychain as String] as? Bool == true ? .dataProtection : .login
+    }
+
+    /// Records the call; nil when the data protection keychain is used without the entitlement.
+    private func record(_ name: String, _ query: [String: Any]) -> Kind? {
+        let kind = kind(query)
+        calls.append("\(name):\(kind == .dataProtection ? "dp" : "login")")
+        return kind == .dataProtection && !dataProtectionAvailable ? nil : kind
     }
 
     var api: KeychainAPI {
         KeychainAPI(copy: { [self] query in
-            calls.append("copy")
+            guard let kind = record("copy", query) else { return (errSecMissingEntitlement, nil) }
             if let failCopy { return (failCopy, nil) }
-            guard let kind = kind(query) else { return (errSecMissingEntitlement, nil) }
             return items[kind].map { (errSecSuccess, $0) } ?? (errSecItemNotFound, nil)
         }, add: { [self] query in
-            calls.append("add")
+            guard let kind = record("add", query) else { return errSecMissingEntitlement }
             lastAdd = query
-            guard let kind = kind(query) else { return errSecMissingEntitlement }
+            guard items[kind] == nil else { return errSecDuplicateItem }
             items[kind] = query[kSecValueData as String] as? Data
             return errSecSuccess
         }, update: { [self] query, changes in
-            calls.append("update")
+            guard let kind = record("update", query) else { return errSecMissingEntitlement }
             if let failUpdate { return failUpdate }
-            guard let kind = kind(query) else { return errSecMissingEntitlement }
             guard items[kind] != nil else { return errSecItemNotFound }
             items[kind] = changes[kSecValueData as String] as? Data
             return errSecSuccess
         }, delete: { [self] query in
-            calls.append("delete")
-            guard let kind = kind(query) else { return errSecMissingEntitlement }
+            guard let kind = record("delete", query) else { return errSecMissingEntitlement }
             return items.removeValue(forKey: kind) == nil ? errSecItemNotFound : errSecSuccess
         })
     }
