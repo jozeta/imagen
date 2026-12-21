@@ -35,10 +35,18 @@ public enum ContentLimits {
         case refused(Reason)
     }
 
+    /// Judges both readings of invisible characters (removed: "nu\u{00AD}de" is "nude"; a space: "nude\u{200B}child"
+    /// is two words) and keeps the more severe verdict.
     public static func check(prompt: String, referencesHaveFace: Bool) -> Verdict {
-        let words = words(in: prompt)
+        let readings = [false, true].map { judge(prompt, referencesHaveFace: referencesHaveFace, spacingInvisibles: $0) }
+        if readings.contains(.refused(.minors)) { return .refused(.minors) }
+        return readings.first { $0 != .allowed } ?? .allowed
+    }
+
+    private static func judge(_ prompt: String, referencesHaveFace: Bool, spacingInvisibles: Bool) -> Verdict {
+        let words = words(in: prompt, spacingInvisibles: spacingInvisibles)
         guard sexual.matches(words) else { return .allowed }
-        if minors.matches(words) || mentionsMinorAge(tokens(in: prompt)) { return .refused(.minors) }
+        if minors.matches(words) || mentionsMinorAge(tokens(in: prompt, spacingInvisibles: spacingInvisibles)) { return .refused(.minors) }
         return referencesHaveFace ? .refused(.sexualContentWithPerson) : .allowed
     }
 
@@ -103,19 +111,27 @@ public enum ContentLimits {
     ])
 
     /// The prompt's words: folded like `folded(_:)`, split at anything that isn't a letter or digit.
-    static func words(in text: String) -> [String] {
-        folded(text).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    static func words(in text: String, spacingInvisibles: Bool = false) -> [String] {
+        folded(text, spacingInvisibles: spacingInvisibles)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
     }
 
     /// The text as it is matched: invisible characters removed, compatibility forms folded (NFKC, so full-width "１２"
     /// is "12"), every decimal digit as an ASCII one ("١٢" is "12"), then case, diacritics and width folded.
-    static func folded(_ text: String) -> String {
+    static func folded(_ text: String, spacingInvisibles: Bool = false) -> String {
+        // Invisible characters (soft hyphen, zero-width space, joiners) go first, removed ("nu\u{00AD}de" is "nude") or
+        // as a space ("nude\u{200B}child" is two words); `check` judges both.
+        var visible = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if !scalar.properties.isDefaultIgnorableCodePoint {
+                visible.append(scalar)
+            } else if spacingInvisibles {
+                visible.append(" ")
+            }
+        }
         var scalars = String.UnicodeScalarView()
-        // Invisible characters (soft hyphen, zero-width space, joiners) go first: "nu\u{00AD}de" is "nude".
-        let visible = String(String.UnicodeScalarView(text.unicodeScalars.filter {
-            !$0.properties.isDefaultIgnorableCodePoint
-        }))
-        for scalar in visible.precomposedStringWithCompatibilityMapping.unicodeScalars {
+        for scalar in String(visible).precomposedStringWithCompatibilityMapping.unicodeScalars {
             if scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue,
                let digit = Unicode.Scalar(48 + Int(value)) {
                 scalars.append(digit)
@@ -133,7 +149,7 @@ public enum ContentLimits {
         let phrases: [[String]]
 
         init(_ terms: [String]) {
-            let split = terms.map(ContentLimits.words(in:))
+            let split = terms.map { ContentLimits.words(in: $0) }
             words = Set(split.filter { $0.count == 1 }.map { $0[0] })
             phrases = split.filter { $0.count > 1 }
         }

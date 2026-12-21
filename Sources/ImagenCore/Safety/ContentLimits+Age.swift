@@ -11,12 +11,12 @@ extension ContentLimits {
     }
 
     /// The prompt's words folded like `words(in:)`, each marked with what comes before it.
-    static func tokens(in text: String) -> [Token] {
+    static func tokens(in text: String, spacingInvisibles: Bool = false) -> [Token] {
         var tokens: [Token] = []
         var word = ""
         var sawBreak = false
         var sawSpace = false
-        for scalar in folded(text).unicodeScalars {
+        for scalar in folded(text, spacingInvisibles: spacingInvisibles).unicodeScalars {
             if CharacterSet.alphanumerics.contains(scalar) {
                 word.unicodeScalars.append(scalar)
                 continue
@@ -79,14 +79,20 @@ extension ContentLimits {
             && startsRangeOfAges(rest, in: tokens, from: index + 1)
     }
 
-    /// Whether the number word right after `index` (no punctuation between) makes it part of a bigger number:
-    /// a round number ("quatre-vingts", "one hundred") or the unit that ends one ("dix-huit", "soixante-dix-sept").
+    /// Whether the number word right after `index` (no punctuation between) makes a real compound with it, one
+    /// language for both: a hundred after a unit ("one hundred", "nine hundred", "deux cents"), "quatre-vingt(s)", or
+    /// the unit that ends a bigger number ("dix-huit", "soixante-dix-sept"). Any other number after it ("twelve
+    /// twenty-year-olds") leaves it a minor's age.
     private static func beginsBiggerNumber(at index: Int, in tokens: [Token]) -> Bool {
         let next = index + 1
-        guard next < tokens.count, !tokens[next].afterBreak, let number = numberWords[tokens[next].word] else {
-            return false
+        guard next < tokens.count, !tokens[next].afterBreak, let number = numberWords[tokens[next].word],
+              let unit = numberWords[tokens[index].word] else { return false }
+        let shared = unit.languages.intersection(number.languages)
+        if number.value >= 100 {
+            return (1...9).contains(unit.value) && !shared.isDisjoint(with: [.english, .french])
         }
-        return number.value >= 20 || endsAdultNumber(number, at: next, in: tokens, plural: false)
+        if ["vingt", "vingts"].contains(tokens[next].word) { return tokens[index].word == "quatre" }
+        return number.value < 20 && endsAdultNumber(number, at: next, in: tokens, plural: false)
     }
 
     /// A number under 18 joined to a second number that has a year or age word: "12 and a 30 year old", "12-30 years
@@ -176,8 +182,11 @@ extension ContentLimits {
     static func withoutTrailingAgeWords(_ text: String) -> String {
         var chunks = text.split(separator: " ", omittingEmptySubsequences: false)
         while let last = chunks.last {
-            let lastWords = words(in: String(last))
-            guard lastWords.allSatisfy(isAgeTailWord) else { break }
+            // Only age words in both readings of invisible characters, like `check`.
+            let chunk = String(last)
+            guard [false, true].allSatisfy({ words(in: chunk, spacingInvisibles: $0).allSatisfy(isAgeTailWord) }) else {
+                break
+            }
             chunks.removeLast()
         }
         return chunks.joined(separator: " ")
@@ -351,7 +360,8 @@ extension ContentLimits {
             for (offset, word) in list.enumerated() { add(word, (offset + 2) * 10, language) }
         }
         add("vingts", 20, .french) // "quatre-vingts"
-        for (word, language) in [("hundred", Language.english), ("cent", .french), ("ciento", .spanish)] {
+        for (word, language) in [("hundred", Language.english), ("cent", .french), ("cents", .french),
+                                 ("ciento", .spanish)] {
             add(word, 100, language)
         }
         return values

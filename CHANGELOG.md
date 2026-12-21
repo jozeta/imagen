@@ -23,7 +23,7 @@ All notable changes to imagen are listed here, newest first.
   "ago" no longer lets through ages with "old" or across punctuation, words like "twelveyo" or "tolvårs" count, as do
   "aged 12", "im Alter von zwölf", halves ("two and a half years old") and full-width or other Unicode digits. Improve
   prompt no longer stops on "… 12 years" mid-stream when the next word is "ago", and waits for a half-streamed word
-  before judging it. Age lists ("ages 12 to 14", "12-30 years old") and invisible characters inside words are caught.
+  before judging it. Age lists ("ages 12 to 14", "12-30 years old") and invisible characters inside or between words are caught.
 - Generate and Improve prompt wait while files are still opening as reference images.
 - Reference images on a Mac whose recommended model isn't installed (for example only the 8-bit model on a 16 GB
   Mac) no longer stop with "size unavailable"; when a model has no larger measured size for reference work, the note
