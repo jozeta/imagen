@@ -57,12 +57,19 @@ final class ZipDirectoryTests: XCTestCase {
     }
 
     func testACraftedZipIsReadAsWritten() throws {
-        let entries = try ZipDirectory.entries(of: try zip(goodEntries(), comment: Data("a comment".utf8)))
+        let entries = try ZipDirectory.entries(of: try zip(goodEntries()))
         XCTAssertEqual(entries.count, 7)
         XCTAssertEqual(entries[0], ZipEntry(name: "\(top)/", isDirectory: true, unixMode: 0o040755, uncompressedSize: 0))
         XCTAssertEqual(entries[4].name, expected[0].path)
         XCTAssertEqual(entries[4].isDirectory, false)
         XCTAssertNoThrow(try check(goodEntries()))
+    }
+
+    /// A comment could hide a second end record that another reader might pick; the pinned zip has none.
+    func testAZipWithACommentIsRefused() throws {
+        XCTAssertThrowsError(try ZipDirectory.entries(of: try zip(goodEntries(), comment: Data("a comment".utf8)))) {
+            XCTAssertEqual($0 as? ArchiveError, .unreadable)
+        }
     }
 
     func testAnEntryFromANonUnixHostHasNoMode() throws {

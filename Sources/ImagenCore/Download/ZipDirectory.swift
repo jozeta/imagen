@@ -29,14 +29,13 @@ enum ArchiveError: Error, Equatable, Sendable {
 }
 
 /// A small reader for a zip's central directory: enough to check what an archive holds before `ditto` unpacks it.
-/// It takes only the plain format: no zip64, no encryption, one disk, stored or deflated entries.
+/// It takes only the plain format: no zip64, no encryption, one disk, no archive comment, stored or deflated entries.
 enum ZipDirectory {
     private static let endSignature: UInt32 = 0x0605_4b50
     private static let zip64LocatorSignature: UInt32 = 0x0706_4b50
     private static let centralSignature: UInt32 = 0x0201_4b50
     private static let localSignature: UInt32 = 0x0403_4b50
     private static let endRecordSize = 22
-    private static let maxCommentSize = 0xFFFF
 
     /// The entries of the zip at `url`, in directory order. Throws `ArchiveError.unreadable` for anything outside the
     /// plain format and `.unexpected("<n> entries")` for more than `maxEntries`.
@@ -122,32 +121,22 @@ enum ZipDirectory {
         let directoryOffset: Int
     }
 
-    /// The end-of-central-directory record: searched for in the last 64 KiB + 22 bytes, where its comment ends the file.
+    /// The end-of-central-directory record, which must be the file's last 22 bytes: a zip comment is refused, since one
+    /// could hold a second end record that another reader (`ditto`) might take instead. The pinned zip has none.
     private static func findEnd(_ reader: Reader) throws -> End {
-        let fileSize = reader.size
-        guard fileSize >= endRecordSize else { throw ArchiveError.unreadable }
-        let tailStart = max(0, fileSize - endRecordSize - maxCommentSize)
-        let tail = try reader.read(at: tailStart, count: fileSize - tailStart)
-        var position = tail.count - endRecordSize
-        while position >= 0 {
-            var cursor = Cursor(tail, at: position)
-            if cursor.u32() == endSignature {
-                let disk = cursor.u16(), directoryDisk = cursor.u16()
-                let onDisk = cursor.u16(), total = cursor.u16()
-                let size = cursor.u32(), offset = cursor.u32(), commentSize = cursor.u16()
-                if position + endRecordSize + Int(commentSize) == tail.count {
-                    let recordOffset = tailStart + position
-                    guard disk == 0, directoryDisk == 0, onDisk == total, total != 0xFFFF, size != 0xFFFF_FFFF,
-                          offset != 0xFFFF_FFFF, try !hasZip64Locator(reader, before: recordOffset),
-                          Int(offset) + Int(size) <= recordOffset else {
-                        throw ArchiveError.unreadable
-                    }
-                    return End(total: Int(total), directorySize: Int(size), directoryOffset: Int(offset))
-                }
-            }
-            position -= 1
+        let recordOffset = reader.size - endRecordSize
+        guard recordOffset >= 0 else { throw ArchiveError.unreadable }
+        var cursor = Cursor(try reader.read(at: recordOffset, count: endRecordSize))
+        let signature = cursor.u32()
+        let disk = cursor.u16(), directoryDisk = cursor.u16()
+        let onDisk = cursor.u16(), total = cursor.u16()
+        let size = cursor.u32(), offset = cursor.u32(), commentSize = cursor.u16()
+        guard signature == endSignature, commentSize == 0, disk == 0, directoryDisk == 0, onDisk == total,
+              total != 0xFFFF, size != 0xFFFF_FFFF, offset != 0xFFFF_FFFF,
+              try !hasZip64Locator(reader, before: recordOffset), Int(offset) + Int(size) <= recordOffset else {
+            throw ArchiveError.unreadable
         }
-        throw ArchiveError.unreadable
+        return End(total: Int(total), directorySize: Int(size), directoryOffset: Int(offset))
     }
 
     private static func hasZip64Locator(_ reader: Reader, before recordOffset: Int) throws -> Bool {
@@ -246,11 +235,10 @@ enum ZipDirectory {
     /// Little-endian reads over bytes whose length the caller has checked.
     private struct Cursor {
         private let data: Data
-        private var position: Int
+        private var position = 0
 
-        init(_ data: Data, at position: Int = 0) {
+        init(_ data: Data) {
             self.data = data.startIndex == 0 ? data : Data(data)
-            self.position = position
         }
 
         var remaining: Int { data.count - position }
