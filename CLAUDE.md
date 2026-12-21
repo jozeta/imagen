@@ -121,12 +121,15 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.
 - Gated models (catalog `needsAccount`) only with the user's own Hugging Face token: `Account/` holds
   `HuggingFaceToken` (validated `hf_` + 20–200 ASCII letters/digits, redacted descriptions), `TokenStore`
-  (`KeychainTokenStore`: data protection keychain, login keychain only on `errSecMissingEntitlement`; update in place;
-  `InMemoryTokenStore` for tests and screenshot runs), `HuggingFaceWhoAmI` (the Save check, no redirects) and
+  (`KeychainTokenStore` over `KeychainAPI`: data protection keychain with update-in-place; the login keychain only on
+  `errSecMissingEntitlement`, where each save deletes and adds a fresh item; delete clears both; `InMemoryTokenStore`
+  for tests and screenshot runs; every store call runs on the account's serial queue, off the main actor), `HuggingFaceWhoAmI` (the Save check, no redirects) and
   `HuggingFaceAccount` (`AppServices.account`; `.unknown` until `refresh()` reads the store off the main actor, never
   at launch; each Save/Remove is a new generation, so a late check changes nothing). `ModelDownloader` sends
   `Authorization: Bearer` only for a `needsAccount` variant and only to `https://huggingface.co`; `FileTransfer`
-  keeps it on a redirect only within huggingface.co; 401/403 there is `DownloadError.needsAccess(repo:)`. Unit tests
+  keeps it on a redirect only within huggingface.co; a 401/403 from huggingface.co there is `DownloadError.needsAccess(repo:)`, or `.needsSignIn` when no token
+  could be read; from the CDN it stays `.badStatus`. The default download session is ephemeral (no cache, cookies or
+  credentials). Unit tests
   never touch the real Keychain or network; the token never goes to defaults, files, logs or error text.
   The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading: at download
   and when a models folder is first used (`ModelCheck`); the `.imagen-complete` marker stamps each verified file's size
