@@ -49,8 +49,9 @@ model files, no sampler settings, no account.
   full size; a 24-megapixel photo stays 24 megapixels.
 - **Automatic setup:** detects your Mac's memory, chooses the model and image size that fit, and downloads the
   model the first time it's needed, after showing its size and licence.
-- **Memory guard:** checks free memory before every job. If the usual size won't fit, it uses a smaller model or
-  size (and says so), or stops with a message, instead of slowing your Mac to a crawl.
+- **Memory guard:** checks free memory before every job. If the usual size won't fit, it first unloads the model
+  kept from the previous image, then uses a smaller size or, after that, a smaller model (and says so), or stops
+  with a message, instead of slowing your Mac to a crawl.
 - **History** of the images you made, **Settings**, and an **About** window with the version and licences.
 - Dark (default) or light theme, keyboard shortcuts for everything, VoiceOver labels.
 
@@ -250,7 +251,7 @@ The imagen code is MIT-licensed. Each model has its own licence, which imagen sh
 - Automatic model setup: the model and sizes are picked from your Mac's memory and downloaded after asking, with
   the size and licence shown first.
 - Memory guard, history, Settings (folders, theme, models on disk, tier), About, `--version`.
-- Packaged as a signed, notarized DMG.
+- Packaged as a signed, notarized DMG (built with scripts/release.sh).
 
 Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 

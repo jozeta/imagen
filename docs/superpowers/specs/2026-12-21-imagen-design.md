@@ -117,8 +117,9 @@ hardware** (owner decision 2026-12-21). The 8-bit transformer comes from a singl
 is new 8-bit downloads failing.
 
 **Memory guard** (my call): before loading, check free memory against the catalog's measured peak
-for that variant, task kind and work size. If it won't fit, step down a variant, then a work size
-(1024 → 768 → 512), or stop with a clear message. Never swap the Mac to a crawl. A hidden
+for that variant, task kind and work size. If it won't fit, use a smaller work size first
+(… → 1024 → 768 → 512), then a smaller variant, or stop with a clear message. A model still loaded from the
+previous job is released and free memory read again before anything is stepped down. Never swap the Mac to a crawl. A hidden
 "force tier" setting lets the Small and Medium choices be tested on the owner's 64 GB M5 Pro.
 Real low-memory behaviour stays unverified until someone runs it on a 16 GB Mac.
 

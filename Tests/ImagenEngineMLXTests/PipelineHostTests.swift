@@ -127,6 +127,45 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertEqual(factory.made.count, 1)
     }
 
+    func testReleaseMemoryUnloadsTheLoadedPipelineAndTheNextRunReloads() async throws {
+        let models = try EngineTestModels(self)
+        let factory = FakeFactory()
+        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
+
+        await host.releaseMemory() // nothing loaded yet: nothing to do
+        _ = try await host.run(models.request(.text), progress: { _ in })
+        await host.releaseMemory()
+        await host.releaseMemory()
+
+        XCTAssertEqual(factory.pipelines[0].unloads, 1)
+        _ = try await host.run(models.request(.text), progress: { _ in })
+        XCTAssertEqual(factory.made.count, 2)
+    }
+
+    /// A job deciding right after another was cancelled sees the memory once that job's unload has finished.
+    func testReleaseMemoryWaitsForTheRunningJob() async throws {
+        let models = try EngineTestModels(self)
+        let factory = FakeFactory(loadingOpen: false)
+        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
+        let released = Values()
+
+        let job = Task { try await host.run(models.request(.text), progress: { _ in }) }
+        try await factory.waitUntilGenerating()
+        let release = Task {
+            await host.releaseMemory()
+            released.append(1)
+        }
+        while await host.waitingCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(released.all, [], "must wait for the run in progress")
+        job.cancel()
+        factory.loading.open()
+        await XCTAssertThrowsCancellation(try await job.value)
+        await release.value
+
+        XCTAssertEqual(released.all, [1])
+        XCTAssertEqual(factory.pipelines[0].unloads, 2, "the cancelled run's own unloads; nothing left loaded to release")
+    }
+
     func testRunsNeverOverlap() async throws {
         let models = try EngineTestModels(self)
         let factory = FakeFactory(stepDelay: .milliseconds(20))

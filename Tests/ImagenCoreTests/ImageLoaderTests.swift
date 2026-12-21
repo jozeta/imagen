@@ -84,6 +84,30 @@ final class ImageLoaderTests: XCTestCase {
         XCTAssertEqual(outcome.error, .notAnImage)
     }
 
+    func testThumbnailIsScaledDownWithinTheLimits() throws {
+        let url = try fixtures.write(fixtures.solid(width: 400, height: 200), as: .png, name: "a.png")
+        let thumbnail = try XCTUnwrap(ImageLoader.thumbnail(url, maxPixelSize: 100))
+        XCTAssertEqual([thumbnail.width, thumbnail.height], [100, 50])
+        XCTAssertNil(ImageLoader.thumbnail(url, maxPixelSize: 100, maxBytes: 10))
+        XCTAssertNil(ImageLoader.thumbnail(url, maxPixelSize: 100, maxPixels: 1000))
+    }
+
+    func testThumbnailOfAnythingButARegularImageFileIsNil() throws {
+        let folder = fixtures.folder.appendingPathComponent("photos.png", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertNil(ImageLoader.thumbnail(folder, maxPixelSize: 100))
+        XCTAssertNil(ImageLoader.thumbnail(fixtures.folder.appendingPathComponent("missing.png"), maxPixelSize: 100))
+
+        let fifo = fixtures.folder.appendingPathComponent("pipe.png")
+        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
+        let done = expectation(description: "thumbnail returns")
+        Thread.detachNewThread {
+            XCTAssertNil(ImageLoader.thumbnail(fifo, maxPixelSize: 100))
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+    }
+
     func testRejectsMissingFile() {
         let url = fixtures.folder.appendingPathComponent("missing.png")
         XCTAssertThrowsError(try ImageLoader.load(url)) { XCTAssertEqual($0 as? ImageLoadError, .unreadable) }

@@ -209,7 +209,7 @@ final class StudioStateTests: XCTestCase {
             .prompt(.empty), .prompt(.tooLong(max: 1000)),
             .selection(.unsupportedMac), .selection(.featureUnavailable(.replace)),
             .memory(neededBytes: 12 * gib + gib / 2, availableBytes: 3 * gib),
-            .sizeUnavailable, .mask(.empty), .missingSource, .downloadDeclined,
+            .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask(.empty), .missingSource, .downloadDeclined,
             .download(.notEnoughDisk(needed: 8_200_000_000, available: 1)), .download(.hashMismatch(file: "raw-file.bin")),
             .download(.badStatus(503)), .download(.disallowedHost), .download(.cancelled), .download(.network("raw-net")),
             .engine("raw-engine"), .composite, .save("raw-save"), .cancelled,
@@ -217,7 +217,8 @@ final class StudioStateTests: XCTestCase {
         for error in errors {
             // Exhaustive on purpose: a new JobError case doesn't compile here until it is given a message.
             switch error {
-            case .prompt, .selection, .memory, .sizeUnavailable, .mask, .missingSource, .downloadDeclined, .download,
+            case .prompt, .selection, .memory, .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask, .missingSource,
+                 .downloadDeclined, .download,
                  .engine, .composite, .save, .cancelled:
                 let message = StudioState.message(for: error)
                 XCTAssertFalse(message.isEmpty, "\(error)")
@@ -241,6 +242,9 @@ final class StudioStateTests: XCTestCase {
         XCTAssertEqual(StudioState.message(for: .engine("x")), "Something went wrong while making the image. Try again.")
         XCTAssertEqual(StudioState.message(for: .sizeUnavailable), "This size isn't available on this Mac yet.")
         XCTAssertEqual(StudioState.message(for: .missingSource), "Open an image first.")
+        XCTAssertEqual(StudioState.message(for: .imageTooSmall), "This image is too small to edit (at least 64 × 64 pixels).")
+        XCTAssertEqual(StudioState.message(for: .areaTooThin),
+                       "This area is too long and thin to edit here. Brush a slightly larger area and try again.")
         XCTAssertEqual(StudioState.message(for: .composite), "Something went wrong while making the image. Try again.")
         XCTAssertEqual(StudioState.message(for: .save("x")),
                        "The image couldn't be saved. Check that the output folder exists and has free space.")

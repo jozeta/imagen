@@ -61,9 +61,10 @@ struct StudioView: View {
         Binding(get: { state.pendingConsent }, set: { if $0 == nil { state.answerConsent(false) } })
     }
 
-    /// What is still missing: components shared with an installed variant aren't downloaded again.
+    /// What is still missing: components shared with an installed variant aren't downloaded again, and a stopped
+    /// download resumes from what it already has.
     private func bytesToDownload(_ variant: ModelVariant) -> Int64 {
-        max(0, services.catalog.downloadSize(of: variant) - services.store.installedSize(variant, in: services.catalog))
+        services.store.bytesToDownload(variant, in: services.catalog)
     }
 
     #if DEBUG

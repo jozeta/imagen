@@ -59,7 +59,7 @@ runtime. It has no account, no login, no token, no telemetry and no server of it
 | A crafted image exploiting the image decoder | Size limits before decoding (300 MB, 100 MP), regular files only, the OS decoder (ImageIO) rather than our own parser |
 | Prompts or images leaving the Mac | No telemetry, analytics or crash reporting; the only requests are model downloads, which carry no user data |
 | Prompts shared by accident inside an image | Each PNG stores its prompt, profile and style, model and seed in its metadata, so a result can be traced and made again; the README says so, for users who strip metadata before sharing |
-| A model that doesn't fit in memory | The memory guard checks free memory against measured peaks and steps down the model, then the size, or stops with a message |
+| A model that doesn't fit in memory | The memory guard checks free memory against measured peaks and uses a smaller size first, then a smaller model, or stops with a message |
 | A forged or corrupt history or settings file | History that can't be read is moved aside and starts empty; a stored folder that isn't an absolute path, or a stored tier that can't be read, is ignored (the tier falls back to Automatic) |
 
 Out of scope: an attacker who can already write to the user's files. Installed model files are checked by revision

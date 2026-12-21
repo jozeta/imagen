@@ -151,11 +151,43 @@ final class MLXSmokeTests: XCTestCase {
         }
     }
 
+    /// Two Create jobs back to back on one engine (the first one's model stays loaded): the second must not be made
+    /// smaller when the first wasn't. Logs the free memory each decision reads. Tier: `IMAGEN_FORCED_TIER` (default medium).
+    func testTwoCreateJobsBackToBackKeepTheirSize() async throws {
+        let tier = environment["IMAGEN_FORCED_TIER"].flatMap(MemoryTier.init(rawValue:)) ?? .medium
+        let probe = LoggingProbe()
+        let engine = LoggingEngine(MLXImageEngine())
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("imagen-two-jobs-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: work) }
+        let runner = try makeRunner(engine: engine, tier: tier, work: work, memory: probe)
+
+        var steppedDown: [Bool] = []
+        for (index, prompt) in ["a red apple on a wooden table", "a lighthouse on a rocky coast at dusk"].enumerated() {
+            print("two-jobs: job \(index + 1) starts")
+            let events = EventLog()
+            let started = Date()
+            let url = try await runner.run(JobRequest(task: .create, style: .standard, prompt: prompt, seed: 1),
+                                           confirmDownload: { _ in false }, events: { events.append($0) })
+            let image = try ImageLoader.load(url)
+            let stepped = events.all.contains { if case .steppedDown = $0 { return true } else { return false } }
+            steppedDown.append(stepped)
+            print(String(format: "two-jobs: job %d done in %.1f s, %d × %d, stepped down: %@", index + 1,
+                         Date().timeIntervalSince(started), image.width, image.height, stepped ? "yes" : "no"))
+        }
+        if steppedDown[0] == false {
+            XCTAssertFalse(steppedDown[1], "the second job was made smaller than the first")
+        }
+    }
+
     private func makeRunner(engine: ImageEngine, tier: MemoryTier, work: URL) throws -> JobRunner {
+        try makeRunner(engine: engine, tier: tier, work: work, memory: SystemMemoryProbe())
+    }
+
+    private func makeRunner(engine: ImageEngine, tier: MemoryTier, work: URL, memory: MemoryProbe) throws -> JobRunner {
         let store = ModelStore(root: modelsRoot)
         let outputFolder = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true)
-        return JobRunner(catalog: .bundled, memory: SystemMemoryProbe(), chosenTier: tier,
+        return JobRunner(catalog: .bundled, memory: memory, chosenTier: tier,
                          downloader: ModelDownloader(store: store), store: store, engine: engine,
                          outputFolder: outputFolder, history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
@@ -215,4 +247,41 @@ final class GPUSelfCheckTests: XCTestCase {
                           "GPU tests are opt-in: set IMAGEN_MLX_TESTS=1")
         XCTAssertTrue(GPUSelfCheck.run())
     }
+}
+
+/// This Mac's free memory, printed at every read.
+private struct LoggingProbe: MemoryProbe {
+    private let system = SystemMemoryProbe()
+    var physicalMemory: UInt64 { system.physicalMemory }
+
+    func availableMemory() -> UInt64 {
+        let bytes = system.availableMemory()
+        print(String(format: "two-jobs: availableMemory() = %.2f GiB", Double(bytes) / Double(1 << 30)))
+        return bytes
+    }
+}
+
+/// Forwards to the real engine and prints when the memory guard asks it to release its model.
+private struct LoggingEngine: ImageEngine {
+    let engine: ImageEngine
+    init(_ engine: ImageEngine) { self.engine = engine }
+
+    func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
+        print("two-jobs: engine runs \(request.variant.id) at \(request.width) × \(request.height)")
+        return try await engine.run(request, progress: progress)
+    }
+
+    func releaseMemory() async {
+        print("two-jobs: releaseMemory()")
+        await engine.releaseMemory()
+    }
+}
+
+/// Thread-safe list of a job's events.
+private final class EventLog: @unchecked Sendable { // guarded by `lock`
+    private let lock = NSLock()
+    private var events: [JobEvent] = []
+
+    var all: [JobEvent] { lock.withLock { events } }
+    func append(_ event: JobEvent) { lock.withLock { events.append(event) } }
 }

@@ -64,6 +64,35 @@ final class CompositorTests: XCTestCase {
         XCTAssertEqual(crop, CGRect(x: 0, y: 0, width: 40, height: 50))
     }
 
+    func testCropRectPadsTheShortSideOfAStrokeAlongTheBottomEdge() {
+        let image = CGSize(width: 4000, height: 3000)
+        let stroke = CGRect(x: 200, y: 2990, width: 3000, height: 10)
+        let crop = Compositor.cropRect(maskBounds: stroke, imageSize: image)
+        XCTAssertTrue(CGRect(origin: .zero, size: image).contains(crop))
+        XCTAssertTrue(crop.contains(stroke))
+        XCTAssertGreaterThanOrEqual(crop.height, crop.width / 4)
+        XCTAssertEqual(crop.maxY, 3000)
+        // 3000 is no multiple of 16, so only the far edge is unaligned.
+        for value in [crop.minX, crop.minY, crop.width] {
+            XCTAssertEqual(Int(value) % 16, 0)
+        }
+    }
+
+    func testCropRectPadsATallThinStrokeSideways() {
+        let image = CGSize(width: 4000, height: 3000)
+        let stroke = CGRect(x: 0, y: 100, width: 8, height: 2800)
+        let crop = Compositor.cropRect(maskBounds: stroke, imageSize: image)
+        XCTAssertTrue(crop.contains(stroke))
+        XCTAssertEqual(crop.minX, 0)
+        XCTAssertGreaterThanOrEqual(crop.width, crop.height / 4)
+    }
+
+    func testCropRectCannotPadBeyondAThinImage() {
+        let image = CGSize(width: 4000, height: 100)
+        let crop = Compositor.cropRect(maskBounds: CGRect(x: 0, y: 40, width: 4000, height: 20), imageSize: image)
+        XCTAssertEqual(crop, CGRect(x: 0, y: 0, width: 4000, height: 100))
+    }
+
     func testModelSizeKeepsAspectAndMultipleOf16() {
         let size = Compositor.modelSize(for: CGSize(width: 1600, height: 800), side: 1024)
         XCTAssertEqual(Int(size.width) % 16, 0)

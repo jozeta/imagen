@@ -86,8 +86,7 @@ public actor ModelDownloader {
     public func download(_ variant: ModelVariant, catalog: ModelCatalog,
                          progress: @escaping @Sendable (Double) -> Void) async throws {
         let needed = catalog.components(of: variant).filter { !store.isInstalled($0) }
-        let remaining = needed.flatMap { component in component.files.map { remainingBytes($0, of: component) } }
-            .reduce(0, +)
+        let remaining = store.bytesToDownload(variant, in: catalog)
         if !needed.isEmpty {
             let required = remaining + Self.diskMargin
             let available = diskSpace(store.root)
@@ -144,13 +143,6 @@ public actor ModelDownloader {
     }
 
     // MARK: - Components and files
-
-    private func remainingBytes(_ file: ModelFile, of component: ModelComponent) -> Int64 {
-        if ModelStore.regularFileSize(at: store.fileURL(file, of: component)) == file.size { return 0 }
-        guard let partial = ModelStore.regularFileSize(at: store.partialURL(file, of: component)),
-              partial <= file.size else { return file.size }
-        return file.size - partial
-    }
 
     private func install(_ component: ModelComponent, meter: ProgressMeter) async throws {
         // A marker left from another revision must not make a half-replaced component count as installed.

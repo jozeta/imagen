@@ -12,20 +12,25 @@ public enum Compositor {
     static let minimumCrop: CGFloat = 64
     static let alignment: CGFloat = 16
 
-    /// The crop around the mask: bounds grown by `margin × longer side` on every side (and to at least 64×64), clamped to the
-    /// image, then rounded outward to multiples of 16. Where the image size is not a multiple of 16 (or is under 64) on a side,
-    /// the crop is clamped to the image edge on that side, so only the far edge can be unaligned.
+    /// The crop around the mask: bounds grown by `margin × longer side` on every side, clamped to the image, its short side
+    /// widened to at least a quarter of its long side (and both to at least 64) where the image allows, then rounded outward
+    /// to multiples of 16. A long, thin crop would otherwise need its short side scaled up past the model's pixel budget.
+    /// Where the image size is not a multiple of 16 (or is under 64) on a side, the crop is clamped to the image edge on that
+    /// side, so only the far edge can be unaligned.
     public static func cropRect(maskBounds: CGRect, imageSize: CGSize, margin: CGFloat = 0.25) -> CGRect {
         let grow = margin * max(maskBounds.width, maskBounds.height)
         let rect = maskBounds.insetBy(dx: -grow, dy: -grow)
-        let horizontal = axis(low: rect.minX, high: rect.maxX, limit: imageSize.width)
-        let vertical = axis(low: rect.minY, high: rect.maxY, limit: imageSize.height)
+        let clamped = rect.intersection(CGRect(origin: .zero, size: imageSize))
+        let shortest = clamped.isNull ? 0 : max(clamped.width, clamped.height) / 4
+        let horizontal = axis(low: rect.minX, high: rect.maxX, limit: imageSize.width, shortest: shortest)
+        let vertical = axis(low: rect.minY, high: rect.maxY, limit: imageSize.height, shortest: shortest)
         return CGRect(x: horizontal.low, y: vertical.low, width: horizontal.high - horizontal.low, height: vertical.high - vertical.low)
     }
 
-    private static func axis(low rawLow: CGFloat, high rawHigh: CGFloat, limit: CGFloat) -> (low: CGFloat, high: CGFloat) {
+    private static func axis(low rawLow: CGFloat, high rawHigh: CGFloat, limit: CGFloat,
+                             shortest: CGFloat) -> (low: CGFloat, high: CGFloat) {
         var low = max(0, rawLow), high = min(limit, rawHigh)
-        let minimum = min(minimumCrop, limit)
+        let minimum = min(max(minimumCrop, shortest), limit)
         if high - low < minimum {
             let centre = (low + high) / 2
             low = max(0, min(centre - minimum / 2, limit - minimum))

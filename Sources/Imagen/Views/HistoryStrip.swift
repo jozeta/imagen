@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import ImagenCore
 import SwiftUI
 
@@ -64,13 +63,8 @@ private struct Thumbnail: View {
             }
     }
 
+    /// Under the same file checks and limits as opening an image: a history file may have been replaced since.
     private nonisolated static func thumbnail(of url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 192,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        ImageLoader.thumbnail(url, maxPixelSize: 192)
     }
 }

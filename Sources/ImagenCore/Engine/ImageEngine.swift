@@ -40,4 +40,8 @@ public struct EngineRequest: Sendable {
 /// `CancellationError`), and return an image of `width` × `height`. They never download anything.
 public protocol ImageEngine: Sendable {
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage
+
+    /// Frees the model an engine keeps loaded between runs (the memory guard's peaks are for a fresh load, which
+    /// already counts the weights). Waits for a run in progress, including a cancelled run's unload, to finish first.
+    func releaseMemory() async
 }

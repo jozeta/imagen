@@ -49,12 +49,14 @@ public enum SelectionError: Error, Equatable {
 
 public enum ModelSelector {
     /// (style, task, memory tier) → variant, fallbacks, work kind and maximum side. Variants missing from the
-    /// catalog or not supporting the task are skipped; when none remains the feature is unavailable.
-    public static func select(style: Style, task: ImageTask, tier: MemoryTier,
+    /// catalog or not supporting the task are skipped; when none remains the feature is unavailable. `kind` is the
+    /// task's own unless given (`JobRequest.workKind`: Remove by name runs as an instruct edit).
+    public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, tier: MemoryTier,
                               catalog: ModelCatalog) throws -> Selection {
+        let kind = kind ?? task.workKind
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
-              let maxSide = WorkSizes.maxSide(tier: tier, kind: task.workKind, style: style) else {
+              let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: style) else {
             throw SelectionError.unsupportedMac
         }
         let usable = WorkSizes.variantLadder[...top].reversed().compactMap { id in
@@ -62,6 +64,6 @@ public enum ModelSelector {
         }
         guard let preferred = usable.first else { throw SelectionError.featureUnavailable(task) }
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()),
-                         kind: task.workKind, maxSide: maxSide)
+                         kind: kind, maxSide: maxSide)
     }
 }

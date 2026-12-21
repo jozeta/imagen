@@ -21,7 +21,10 @@ extension JobRunnerTests {
 
         _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
-        XCTAssertEqual(probe.reads, 2)
+        // Read before the download, after it, and again after releasing the engine's loaded model.
+        XCTAssertEqual(probe.reads, 3)
+        let releases = await engine.releases
+        XCTAssertEqual(releases, 1)
         XCTAssertTrue(recorder.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@1536", from: "flux2-klein-4b-bf16@2048")))
         let sentRequests = await engine.requests
         let sent = try XCTUnwrap(sentRequests.first)
@@ -234,7 +237,7 @@ extension JobRunnerTests {
         try install("flux2-klein-4b-bf16", in: fixture)
         let engine = FakeEngine()
         let (runner, history) = makeRunner(fixture, engine: engine)
-        await assertJobError(.sizeUnavailable) {
+        await assertJobError(.imageTooSmall) {
             try await runner.run(JobRequest(task: .instruct, style: .art, prompt: "make it night",
                                             source: Self.solid(50, 50, red: 0, green: 1, blue: 0))) { _ in }
         }
@@ -243,6 +246,21 @@ extension JobRunnerTests {
         let items = await history.all()
         XCTAssertTrue(items.isEmpty)
         XCTAssertEqual(outputFiles(fixture), [])
+    }
+
+    func testAnAreaTooLongAndThinForTheModelIsRefusedBeforeTheEngineRuns() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine)
+        // A 4000 × 64 strip: scaled up to 256 px high for the model it would be 16000 px wide, over the pixel budget.
+        let stroke = BrushStroke(points: [CGPoint(x: 0, y: 32), CGPoint(x: 4000, y: 32)], radius: 20, erases: false)
+        await assertJobError(.areaTooThin) {
+            try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a fence",
+                                            source: Self.solid(4000, 64, red: 0, green: 1, blue: 0), strokes: [stroke])) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
     }
 
     func testPixelArtJobIsCancelledWithoutSavingAnything() async throws {

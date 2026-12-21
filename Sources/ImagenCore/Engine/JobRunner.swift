@@ -26,6 +26,12 @@ public struct JobRequest: Sendable {
         self.removeTarget = removeTarget
         self.seed = seed
     }
+
+    /// The kind of model work, which decides the memory peak: Remove with an object name is an instruct edit of the
+    /// crop (see `EditInput`), every other task its own kind.
+    public var workKind: WorkKind {
+        task == .remove && ProfilePreset.removeInstructionTarget(removeTarget) != nil ? .instruct : task.workKind
+    }
 }
 
 /// What a running job reports, in order.
@@ -46,6 +52,10 @@ public enum JobError: Error, Equatable {
     case memory(neededBytes: Int64, availableBytes: Int64)
     /// No size of this work was measured for this Mac's models, so the memory guard can't judge it.
     case sizeUnavailable
+    /// The image to edit is under `Compositor.minimumSourceSide` pixels on a side.
+    case imageTooSmall
+    /// The area to edit is so long and thin that scaling its short side up for the model exceeds the pixel budget.
+    case areaTooThin
     case mask(MaskError)
     /// An edit was asked for without an image to edit.
     case missingSource
@@ -129,11 +139,12 @@ public actor JobRunner {
                                                     removeTarget: request.removeTarget)
         let edit = try await Self.offActor { try EditInput(request) }
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
-        let selection = try ModelSelector.select(style: request.style, task: request.task, tier: tier, catalog: catalog)
+        let selection = try ModelSelector.select(style: request.style, task: request.task, kind: request.workKind,
+                                                 tier: tier, catalog: catalog)
 
-        var plan = try decide(selection, events: events)
+        var plan = try await decide(selection, events: events)
         if try await install(plan.variant, confirm: confirm, events: events) {
-            plan = try recheck(plan, of: selection, events: events)
+            plan = try await recheck(plan, of: selection, events: events)
         }
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
@@ -154,9 +165,8 @@ public actor JobRunner {
     }
 
     /// Reads free memory right before deciding, so the decision reflects the moment the model would load.
-    private func decide(_ selection: Selection, events: @Sendable (JobEvent) -> Void) throws -> LoadPlan {
-        let available = Int64(clamping: memory.availableMemory())
-        switch MemoryGuard.decide(selection, availableBytes: available) {
+    private func decide(_ selection: Selection, events: @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
+        switch await guarded(selection) {
         case let .load(plan):
             return plan
         case let .steppedDown(plan, from):
@@ -173,13 +183,22 @@ public actor JobRunner {
         "\(plan.variant.id)@\(plan.side)"
     }
 
+    /// The guard's decision on the memory free now. The engine may still hold the previous job's model (the peaks
+    /// are for a fresh load and already count the weights), so when the preferred plan doesn't fit, the engine
+    /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again.
+    private func guarded(_ selection: Selection) async -> MemoryDecision {
+        let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()))
+        if case .load = decision { return decision }
+        await engine.releaseMemory()
+        return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()))
+    }
+
     /// After a download (which can take a long time) free memory is read again and the guard re-run for the
     /// downloaded variant only, at the same or smaller sides: it never switches to a variant that isn't installed.
     private func recheck(_ plan: LoadPlan, of selection: Selection,
-                         events: @Sendable (JobEvent) -> Void) throws -> LoadPlan {
-        let available = Int64(clamping: memory.availableMemory())
+                         events: @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
         let installed = Selection(preferred: plan.variant, fallbacks: [], kind: selection.kind, maxSide: plan.side)
-        switch MemoryGuard.decide(installed, availableBytes: available) {
+        switch await guarded(installed) {
         case .load:
             return plan
         case let .steppedDown(smaller, _):
@@ -262,10 +281,10 @@ private struct EditInput {
         guard let source = request.source else { throw JobError.missingSource }
         // Too little image to edit sensibly (the model needs at least 256 px, so smaller crops are scaled up, but not from nothing).
         guard source.width >= Compositor.minimumSourceSide, source.height >= Compositor.minimumSourceSide else {
-            throw JobError.sizeUnavailable
+            throw JobError.imageTooSmall
         }
         self.source = source
-        instructOnCrop = request.task == .remove && ProfilePreset.removeInstructionTarget(request.removeTarget) != nil
+        instructOnCrop = request.task == .remove && request.workKind == .instruct
         mask = request.task == .instruct ? nil
             : try Mask.render(request.strokes, size: CGSize(width: source.width, height: source.height))
     }
@@ -287,7 +306,7 @@ private struct EditInput {
         let crop = Compositor.cropRect(maskBounds: bounds, imageSize: imageSize)
         // A crop under 256 px is scaled up for the model; the patch is scaled back down to the crop when blended.
         guard let size = Compositor.upscaledForModel(Compositor.modelSize(for: crop.size, side: side), side: side) else {
-            throw JobError.sizeUnavailable
+            throw JobError.areaTooThin
         }
         guard let image = source.cropping(to: crop).flatMap({ Scaler.rgba($0, size: size) }),
               let cropMask = mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {

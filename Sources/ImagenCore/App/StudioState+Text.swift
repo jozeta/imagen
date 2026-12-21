@@ -21,6 +21,10 @@ public extension StudioState {
                 + "\(gigabytes(available, unit: gib)) GB is free. Quit other apps and try again."
         case .sizeUnavailable:
             return "This size isn't available on this Mac yet."
+        case .imageTooSmall:
+            return "This image is too small to edit (at least 64 × 64 pixels)."
+        case .areaTooThin:
+            return "This area is too long and thin to edit here. Brush a slightly larger area and try again."
         case .mask(.empty):
             return "Brush over the part you want to change first."
         case .missingSource:

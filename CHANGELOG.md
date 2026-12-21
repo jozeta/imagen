@@ -4,6 +4,14 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- Free memory is checked again after the model kept from the previous image is unloaded, so a second image is no
+  longer made smaller than the first for no reason. Remove with an object name is checked against its own, larger
+  memory need.
+- Small edits are scaled up for the model instead of refused; images under 64 × 64 pixels are refused with a clear
+  message, and so are areas too long and thin to edit. A long, thin brushed area gets more surrounding image.
+- Remove in the Photo profile keeps a photographic fill.
+- The download question shows only what is still missing, counting a stopped download's progress.
+- History previews are read under the same file checks and size limits as opening an image.
 - Pixel art images are finished into real square pixels.
 - Stopping an image is more robust: a cancel before the model has loaded no longer loads it first, and a job
   cancelled right after it starts keeps the models folder locked until it has really stopped.

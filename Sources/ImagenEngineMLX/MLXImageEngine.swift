@@ -22,6 +22,10 @@ public struct MLXImageEngine: ImageEngine {
             try await host.run(request, progress: progress)
         }
     }
+
+    public func releaseMemory() async {
+        await host.releaseMemory()
+    }
 }
 
 /// Drives one `Flux2Pipeline`, set up as the engine spike's "How the app feeds the package" section says.

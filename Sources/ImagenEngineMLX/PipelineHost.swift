@@ -51,6 +51,15 @@ actor PipelineHost {
         return image
     }
 
+    /// Unloads the loaded pipeline, if any, once the run in progress (and a cancelled run's unload) has finished.
+    func releaseMemory() async {
+        await acquire()
+        defer { release() }
+        guard let previous = loaded else { return }
+        loaded = nil
+        await previous.pipeline.unload()
+    }
+
     private static func generate(_ request: EngineRequest, on pipeline: PipelineDriving, cancel: CancelSignal,
                                  progress: @escaping StepProgress) async throws -> CGImage {
         let generation = Generation(prompt: request.prompt, width: request.width, height: request.height,

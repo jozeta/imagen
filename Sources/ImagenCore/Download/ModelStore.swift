@@ -64,6 +64,22 @@ public struct ModelStore: Sendable {
         catalog.components(of: variant).filter(isInstalled).flatMap(\.files).reduce(0) { $0 + $1.size }
     }
 
+    /// Bytes still to download for the variant: its components that aren't installed, less the bytes their `.partial`
+    /// files already hold (a download resumes from them) and files already in place (kept if they verify).
+    public func bytesToDownload(_ variant: ModelVariant, in catalog: ModelCatalog) -> Int64 {
+        catalog.components(of: variant).filter { !isInstalled($0) }
+            .flatMap { component in component.files.map { remainingBytes($0, of: component) } }
+            .reduce(0, +)
+    }
+
+    /// A partial file larger than the file is started again, so it counts in full.
+    func remainingBytes(_ file: ModelFile, of component: ModelComponent) -> Int64 {
+        if Self.regularFileSize(at: fileURL(file, of: component)) == file.size { return 0 }
+        guard let partial = Self.regularFileSize(at: partialURL(file, of: component)),
+              partial <= file.size else { return file.size }
+        return file.size - partial
+    }
+
     /// Bytes `delete` would free: the variant's installed components that no other installed variant uses.
     public func freedSize(_ variant: ModelVariant, in catalog: ModelCatalog) -> Int64 {
         let shared = sharedComponentIDs(of: variant, in: catalog)

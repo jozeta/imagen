@@ -91,8 +91,10 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 - Only models that download from Hugging Face without an account or token (no gated models in M1).
   The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading.
 - The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
-- Memory guard: never load a model that won't fit in free memory; step down a variant, then a work size
-  (1024 → 768 → 512), or stop with a message. Work sizes per tier: small 768, medium 1024, large
+- Memory guard: never load a model that won't fit in free memory; use a smaller work size first
+  (… → 1024 → 768 → 512), then a smaller variant, or stop with a message. Peaks are for a fresh load, so when the
+  preferred plan doesn't fit, `ImageEngine.releaseMemory()` frees the model kept from the previous job and the guard
+  decides again. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; lettering styles (Text, Logo / icon, Sticker,
   Poster) 1024 max everywhere. Style presets never name artists, characters, studios or brands (a test checks).
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
@@ -109,7 +111,8 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 Låda Glass 2.6.0 (`~/Desktop/code/tools/design`, preview: `design/preview.html` there): dark frosted
 glass is the main theme, light the alternative, compact density. Use its `lg-` components and
 tokens instead of new styles; don't edit the vendored copy (update it when `claude-check` says it's
-old). UI must stay responsive (no sideways scrolling at 375 px) and keyboard accessible.
+old). UI must stay responsive (no sideways scrolling at 375 px) and keyboard accessible. The minimum window is
+900 × 600 (sidebar, canvas and prompt bar need it; this is a native Mac app, not a web page).
 
 ## Working agreements
 

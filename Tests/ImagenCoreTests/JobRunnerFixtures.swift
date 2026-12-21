@@ -14,16 +14,26 @@ actor FakeEngine: ImageEngine {
     }
 
     private let mode: Mode
+    /// Free memory this engine's loaded model takes up, like the pipeline `PipelineHost` keeps between runs.
+    private let memory: ResidentMemory?
     private(set) var requests: [EngineRequest] = []
+    private(set) var releases = 0
 
-    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0)) {
+    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil) {
         self.mode = mode
+        self.memory = memory
     }
 
     var started: Bool { !requests.isEmpty }
 
+    func releaseMemory() async {
+        releases += 1
+        memory?.unload()
+    }
+
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
         requests.append(request)
+        memory?.load()
         progress(0.5)
         switch mode {
         case let .solid(red, green, blue):
@@ -91,6 +101,25 @@ final class QueueProbe: MemoryProbe, @unchecked Sendable {
     }
 }
 
+/// Free memory that drops while the fake engine keeps a model loaded and comes back when it releases it.
+final class ResidentMemory: MemoryProbe, @unchecked Sendable { // guarded by `lock`
+    let physicalMemory: UInt64
+    private let free: UInt64
+    private let resident: UInt64
+    private let lock = NSLock()
+    private var loaded = false
+
+    init(physicalMemory: UInt64, free: UInt64, resident: UInt64) {
+        self.physicalMemory = physicalMemory
+        self.free = free
+        self.resident = resident
+    }
+
+    func availableMemory() -> UInt64 { lock.withLock { loaded ? free - resident : free } }
+    func load() { lock.withLock { loaded = true } }
+    func unload() { lock.withLock { loaded = false } }
+}
+
 /// A `JobRunner` with the test's download answer, so the tests can call `run(_:events:)`.
 struct TestRunner: Sendable {
     let runner: JobRunner
@@ -131,7 +160,8 @@ extension XCTestCase {
         let historyFile: URL
     }
 
-    func makeFixture(peaks: Bool = true) throws -> Fixture {
+    /// `instructExtra` is added to every instruct peak, so instruct work needs more memory than a Replace of the same side.
+    func makeFixture(peaks: Bool = true, instructExtra: Int64 = 0) throws -> Fixture {
         let root = try DownloadFixtures.temporaryRoot(self)
         var components: [ModelComponent] = []
         var variants: [ModelVariant] = []
@@ -144,7 +174,9 @@ extension XCTestCase {
                                                          files: [DownloadFixtures.file(name, content: data)]))
             let factor = Int64(4000 + 2000 * index)
             let measured = peaks ? WorkKind.allCases.flatMap { kind in
-                [512, 768, 1024, 1536, 2048].map { PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor) }
+                [512, 768, 1024, 1536, 2048].map {
+                    PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0))
+                }
             } : []
             variants.append(ModelVariant(id: id, displayName: id, quantization: [.q4, .q8, .bf16][index], licence: "Apache-2.0",
                                          licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: ["c-\(id)"],

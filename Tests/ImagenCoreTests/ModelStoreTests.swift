@@ -109,6 +109,28 @@ final class ModelStoreTests: XCTestCase {
         XCTAssertEqual(store.installedSize(q4Variant, in: catalog), Int64(weights.count + 2 * config.count))
     }
 
+    func testBytesToDownloadSkipsInstalledPartsAndPartialBytes() throws {
+        let (catalog, parts) = try sharedCatalog()
+        let store = ModelStore(root: try Fixture.temporaryRoot(self))
+        let q4Variant = try XCTUnwrap(catalog.variant(id: "q4"))
+        XCTAssertEqual(store.bytesToDownload(q4Variant, in: catalog), catalog.downloadSize(of: q4Variant))
+
+        // The shared transformer is installed; 5 bytes of the text encoder are already in its partial file.
+        try Fixture.install(parts["transformer-bf16"]!, contents: [weights], in: store)
+        let encoder = store.directory(for: parts["te-4bit"]!)
+        try FileManager.default.createDirectory(at: encoder, withIntermediateDirectories: true)
+        try config.prefix(5).write(to: encoder.appendingPathComponent("m.safetensors.partial"))
+        XCTAssertEqual(store.bytesToDownload(q4Variant, in: catalog), Int64(config.count + config.count - 5))
+
+        // A partial larger than the file is started again, so it counts in full.
+        try (config + config).write(to: encoder.appendingPathComponent("m.safetensors.partial"))
+        XCTAssertEqual(store.bytesToDownload(q4Variant, in: catalog), Int64(2 * config.count))
+
+        try Fixture.install(parts["vae"]!, contents: [config], in: store)
+        try Fixture.install(parts["te-4bit"]!, contents: [config], in: store)
+        XCTAssertEqual(store.bytesToDownload(q4Variant, in: catalog), 0)
+    }
+
     func testDeleteKeepsSharedComponents() throws {
         let (catalog, parts) = try sharedCatalog()
         let store = ModelStore(root: try Fixture.temporaryRoot(self))
