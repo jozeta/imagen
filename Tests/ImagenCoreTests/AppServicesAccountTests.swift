@@ -77,7 +77,8 @@ extension AppServicesTests {
         let (fixture, gated) = try gatedFixture()
         let services = makeServices(fixture, account: try await signedInAccount())
         XCTAssertNotEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
-        XCTAssertNil(services.account.remove())
+        let removed = await services.account.remove()
+        XCTAssertNil(removed)
         XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
         XCTAssertThrowsError(try services.download(gated)) { XCTAssertEqual($0 as? SettingsError, .needsAccount) }
     }

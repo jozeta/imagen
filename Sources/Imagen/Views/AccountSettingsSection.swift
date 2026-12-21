@@ -17,11 +17,7 @@ struct AccountSettingsSection: View {
                               + "token is enough.") {
             LGSettingsRow("Account", description: account.statusText) {
                 if account.isSignedIn {
-                    Button("Remove") {
-                        actions += 1
-                        message = account.remove()
-                        tokenText = ""
-                    }
+                    Button("Remove", action: remove)
                     .buttonStyle(.lg(.danger))
                     .accessibilityLabel("Remove the Hugging Face token")
                     .accessibilityHint("Deletes the token from this Mac's Keychain")
@@ -31,8 +27,12 @@ struct AccountSettingsSection: View {
                           description: "Create one on huggingface.co under Settings → Access Tokens.") {
                 HStack(spacing: LadaGlass.Spacing.s) {
                     SecureField("hf_…", text: $tokenText)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .font(LadaGlass.Typography.body)
+                        .padding(.horizontal, LadaGlass.Spacing.m)
+                        .padding(.vertical, LadaGlass.Spacing.s)
                         .frame(width: 180)
+                        .lgSurface(cornerRadius: LadaGlass.Radius.control)
                         .disabled(account.isChecking)
                         .onSubmit(save)
                         .accessibilityLabel("Hugging Face access token")
@@ -52,6 +52,17 @@ struct AccountSettingsSection: View {
                 SettingsMessage(text: message)
                     .padding(.vertical, LadaGlass.Spacing.s)
             }
+        }
+    }
+
+    private func remove() {
+        actions += 1
+        let mine = actions
+        Task { @MainActor in
+            let result = await account.remove()
+            guard mine == actions else { return }
+            message = result
+            if result == nil { tokenText = "" }
         }
     }
 

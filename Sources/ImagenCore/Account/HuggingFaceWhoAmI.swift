@@ -27,7 +27,10 @@ public enum HuggingFaceWhoAmI {
         return URLSession(configuration: config)
     }
 
-    public static func check(_ token: HuggingFaceToken, session: URLSession = makeSession()) async -> Result {
+    /// `session` is for tests; without one, the check makes its own and invalidates it when done.
+    public static func check(_ token: HuggingFaceToken, session given: URLSession? = nil) async -> Result {
+        let session = given ?? makeSession()
+        defer { if given == nil { session.finishTasksAndInvalidate() } }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
         request.httpShouldHandleCookies = false
         request.setValue("Bearer \(token.value)", forHTTPHeaderField: "Authorization")

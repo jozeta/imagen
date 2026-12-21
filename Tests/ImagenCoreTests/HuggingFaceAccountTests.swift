@@ -143,7 +143,8 @@ final class HuggingFaceAccountTests: XCTestCase {
         let store = InMemoryTokenStore()
         let account = HuggingFaceAccount(store: store) { _ in .accepted(name: "someone") }
         _ = await account.save(fake)
-        XCTAssertNil(account.remove())
+        let removed = await account.remove()
+        XCTAssertNil(removed)
         XCTAssertNil(try store.read())
         XCTAssertEqual(account.status, .signedOut)
         XCTAssertNil(account.tokenProvider())
@@ -154,12 +155,48 @@ final class HuggingFaceAccountTests: XCTestCase {
         let message = await account.save(fake)
         XCTAssertEqual(message, HuggingFaceAccount.keychainMessage)
         XCTAssertEqual(account.status, .signedOut)
-        XCTAssertEqual(account.remove(), HuggingFaceAccount.keychainMessage)
+        let removed = await account.remove()
+        XCTAssertEqual(removed, HuggingFaceAccount.keychainMessage)
         await account.refresh()
         XCTAssertEqual(account.status, .signedOut, "an unreadable store sends no token, so it counts as signed out")
     }
 
     // MARK: - Launch and races
+
+    func testTheStoreIsNeverUsedOnTheMainThread() async throws {
+        let store = ThreadRecordingTokenStore()
+        let account = HuggingFaceAccount(store: store) { _ in .accepted(name: nil) }
+        await account.refresh()
+        _ = await account.save(fake)
+        let removed = await account.remove()
+        XCTAssertEqual(removed, nil)
+        let failing = HuggingFaceAccount(store: store) { _ in .accepted(name: nil) }
+        store.failWrites = true
+        _ = await failing.save(fake)
+        let failedRemoval = await failing.remove()
+        XCTAssertEqual(failedRemoval, HuggingFaceAccount.keychainMessage)
+        XCTAssertFalse(store.calls.isEmpty)
+        XCTAssertFalse(store.calls.contains { $0.onMain }, "\(store.calls)")
+    }
+
+    /// A read that started before a save's write must not show "signed out" after the write.
+    func testARefreshDuringASaveDoesNotUndoIt() async throws {
+        let store = SlowReadTokenStore()
+        let gate = CheckGate()
+        let account = HuggingFaceAccount(store: store) { _ in await gate.wait() }
+        let saving = Task { await account.save(fake) }
+        await gate.waitUntilCalled()
+        let refreshing = Task { await account.refresh() }
+        while store.readStarted.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
+        await gate.release(.accepted(name: "someone"))
+        try await Task.sleep(for: .milliseconds(50))
+        store.finishRead.signal()
+        let message = await saving.value
+        await refreshing.value
+        XCTAssertNil(message)
+        XCTAssertEqual(try store.inner.read()?.value, fake)
+        XCTAssertEqual(account.status, .signedIn(name: "someone"))
+    }
 
     func testLaunchDoesNotReadTheStore() async throws {
         let store = CountingTokenStore()
@@ -181,7 +218,8 @@ final class HuggingFaceAccountTests: XCTestCase {
         let saving = Task { await account.save(fake) }
         await gate.waitUntilCalled()
         XCTAssertTrue(account.isChecking)
-        XCTAssertNil(account.remove())
+        let removed = await account.remove()
+        XCTAssertNil(removed)
         XCTAssertFalse(account.isChecking)
         await gate.release(.accepted(name: "late"))
         _ = await saving.value
@@ -213,10 +251,15 @@ final class HuggingFaceAccountTests: XCTestCase {
         let refreshing = Task { await account.refresh() }
         // Not a blocking wait: the refresh task needs the main actor to start its read.
         while store.readStarted.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
-        XCTAssertNil(account.remove())
+        // The Remove waits behind the read on the store's queue; let the read finish after the Remove was asked for.
+        let removing = Task { await account.remove() }
+        try await Task.sleep(for: .milliseconds(50))
         store.finishRead.signal()
+        let removed = await removing.value
         await refreshing.value
+        XCTAssertNil(removed)
         XCTAssertEqual(account.status, .signedOut)
+        XCTAssertNil(try store.inner.read())
     }
 
     func testAFailedSaveShowsWhatIsReallyStored() async throws {
@@ -232,93 +275,5 @@ final class HuggingFaceAccountTests: XCTestCase {
         var text = ""
         dump(value, to: &text)
         return text
-    }
-}
-
-/// Counts whoami checks.
-actor CheckCounter {
-    private(set) var calls = 0
-    func count() { calls += 1 }
-}
-
-/// A store whose every operation fails, as a locked or broken Keychain does.
-struct FailingTokenStore: TokenStore {
-    struct Failure: Error {}
-    func read() throws -> HuggingFaceToken? { throw Failure() }
-    func save(_ token: HuggingFaceToken) throws { throw Failure() }
-    func delete() throws { throw Failure() }
-}
-
-/// Counts reads of an in-memory store.
-final class CountingTokenStore: TokenStore, @unchecked Sendable {
-    let inner = InMemoryTokenStore()
-    private let lock = NSLock()
-    private var count = 0
-    var reads: Int { lock.withLock { count } }
-    func read() throws -> HuggingFaceToken? {
-        lock.withLock { count += 1 }
-        return try inner.read()
-    }
-    func save(_ token: HuggingFaceToken) throws { try inner.save(token) }
-    func delete() throws { try inner.delete() }
-}
-
-/// A store whose reads block until `finishRead` is signalled.
-final class SlowReadTokenStore: TokenStore, @unchecked Sendable {
-    let inner = InMemoryTokenStore()
-    let readStarted = DispatchSemaphore(value: 0)
-    let finishRead = DispatchSemaphore(value: 0)
-    func read() throws -> HuggingFaceToken? {
-        let token = try inner.read()
-        readStarted.signal()
-        finishRead.wait()
-        return token
-    }
-    func save(_ token: HuggingFaceToken) throws { try inner.save(token) }
-    func delete() throws { try inner.delete() }
-}
-
-/// A store that reads but refuses to save (as a Keychain that fails to update).
-final class ReadOnlyTokenStore: TokenStore, @unchecked Sendable {
-    struct Failure: Error {}
-    let inner = InMemoryTokenStore()
-    func read() throws -> HuggingFaceToken? { try inner.read() }
-    func save(_ token: HuggingFaceToken) throws { throw Failure() }
-    func delete() throws { try inner.delete() }
-}
-
-/// A checker that waits until the test releases it with a result.
-actor CheckGate {
-    private var waiting: CheckedContinuation<HuggingFaceWhoAmI.Result, Never>?
-    private var calledWaiters: [CheckedContinuation<Void, Never>] = []
-    private var called = false
-
-    func wait() async -> HuggingFaceWhoAmI.Result {
-        called = true
-        calledWaiters.forEach { $0.resume() }
-        calledWaiters = []
-        return await withCheckedContinuation { waiting = $0 }
-    }
-
-    func waitUntilCalled() async {
-        if called { return }
-        await withCheckedContinuation { calledWaiters.append($0) }
-    }
-
-    func release(_ result: HuggingFaceWhoAmI.Result) {
-        waiting?.resume(returning: result)
-        waiting = nil
-    }
-}
-
-/// The first check waits on the gate; later ones answer at once with the name "second".
-actor SlowFirstChecker {
-    let gate: CheckGate
-    private var calls = 0
-    init(gate: CheckGate) { self.gate = gate }
-    func check(_ token: HuggingFaceToken) async -> HuggingFaceWhoAmI.Result {
-        calls += 1
-        if calls == 1 { return await gate.wait() }
-        return .accepted(name: "second")
     }
 }

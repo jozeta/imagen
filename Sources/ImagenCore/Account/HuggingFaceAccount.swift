@@ -9,7 +9,9 @@ import Observation
 /// in" with no request. The token is checked with Hugging Face only when the user presses Save.
 ///
 /// Every Save and Remove starts a new generation: a check or a read that finishes after a newer Save or Remove changes
-/// nothing, so a Remove pressed while a Save is checking stays removed.
+/// nothing, so a Remove pressed while a Save is checking stays removed. Store calls (the Keychain) never run on the main
+/// actor: they run one at a time, in the order they were asked for, on a serial queue; a read that started before a
+/// write finished is dropped.
 @MainActor @Observable public final class HuggingFaceAccount {
     public enum Status: Equatable, Sendable {
         /// The store hasn't been read yet.
@@ -35,6 +37,9 @@ import Observation
     @ObservationIgnored private let check: Check
     /// Bumped by every Save and Remove; a check or read from an older generation is dropped.
     @ObservationIgnored private var generation = 0
+    /// Bumped after every write to the store; a read that started before one is dropped.
+    @ObservationIgnored private var writes = 0
+    @ObservationIgnored private let queue = DispatchQueue(label: "io.github.jozeta.imagen.token-store", qos: .userInitiated)
 
     /// Reads the stored token for each download that needs it (never kept in this object). Called off the main actor.
     public nonisolated let tokenProvider: @Sendable () -> String?
@@ -65,10 +70,9 @@ import Observation
 
     /// Reads the store off the main actor and shows what it holds (no request). An account name from Save stays.
     public func refresh() async {
-        let started = generation
-        let store = store
-        let stored = await Task.detached(priority: .userInitiated) { (try? store.read()) != nil }.value
-        guard started == generation else { return }
+        let started = (generation, writes)
+        let stored = await isStored()
+        guard started == (generation, writes) else { return }
         if !stored {
             status = .signedOut
         } else if !isSignedIn {
@@ -91,39 +95,59 @@ import Observation
         case .rejected:
             return Self.rejectedMessage
         case let .accepted(name):
-            return keep(token, as: .signedIn(name: name)) ? nil : Self.keychainMessage
+            return await keep(token, as: .signedIn(name: name), generation: mine) ? nil : Self.keychainMessage
         case .unreachable:
-            return keep(token, as: .signedIn(name: nil)) ? Self.unreachableMessage : Self.keychainMessage
+            return await keep(token, as: .signedIn(name: nil), generation: mine) ? Self.unreachableMessage
+                : Self.keychainMessage
         }
     }
 
     /// Deletes the stored token, and drops a check still running. Returns the message to show, nil when it worked.
-    public func remove() -> String? {
+    public func remove() async -> String? {
         generation += 1
+        let mine = generation
         isChecking = false
-        do {
-            try store.delete()
-            status = .signedOut
+        let store = store
+        let removed = await onStore { (try? store.delete()) != nil }
+        writes += 1
+        if removed {
+            if mine == generation { status = .signedOut }
             return nil
-        } catch {
-            settleFromStore()
-            return Self.keychainMessage
         }
+        await settleFromStore(generation: mine)
+        return Self.keychainMessage
     }
 
-    private func keep(_ token: HuggingFaceToken, as signedIn: Status) -> Bool {
-        do {
-            try store.save(token)
-            status = signedIn
+    /// Writes the token; on success shows `signedIn` unless a newer Save or Remove came meanwhile.
+    private func keep(_ token: HuggingFaceToken, as signedIn: Status, generation mine: Int) async -> Bool {
+        let store = store
+        let saved = await onStore { (try? store.save(token)) != nil }
+        writes += 1
+        if saved {
+            if mine == generation { status = signedIn }
             return true
-        } catch {
-            settleFromStore()
-            return false
         }
+        await settleFromStore(generation: mine)
+        return false
     }
 
-    /// After a failed write: shows what the store really holds (a user action, so reading here is fine).
-    private func settleFromStore() {
-        status = (try? store.read()) == nil ? .signedOut : .signedIn(name: nil)
+    /// After a failed write: shows what the store really holds.
+    private func settleFromStore(generation mine: Int) async {
+        let stored = await isStored()
+        guard mine == generation else { return }
+        status = stored ? .signedIn(name: nil) : .signedOut
+    }
+
+    /// Whether the store holds a token (an unreadable store counts as none: no token would be sent).
+    private func isStored() async -> Bool {
+        let store = store
+        return await onStore { (try? store.read()) != nil }
+    }
+
+    /// Runs a store call on the serial queue, off the main actor, after every call asked for before it.
+    private func onStore<T: Sendable>(_ call: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: call()) }
+        }
     }
 }
