@@ -80,7 +80,7 @@ model files, no sampler settings, no account needed.
   16 GB Macs are supported but not yet tested on real hardware.
 - macOS 15 or newer. Building from source needs Xcode 16 or newer (Swift 6.0 or newer).
 - Disk space for the model: 8.3 to 12.2 GB, depending on your Mac's memory (see the table), plus 1 GB free while
-  it downloads.
+  it downloads (27.0 GB for the optional FLUX.2 Klein 9B).
 
 imagen uses FLUX.2 Klein 4B (Apache-2.0) from Black Forest Labs in one of three variants. Settings → Models
 recommends the one for your Mac's memory (any of them can be downloaded):
@@ -98,6 +98,21 @@ to 1024×1024 on every Mac, because larger sizes garble
 the letters. Replace and Remove work on the brushed area at these sizes and blend the result into the full-size
 photo. Extend works on the grown picture at these sizes (its longer side) and scales the result to the photo's own
 scale. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
+
+**Optional: FLUX.2 Klein 9B.** A larger model from Black Forest Labs, under the FLUX Non-Commercial licence. Hugging
+Face gives it only to a signed-in account that accepted its terms, so it is never the recommended model and shows
+"Needs account" in Settings → Models (see [How to](#how-to): use a model that needs a Hugging Face account). Both
+variants use the Qwen3-8B text encoder (8-bit) and the same image sizes as the table above:
+
+| Model | Listed for | Download | Notes |
+|---|---|---|---|
+| FLUX.2 Klein 9B (8-bit) | Medium and up (24 GB or more) | 27.0 GB | downloads the full-precision weights and makes them 8-bit when it loads |
+| FLUX.2 Klein 9B (bf16) | Large and up (48 GB or more) | 27.0 GB | the same files as the 8-bit one, used at full precision |
+
+Once installed, a 9B model is used instead of 4B on a tier it's listed for (the bf16 one first on Large and up); on
+other Macs it's only a last resort. Its memory use is an estimate for now ("Memory use estimated" in Settings →
+Models), set on the safe side, so the memory guard often makes 9B images smaller than 4B ones or uses an installed
+4B model instead, until its real peaks are measured.
 
 ## Installation
 
@@ -169,7 +184,8 @@ Settings (Command-comma) has two tabs.
 |---|---|---|
 | This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
-| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for ("Memory use estimated" under it while a model's memory use is an estimate, as for
+FLUX.2 Klein 9B), and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
 
@@ -313,7 +329,8 @@ original** returns to the image and mask you started from. Every result is saved
 size, description and reference images back in Generate Image), **Edit this** and **Show in Finder**.
 
 **Use a model that needs a Hugging Face account.** Some models are only given to people who have accepted their
-terms on Hugging Face. They show "Needs account" in Settings → Models. To download one:
+terms on Hugging Face: FLUX.2 Klein 9B (8-bit and bf16) are. They show "Needs account" in Settings → Models. To
+download one:
 
 1. Sign in on [huggingface.co](https://huggingface.co) (or make a free account) and open your **Settings → Access
    Tokens**. Create a token: a fine-grained token with only "Read access to contents of all public gated repos you can
@@ -321,7 +338,9 @@ terms on Hugging Face. They show "Needs account" in Settings → Models. To down
 2. In imagen, open Settings (Command-comma) → **General** → **Hugging Face account**, paste the token and press
    **Save**. It says "Signed in as <your name>".
 3. Open the model's page on Hugging Face (the model's row in Settings → Models links its licence; after a refused
-   download, **Open model page** opens it) and accept its terms there.
+   download, **Open model page** opens it) and accept its terms there. For FLUX.2 Klein 9B that is
+   [huggingface.co/black-forest-labs/FLUX.2-klein-9B](https://huggingface.co/black-forest-labs/FLUX.2-klein-9B): agree
+   to the FLUX Non-Commercial licence (access is granted at once).
 4. Press **Download** in Settings → Models. If Hugging Face still refuses ("This model needs you to accept its terms
    on Hugging Face. Open the model page, accept, then try again."), press **Open model page**, accept, and download
    again.
@@ -329,8 +348,8 @@ terms on Hugging Face. They show "Needs account" in Settings → Models. To down
 **Manage models.** Open Settings (Command-comma) → **Models**. Each model shows what it's for, its features, size and
 recommended memory. **Download** fetches one; **Remove…** deletes one after asking (parts another installed model
 uses stay), and the features that need it turn off until you download a model again. When several models are
-installed, each image uses the one recommended for this Mac if it's there, else the best installed one the memory
-guard allows. To keep models elsewhere (an external disk), choose another **Models folder** under General; move the
+installed, each image uses an installed FLUX.2 Klein 9B listed for this Mac first, then the one recommended for
+this Mac if it's there, else the best installed one the memory guard allows. To keep models elsewhere (an external disk), choose another **Models folder** under General; move the
 files yourself if you want to keep them.
 
 **See the version and licences.** Choose **imagen > About imagen**: the version, that images are for non-commercial
@@ -354,7 +373,8 @@ what they don't catch, is in [SECURITY.md](SECURITY.md).
 ## Licence of the images
 
 The imagen code is MIT-licensed. Each model has its own licence, which Settings → Models links to next to its
-Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commercial use** of the images you make.
+Download button (FLUX.2 Klein 4B: Apache-2.0; FLUX.2 Klein 9B: FLUX Non-Commercial). imagen is meant for
+**non-commercial use** of the images you make.
 
 ## What's new
 
@@ -364,6 +384,8 @@ Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commerc
   which stays as it was.
 - Optional Hugging Face account (Settings → General): with your own token, kept in the Keychain, imagen can download
   models marked "Needs account" once you've accepted their terms on Hugging Face.
+- FLUX.2 Klein 9B (8-bit and bf16), an optional larger model under the FLUX Non-Commercial licence, for Macs with
+  24 GB (8-bit) or 48 GB (bf16) or more; it needs a Hugging Face account and is used instead of 4B once installed.
 - Use your own images: up to three numbered reference images in Generate Image ("the woman from image 1 as a manga
   character"), kept with the history item for **Use again**.
 - ✨ Improve prompt (Command-I) rewrites a short description for the chosen style, streaming in; Esc or Command-Z
@@ -423,6 +445,14 @@ original pixels come back unchanged. `StudioGPUTests.testExtendsAPhotoTwiceThrou
 
 ```sh
 IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> IMAGEN_CHECK_OUTPUT=<folder> swift test --filter ExtendGPUTests
+```
+
+`Klein9BPeakTests` measures FLUX.2 Klein 9B's peak memory for one catalog cell (kind × side) per process, straight
+through the engine; `scripts/measure-9b-peaks.sh` runs every cell of a variant and prints the `peaks` array for
+`catalog.json`. It needs the variant installed and downloads nothing:
+
+```sh
+scripts/measure-9b-peaks.sh flux2-klein-9b-q8     # then flux2-klein-9b-bf16
 ```
 
 ### Screenshots

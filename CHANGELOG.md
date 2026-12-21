@@ -4,6 +4,14 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **FLUX.2 Klein 9B (optional):** Settings → Models lists two larger models, **FLUX.2 Klein 9B (8-bit)** (recommended
+  memory 24 GB) and **FLUX.2 Klein 9B (bf16)** (48 GB), each a 27.0 GB download with the Qwen3-8B text encoder, under
+  the FLUX Non-Commercial licence. Hugging Face gives them only to a signed-in account that accepted their terms, so
+  they show "Needs account" and are never the recommended model. Once installed, a 9B model is used for every feature
+  instead of 4B on a Mac whose tier lists it (8-bit from Medium, bf16 from Large); elsewhere only as a last resort. Their
+  memory use is a safe-side estimate for now ("Memory use estimated"), so the memory guard may make 9B images smaller
+  or fall back to an installed 4B model until real peaks are measured.
+
 - **Extend:** Edit has a fourth action next to Replace, Remove and Instruct. Choose **Wider 16:9**, **Taller 9:16**,
   **Square** or **Zoom out** (1.5 times on every side), optionally describe the whole scene, and press **Extend**:
   the canvas previews the new size with a dashed outline and the new area hatched, and the model draws the new area
