@@ -46,7 +46,7 @@ Both work with Xcode 27.3 / Swift 6.4.4; **`swift build` is enough**:
   `-skipPackagePluginValidation`; the Debug binary also ran a 1024² generation.
 - Note: products now live under `.build/out/Products/<Config>/`, not `.build/<config>/`. The metallib is in
   the `mlx-swift_Cmlx.bundle` next to the executable, so a packaged `.app` must ship that bundle.
-- The package needs **macOS 15** (`platforms: [.macOS(.v15)]`); whether the app adopts that is an open decision (see "Open decisions for the owner").
+- The package needs **macOS 15** (`platforms: [.macOS(.v15)]`); the owner accepted macOS 15 (see "Owner decisions").
 
 ## Gating (no token, `curl -sI https://huggingface.co/<repo>/resolve/main/<file>`)
 
@@ -195,32 +195,15 @@ so the package never downloads anything:
   (.mlx8bit, .qint8) / (.mlx8bit, .bf16), vaeVariant: .standard, kleinEncoderPath:)`. The package default VAE is
   `.smallDecoder` (another repo); the spike used `.standard` to keep to one BFL repo.
 
-## Open decisions for the owner
+## Owner decisions (2026-12-21)
 
-These are undecided. Tasks 3 and 9 must not adopt any of them (no `.macOS(.v15)`, no tier change, no change
-to the q8 choice) until the owner decides.
-
-1. **macOS 15 minimum.** flux-2-swift-mlx declares `platforms: [.macOS(.v15)]`; the spec says macOS 14+
-   (Constraints, Approaches table). Options: raise the app's minimum to macOS 15, or find/fork a way to run on
-   14 (not attempted; the package's code was not checked for macOS 15-only APIs).
-2. **q8 from a single-maintainer repo** (`aydin99/FLUX.2-klein-4B-int8`). The risk is bounded: the files are
-   pinned to a revision and SHA-256, ungated, and Apache-2.0 per the model card; the worst case is the repo
-   disappearing, which breaks new q8 downloads only. Alternative: drop q8, so Medium uses q4 or bf16.
-   Measured trade-off at 1024² (default settings): q8 t2i 14.7 s / 15,226,357,896 B (14.18 GiB), worst task
-   17,097,524,184 B, download 8,334,214,451 B; q4 13.7 s / 13,279,168,192 B (12.37 GiB), worst task
-   17,097,130,920 B, download 10,196,526,161 B; bf16 14.7 s / 18,862,873,248 B (17.57 GiB), worst task
-   20,519,426,888 B (19.11 GiB), download 12,207,662,733 B. Speed is the same; q8 is the smallest download and sits
-   between q4 and bf16 in text-to-image memory, with Replace equal to q4. Image quality between q4 and q8 was
-   not compared. (Untested third option: qint8 quantized on the fly from the bf16 files, at the bf16 download size.)
-3. **Peak memory vs the 16 GB floor.** q4 and q8 Replace peak at ≈17.1e9 B (15.92 GiB) at 1024², even with the
-   package's 16 GB settings (q4 low: 17,098,015,728 B); a real 16 GB Mac was never tested. Options and data:
-   - Raise the minimum to 24 GB: every measured q4/q8 run at 1024² stays ≤ 15.92 GiB, which leaves headroom on
-     24 GB; Small tier disappears.
-   - Keep 16 GB with smaller sizes on Small: q4 low t2i at 768² 8,461,829,896 B (7.88 GiB), at 512²
-     5,117,740,928 B (4.77 GiB); q4 low Replace at 768² still 12,200,002,472 B (11.36 GiB), so edits on Small would
-     need ≤ 512² or less (not measured) and real-device testing.
-   - Either way, a pre-quantized int4 export (avoids loading the 7.75 GB bf16 transformer first) might lower q4
-     peaks; untested.
+1. **macOS 15 minimum: accepted.** The app's minimum becomes macOS 15 (`platforms: [.macOS(.v15)]`), as
+   flux-2-swift-mlx requires. (The earlier macOS 14+ was in `2026-12-21-imagen-design.md`, Constraints.)
+2. **q8 from `aydin99/FLUX.2-klein-4B-int8`: accepted.** Pinned and hash-checked; the worst case is new q8
+   downloads failing.
+3. **16 GB Macs: kept** (Small tier, 4-bit, work sizes capped at 768²; the memory guard steps down to 512² or
+   refuses). Supported but untested on a real 16 GB Mac. The 24 GB headroom for Replace at 1024² is inferred from
+   the 15.92 GiB peak, not measured on a 24 GB Mac. Peaks for edits at 512² are still to be measured (plan Task 3).
 
 ## Moves to M2
 

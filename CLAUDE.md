@@ -32,7 +32,7 @@ engine is added, build and test move to `xcodebuild`. Update these commands, the
 
 ## Layout
 
-- `Package.swift`: SwiftPM manifest (macOS 14+)
+- `Package.swift`: SwiftPM manifest (macOS 15+, required by flux-2-swift-mlx)
 - `Sources/Imagen/`: the SwiftUI app (views and view models only, no model logic);
   `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
 - `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
@@ -47,15 +47,18 @@ engine is added, build and test move to `xcodebuild`. Update these commands, the
 
 - The UI never names a model. It asks for a task with a profile; `ModelSelector` picks the model and
   `ImageEngine` runs it. Engine packages stay swappable behind that protocol.
+- Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; M1 runs only FLUX.2 Klein 4B (q4 / q8 / bf16 by tier).
+  Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
+  Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.
 - Only models that download from Hugging Face without an account or token (no gated models in M1).
   The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading.
 - The only network traffic is model downloads (reasoned SEC-3P-1 waiver in `.claude-standards`).
-- Memory guard: never load a model that won't fit in free memory; step down a variant or stop with a
-  message. A hidden "force tier" setting exists for testing the lower tiers.
+- Memory guard: never load a model that won't fit in free memory; step down a variant, then a work size
+  (1024 → 768 → 512), or stop with a message. 16 GB Macs (Small tier) work at 768² at most. A hidden "force tier" setting exists for testing the lower tiers.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = profiles + Create, Replace, Remove, Edit by instruction, automatic model setup,
-  history, settings, About, signed/notarized DMG. M2 = extend canvas, upscale, click-to-select.
+  history, settings, About, signed/notarized DMG. M2 = extend canvas, upscale, click-to-select, Qwen-Image / Qwen-Image-Edit.
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
   (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.
 

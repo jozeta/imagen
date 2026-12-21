@@ -27,21 +27,25 @@ Mac users with Apple Silicon who want local AI images without learning the tooli
   its size and licence first.
 - Edits keep your photo's full resolution. History, settings, and an About page with the version.
 
-**Milestone 2:** extend the canvas past the image edges, upscale, click an object to select it.
+**Milestone 2:** extend the canvas past the image edges, upscale, click an object to select it, and
+the Qwen-Image models for better text in images and instruction edits.
 
 **Later:** a dedicated anime/manga model, more profiles.
 
 ## Requirements
 
 - A Mac with Apple Silicon (M1 or newer) and **16 GB of memory or more**. 8 GB Macs aren't supported.
-- macOS 14 or newer.
-- Disk space for models: roughly 3–25 GB per model, depending on your Mac's memory tier.
+  16 GB Macs are supported but not yet tested on real hardware, and work at up to 768×768.
+- macOS 15 or newer.
+- Disk space for models: about 8–12 GB, depending on your Mac's memory tier.
 
 | Your Mac's memory | What imagen uses |
 |---|---|
-| 16 GB | compact 4-bit models (FLUX.2 Klein 4B, Z-Image Turbo) |
-| 24–32 GB | FLUX.2 Klein 4B at 8-bit; Qwen-Image for text and edits where it fits |
-| 48 GB or more | FLUX.2 Klein 4B at full precision; Qwen-Image and Qwen-Image-Edit at 8-bit |
+| 16 GB | FLUX.2 Klein 4B at 4-bit, images and edits up to 768×768 |
+| 24–32 GB | FLUX.2 Klein 4B at 8-bit, up to 1024×1024 |
+| 48 GB or more | FLUX.2 Klein 4B at full precision, up to 1024×1024 |
+
+Edits by brush (Replace, Remove) are blended back into your photo at its full resolution.
 
 ## Licence of the images
 

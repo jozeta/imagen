@@ -48,7 +48,7 @@ public and open source on GitHub. Output is meant for **non-commercial use**.
 
 ## Constraints
 
-- macOS 14+, Apple Silicon only. SwiftPM project (existing scaffold), SwiftUI, Låda Glass 2.6.0.
+- macOS 15+ (required by the MLX package; owner decision 2026-12-21), Apple Silicon only. SwiftPM project (existing scaffold), SwiftUI, Låda Glass 2.6.0.
 - Distributed from GitHub (not the App Store), so no sandbox limits on large model files.
 - Code licence MIT. Each model keeps its own licence. The app shows it before download, and the README
   says output is for non-commercial use. Non-commercial-licensed models are allowed.
@@ -96,17 +96,24 @@ Sources/ImagenEngineMLX/ ImageEngine conformance wrapping the chosen MLX Swift p
 The UI never names a model. It asks for a task with a profile, `ModelSelector` resolves what to run,
 and `ImageEngine` runs it.
 
-### Memory tiers (first proposal, tuned by testing)
+### Memory tiers (updated after the engine spike, `2026-12-21-engine-spike.md`)
 
-| Tier | RAM | Typical choice |
-|---|---|---|
-| Unsupported | < 16 GB | clear message, no attempt |
-| Small | 16 GB | 4B-class models (FLUX.2 Klein 4B, Z-Image Turbo), 4-bit |
-| Medium | 24–32 GB | Klein 4B at 8-bit; Qwen-Image / Qwen-Image-Edit at 4-bit if they fit |
-| Large | 48 GB+ | Klein 4B at bf16; Qwen-Image / Qwen-Image-Edit 20B at 8-bit |
+| Tier | RAM | Model | Largest work size |
+|---|---|---|---|
+| Unsupported | < 16 GB | clear message, no attempt | |
+| Small | 16 GB | FLUX.2 Klein 4B, 4-bit | 768×768 (about 0.6 MP) |
+| Medium | 24–32 GB | FLUX.2 Klein 4B, 8-bit | 1024×1024 (1 MP) |
+| Large | 48 GB+ | FLUX.2 Klein 4B, bf16 | 1024×1024 (1 MP) |
 
-**Memory guard** (my call): before loading, check free memory. If the chosen variant won't fit,
-step down a variant, or stop with a clear message. Never swap the Mac to a crawl. A hidden
+Measured peaks (64 GB Mac, 4-bit): Create 12.4 GiB at 1024², 7.9 GiB at 768², 4.8 GiB at 512²;
+Replace 15.9 GiB at 1024², 11.4 GiB at 768². 16 GB Macs are **supported but untested on real
+hardware** (owner decision 2026-12-21). The 8-bit transformer comes from a single-maintainer repo
+(`aydin99/FLUX.2-klein-4B-int8`), accepted by the owner: pinned and hash-checked, so the worst case
+is new 8-bit downloads failing.
+
+**Memory guard** (my call): before loading, check free memory against the catalog's measured peak
+for that variant, task kind and work size. If it won't fit, step down a variant, then a work size
+(1024 → 768 → 512), or stop with a clear message. Never swap the Mac to a crawl. A hidden
 "force tier" setting lets the Small and Medium choices be tested on the owner's 64 GB M5 Pro.
 Real low-memory behaviour stays unverified until someone runs it on a 16 GB Mac.
 
@@ -114,11 +121,14 @@ Real low-memory behaviour stays unverified until someone runs it on a 16 GB Mac.
 
 | Profile / task | Model family |
 |---|---|
-| Photo, Art | FLUX.2 Klein 4B (Z-Image Turbo as a fast alternative) |
-| Cartoon, Manga/Anime | FLUX.2 Klein + a tuned style preset (dedicated anime model later) |
-| Text in image | Qwen-Image (Large/Medium), FLUX.2 Klein fallback on Small |
-| Replace / Remove | FLUX.2 Klein 4B inpainting (mask-constrained) |
-| Edit by instruction | Qwen-Image-Edit on Medium/Large, FLUX.2 Klein 4B edit on Small |
+| Photo, Art | FLUX.2 Klein 4B |
+| Cartoon, Manga/Anime | FLUX.2 Klein 4B + a tuned style preset (dedicated anime model later) |
+| Text in image | FLUX.2 Klein 4B in M1; Qwen-Image in M2 |
+| Replace / Remove | FLUX.2 Klein 4B masked inpainting (`compositeOnOriginal: true`) |
+| Edit by instruction | FLUX.2 Klein 4B edit in M1; Qwen-Image-Edit in M2 |
+
+Engine: `flux-2-swift-mlx` 3.2.0 (MIT), pinned exactly. Its own downloader is not used: the app
+downloads the pinned, hash-checked files and places them where the package looks.
 
 A model is downloaded the first time a profile or task needs it, after a sheet that shows its size
 and licence. The catalog ships with the app (pinned revisions and hashes) and is not fetched live.
