@@ -28,8 +28,26 @@ public enum MemoryGuard {
     /// A plan fits when its measured peak plus `headroomBytes` (the spike saw peaks vary ~1 GB with the input)
     /// is at most `availableBytes`. A size without a measured peak, or one the work can't use (`allows`, e.g. an
     /// Extend layout that would be too thin there), counts as not fitting.
+    ///
+    /// `selection.fullSizeOnly` variants (Klein 9B) are tried first at the full size only; when none fits there, the
+    /// other candidates are judged as usual, from their own full size. When no other candidate is left, they step down
+    /// like any other.
     public static func decide(_ selection: Selection, availableBytes: Int64, headroomBytes: Int64 = Int64(3) << 30,
                               allows: (Int) -> Bool = { _ in true }) -> MemoryDecision {
+        let candidates = [selection.preferred] + selection.fallbacks
+        let others = candidates.filter { !selection.fullSizeOnly.contains($0.id) }
+        if let next = others.first, others.count < candidates.count {
+            if allows(selection.maxSide) {
+                for variant in candidates where selection.fullSizeOnly.contains(variant.id) {
+                    guard let peak = variant.peak(kind: selection.kind, side: selection.maxSide),
+                          peak + headroomBytes <= availableBytes else { continue }
+                    return .load(LoadPlan(variant: variant, side: selection.maxSide))
+                }
+            }
+            let rest = Selection(preferred: next, fallbacks: Array(others.dropFirst()), kind: selection.kind,
+                                 maxSide: selection.maxSide)
+            return decide(rest, availableBytes: availableBytes, headroomBytes: headroomBytes, allows: allows)
+        }
         let candidateSides = ([selection.maxSide] + sides.filter { $0 < selection.maxSide }).filter(allows)
         let first = LoadPlan(variant: selection.preferred, side: selection.maxSide)
         // The preferred variant's largest measured side: stepping down to it is not for memory.

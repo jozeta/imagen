@@ -109,10 +109,11 @@ variants use the Qwen3-8B text encoder (8-bit) and the same image sizes as the t
 | FLUX.2 Klein 9B (8-bit) | Medium and up (24 GB or more) | 27.0 GB | downloads the full-precision weights and makes them 8-bit when it loads |
 | FLUX.2 Klein 9B (bf16) | Large and up (48 GB or more) | 27.0 GB | the same files as the 8-bit one, used at full precision |
 
-Once installed, a 9B model is used instead of 4B on a tier it's listed for (the bf16 one first on Large and up); on
-other Macs it's only a last resort. Its memory use is an estimate for now ("Memory use estimated" in Settings →
-Models), set on the safe side, so the memory guard often makes 9B images smaller than 4B ones or uses an installed
-4B model instead, until its real peaks are measured.
+Once installed, a 9B model is used instead of 4B on a tier it's listed for (the bf16 one first on Large and up), but
+only at the full image size: when it doesn't fit in free memory at that size, the image is made with an installed 4B
+model at the full size instead, never a smaller 9B image. With only 9B installed, it is made smaller to fit, as with
+any model. On other Macs 9B is only a last resort. Its memory use is an estimate for now ("Memory use estimated" in
+Settings → Models), set on the safe side, so until its real peaks are measured 4B will often be used instead.
 
 ## Installation
 

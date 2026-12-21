@@ -126,7 +126,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; FLUX.2 Klein 4B (q4 / q8 / bf16 by tier, the recommended model)
   and the optional, gated FLUX.2 Klein 9B (catalog `family: klein9B`; q8 = the bf16 weights quantized at load, from
   Medium; bf16 from Large; Qwen3-8B 8-bit; `WorkSizes.largerModelIDs`: preferred over 4B once installed on a tier that
-  lists it, never recommended). Its peaks are provisional (`provisionalPeaks`, "Memory use estimated"): 4B's measured
+  lists it, never recommended; used only at the tier's full size, `Selection.fullSizeOnly`: if no 9B fits there the guard
+  judges 4B from the full size, and only a 9B-only Mac steps 9B down). Its peaks are provisional (`provisionalPeaks`, "Memory use estimated"): 4B's measured
   peak + the larger transformer and encoder + 25 % (`Klein9BCatalogTests`) until `scripts/measure-9b-peaks.sh`
   (`Klein9BPeakTests`) measures them; pins and method in `docs/superpowers/specs/2026-12-22-klein-9b.md`.
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.

@@ -68,6 +68,18 @@ public struct Selection: Equatable, Sendable {
     public let fallbacks: [ModelVariant]
     public let kind: WorkKind
     public let maxSide: Int
+    /// Variant IDs used only at `maxSide` while another candidate follows (Klein 9B on a tier that lists it): never a
+    /// smaller 9B image where 4B would make a full-size one.
+    public let fullSizeOnly: [String]
+
+    public init(preferred: ModelVariant, fallbacks: [ModelVariant], kind: WorkKind, maxSide: Int,
+                fullSizeOnly: [String] = []) {
+        self.preferred = preferred
+        self.fallbacks = fallbacks
+        self.kind = kind
+        self.maxSide = maxSide
+        self.fullSizeOnly = fullSizeOnly
+    }
 }
 
 public enum SelectionError: Error, Equatable {
@@ -106,6 +118,7 @@ public enum ModelSelector {
             .compactMap(doesTask)
         let usable = (listed + ladder + larger).filter { installed.contains($0.id) }
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
-        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
+        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide,
+                         fullSizeOnly: listed.map(\.id).filter(installed.contains))
     }
 }

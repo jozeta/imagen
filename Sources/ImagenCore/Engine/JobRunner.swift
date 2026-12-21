@@ -263,13 +263,15 @@ public actor JobRunner {
 
     /// The guard's decision on the memory free now. The engine may still hold the previous job's model (the peaks
     /// are for a fresh load and already count the weights), so when the preferred plan doesn't fit, the engine
-    /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again.
+    /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again. A load of
+    /// another model than the preferred one (a full-size-only 9B passed over for 4B) counts as not fitting, too.
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
         let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
                                           allows: allows)
         switch decision {
-        case .load, .largestMeasured: return decision // it fits; nothing to free
-        case .steppedDown, .refuse, .unmeasured: break
+        case let .load(plan) where plan.variant == selection.preferred: return decision // it fits; nothing to free
+        case .largestMeasured: return decision // the preferred model's own limit, not memory
+        case .load, .steppedDown, .refuse, .unmeasured: break
         }
         await engine.releaseMemory()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
