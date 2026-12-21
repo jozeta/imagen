@@ -232,11 +232,7 @@ extension ContentLimits {
     /// The length of a `comparisonPhrases` entry that ends at `position` with a number after it, only approximate or
     /// link words between and no comma or full stop: "under 12", "under about 12", "menos de doce".
     private static func comparisonPhraseLength(endingAt position: Int, in tokens: [Token]) -> Int? {
-        var next = position + 1
-        while next < tokens.count, !tokens[next].afterPause,
-              approximateWords.contains(tokens[next].word) || ageLinkWords.contains(tokens[next].word) {
-            next += 1
-        }
+        let next = skippingQualifiers(from: position + 1, in: tokens, commonWords: false)
         guard next < tokens.count, isNumber(tokens[next].word), !tokens[next].afterPause else { return nil }
         let words = tokens[...position].map(\.word)
         return comparisonPhrases.filter { words.suffix($0.count).elementsEqual($0) }.map(\.count).max()
@@ -263,13 +259,30 @@ extension ContentLimits {
         let word = tokens[position].word
         if ageLeadWords.contains(word) { return true }
         guard contextAgeLeadWords.contains(word) else { return false }
-        var next = position + 1
-        while next < tokens.count, !tokens[next].afterPause,
-              ageLinkWords.contains(tokens[next].word) || approximateWords.contains(tokens[next].word)
-              || commonApproximateWords.contains(tokens[next].word) {
+        let next = skippingQualifiers(from: position + 1, in: tokens, commonWords: true)
+        return next < tokens.count && !tokens[next].afterPause && isNumber(tokens[next].word)
+    }
+
+    /// The first token from `start` on that isn't a link word, an approximate word, a hedge phrase ("more or less")
+    /// or, with `commonWords`, a common word, stopping at a comma or full stop: what the forward checks skip before a
+    /// number.
+    private static func skippingQualifiers(from start: Int, in tokens: [Token], commonWords: Bool) -> Int {
+        var next = start
+        while next < tokens.count, !tokens[next].afterPause {
+            let ahead = tokens[next...].prefix(3)
+            if let hedge = hedgePhrases.first(where: { phrase in
+                ahead.count >= phrase.count && ahead.prefix(phrase.count).map(\.word) == phrase
+                    && !ahead.prefix(phrase.count).dropFirst().contains(where: \.afterPause)
+            }) {
+                next += hedge.count
+                continue
+            }
+            let word = tokens[next].word
+            guard ageLinkWords.contains(word) || approximateWords.contains(word)
+                || (commonWords && commonApproximateWords.contains(word)) else { break }
             next += 1
         }
-        return next < tokens.count && !tokens[next].afterPause && isNumber(tokens[next].word)
+        return next
     }
 
     private static func isNumber(_ word: String) -> Bool {

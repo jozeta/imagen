@@ -158,4 +158,16 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
         }
     }
+
+    /// Hedge phrases are skipped in the forward checks too: after "åldrarna"/"Altern" and after a comparison phrase.
+    func testHedgePhrasesInForwardChecks() {
+        for prompt in ["im Altern von mehr oder weniger zwölf, nackt", "kvinnor i åldrarna mer eller mindre tolv, nakna",
+                       "aged 30, under more or less 12, nude"] {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        for prompt in ["nakenkonst genom åldrarna, 3 nakna kvinnor", "Nacktheit und Altern, 3 nackte Porträts",
+                       "nude models aged 25 or older, 3 poses"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
 }
