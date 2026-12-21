@@ -88,9 +88,15 @@ import Observation
         }
     }
 
+    /// Which token is current: changes with every Save and Remove (a number, never the token). A download notes it
+    /// when it starts, so a refusal can be tied to the token it sent.
+    public var tokenStamp: Int { generation }
+
     /// A download of a model marked "Needs account" was refused for the token (`DownloadError.needsSignIn`): shows
-    /// signed out, so Settings and the banner ask for a new token, until the next Save or Remove.
-    public func tokenRefused() {
+    /// signed out, so Settings and the banner ask for a new token, until the next Save or Remove. Ignored when the
+    /// download started before a newer Save or Remove (`stamp` is its `tokenStamp`): that refusal was of another token.
+    public func tokenRefused(stamp: Int) {
+        guard stamp == generation else { return }
         refused = true
         status = .signedOut
     }

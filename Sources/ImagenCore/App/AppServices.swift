@@ -219,11 +219,12 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloadFailures[variant.id] = nil
         modelPages[variant.id] = nil
         let (downloader, catalog, account) = (downloader, catalog, account)
+        let stamp = account.tokenStamp
         let task = Task { [weak self] in
             if gated, !account.isSignedIn {
                 await account.refresh()
                 guard account.isSignedIn else {
-                    self?.downloadEnded(variant, token: token, failure: SettingsError.needsAccount)
+                    self?.downloadEnded(variant, token: token, stamp: stamp, failure: SettingsError.needsAccount)
                     return
                 }
             }
@@ -239,7 +240,7 @@ public enum SettingsError: Error, Equatable, Sendable {
             }
             progress.finish()
             await consumer.value
-            self?.downloadEnded(variant, token: token, failure: failure)
+            self?.downloadEnded(variant, token: token, stamp: stamp, failure: failure)
         }
         downloadTasks[variant.id] = (token, task)
     }
@@ -262,7 +263,8 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloads[id] = fraction
     }
 
-    private func downloadEnded(_ variant: ModelVariant, token: UUID, failure: Error?) {
+    /// `stamp`: the account's `tokenStamp` when the download started.
+    private func downloadEnded(_ variant: ModelVariant, token: UUID, stamp: Int, failure: Error?) {
         guard downloadTasks[variant.id]?.token == token else { return }
         downloadTasks[variant.id] = nil
         downloads[variant.id] = nil
@@ -275,7 +277,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         case let error as DownloadError:
             downloadFailures[variant.id] = StudioState.message(for: error)
             // The token couldn't be read or wasn't accepted: Settings and the banner offer signing in again.
-            if error == .needsSignIn { account.tokenRefused() }
+            if error == .needsSignIn { account.tokenRefused(stamp: stamp) }
             if case let .needsAccess(repo) = error { modelPages[variant.id] = ModelDownloader.modelPage(repo: repo) }
         default:
             downloadFailures[variant.id] = StudioState.message(for: .network(""))

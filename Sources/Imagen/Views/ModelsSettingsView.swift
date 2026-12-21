@@ -171,7 +171,7 @@ private struct ModelRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.xs) {
             cells
-            failureLine
+            linksLine
         }
         .padding(.vertical, LadaGlass.Spacing.s)
     }
@@ -202,13 +202,21 @@ private struct ModelRowView: View {
         }
     }
 
-    /// Why the last download failed, with Open model page when the model's terms need accepting: under the cells and
-    /// outside their combined VoiceOver element, so VoiceOver reads the text and reaches the button.
-    @ViewBuilder private var failureLine: some View {
+    /// The licence link, and why the last download failed, with Open model page when the model's terms need
+    /// accepting: under the cells and outside their combined VoiceOver element, so VoiceOver reaches the link, the text
+    /// and the button.
+    @ViewBuilder private var linksLine: some View {
         let failure = services.downloadFailure(for: row.variant)
         let page = services.modelPage(for: row.variant)
-        if failure != nil || page != nil {
+        let licence = LGAboutLink.isSafe(row.variant.licenceURL)
+        if licence || failure != nil || page != nil {
             HStack(alignment: .center, spacing: LadaGlass.Spacing.m) {
+                if licence {
+                    Link("\(row.variant.licence) licence", destination: row.variant.licenceURL)
+                        .font(LadaGlass.Typography.label)
+                        .help(row.variant.licenceURL.absoluteString)
+                        .accessibilityLabel("\(row.variant.licence) licence of \(row.variant.displayName)")
+                }
                 if let failure {
                     Text(failure)
                         .font(LadaGlass.Typography.label)
@@ -242,11 +250,6 @@ private struct ModelRowView: View {
                         }
                     }
                 }
-            }
-            if LGAboutLink.isSafe(row.variant.licenceURL) {
-                Link("\(row.variant.licence) licence", destination: row.variant.licenceURL)
-                    .font(LadaGlass.Typography.label)
-                    .help(row.variant.licenceURL.absoluteString)
             }
         }
     }

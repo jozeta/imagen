@@ -195,4 +195,28 @@ extension AppServicesTests {
         XCTAssertEqual(message, "Couldn't check the token now.")
         XCTAssertEqual(account.status, .signedIn(name: nil))
     }
+
+    /// A refusal is about the token that download sent: a new token saved meanwhile stays signed in.
+    func testARefusalOfAnOlderTokenLeavesANewOneSignedIn() async throws {
+        let (fixture, gated) = try gatedFixture()
+        // The stub holds its lock while it asks for a reply: signal from inside instead of polling its requests.
+        let asked = DispatchSemaphore(value: 0), answer = DispatchSemaphore(value: 0)
+        StubProtocol.reset { _ in
+            asked.signal()
+            answer.wait()
+            return .body(status: 401, data: Data())
+        }
+        let account = try await signedInAccount()
+        let services = makeServices(fixture, account: account)
+        try services.download(gated)
+        while asked.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
+
+        let newer = "hf_" + String(repeating: "Nw6", count: 9) // secret-scan:allow
+        let message = await account.save(newer)
+        XCTAssertEqual(message, "Couldn't check the token now.")
+        answer.signal()
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertNotNil(services.downloadFailure(for: gated))
+        XCTAssertEqual(account.status, .signedIn(name: nil), "the refused token was the old one")
+    }
 }
