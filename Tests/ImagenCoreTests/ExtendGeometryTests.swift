@@ -179,9 +179,9 @@ final class ExtendGeometryTests: XCTestCase {
                     let result = ExtendGeometry.plan(source: size, layout: layout, side: side)
                     if case let .success(geometry) = result {
                         assertInvariants(geometry, layout: layout, side: side, file: #filePath, line: #line)
-                        if geometry.scale > 1 { // scaled up only to bring the work canvas to a model size
-                            let work = geometry.workCanvas
-                            XCTAssertLessThanOrEqual(min(work.width, work.height), 256 + 64, "\(size) \(layout) \(side)")
+                        if geometry.scale > 1 { // scaled up only to bring the smallest model canvas to a model size
+                            let smallest = geometry.passes.map { min($0.canvas.width, $0.canvas.height) }.min() ?? 0
+                            XCTAssertLessThanOrEqual(smallest, 256 + 64, "\(size) \(layout) \(side)")
                         }
                     }
                 }
@@ -233,5 +233,17 @@ final class ExtendGeometryTests: XCTestCase {
         let panorama = ExtendGeometry.availability(source: CGSize(width: 2000, height: 200), side: 1024)
         XCTAssertEqual(panorama[.taller], .some(.imageTooThin))
         XCTAssertEqual(panorama[.square], .some(nil))
+    }
+
+    /// Zoom out's first pass is as tall as the source: its short side reaches the model size when the side allows.
+    func testZoomOutsFirstPassReachesTheModelSize() throws {
+        for (width, height) in [(64.0, 64.0), (300.0, 200.0), (200.0, 300.0), (120.0, 90.0)] {
+            let geometry = try plan(width, height, .zoomOut, side: 1024)
+            let first = try XCTUnwrap(geometry.passes.first)
+            XCTAssertGreaterThanOrEqual(min(first.canvas.width, first.canvas.height), 256, "\(width)x\(height)")
+            if height < 256 { // the first pass is as tall as the source: it is scaled up, never down
+                XCTAssertGreaterThan(geometry.scale, 1, "\(width)x\(height)")
+            }
+        }
     }
 }

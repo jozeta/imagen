@@ -121,17 +121,19 @@ public struct ExtendGeometry: Equatable, Sendable {
 
     /// Picks the work scale. The anchor axis (the one that doesn't grow; Zoom out's vertical, which pass 1 doesn't
     /// grow) has a work source that is a multiple of 32, so the canvas fits it exactly there. The scale is the side's,
-    /// never above the original's, except to bring a small canvas's short side up toward 256 (as far as the side
-    /// allows).
+    /// never above the original's, except to bring a small canvas's short side (Zoom out: its first pass's) up toward
+    /// 256 (as far as the side allows).
     private static func work(width: Double, height: Double, target: (width: Double, height: Double),
                              layout: ExtendLayout, side: Int) -> Result<Work, ExtendUnavailable> {
         let growsHorizontally = target.width > width, growsVertically = target.height > height
         let anchorIsVertical = layout == .zoomOut || !growsVertically
         let anchorLength = anchorIsVertical ? height : width
-        let targetLong = max(target.width, target.height), targetShort = min(target.width, target.height)
+        let targetLong = max(target.width, target.height)
+        // The smallest canvas the model gets: Zoom out's first pass is only as tall as the source.
+        let shortest = layout == .zoomOut ? min(target.width, height) : min(target.width, target.height)
         var preferred = min(1, Double(side) / targetLong)
         let modelSide = Double(Compositor.minimumModelSide)
-        if targetShort * preferred < modelSide { preferred = min(modelSide / targetShort, Double(side) / targetLong) }
+        if shortest * preferred < modelSide { preferred = min(modelSide / shortest, Double(side) / targetLong) }
         let first = anchorLength * preferred / Double(alignment)
         var anchor = (preferred > 1 ? first.rounded(.up) : first.rounded(.down)) * Double(alignment)
         while anchor >= Double(alignment) {

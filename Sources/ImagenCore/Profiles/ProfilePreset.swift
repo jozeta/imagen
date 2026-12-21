@@ -54,13 +54,13 @@ public enum ProfilePreset {
         let style = style(for: chosen)
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count <= maxPromptLength else { throw PromptError.tooLong(max: maxPromptLength) }
-        if task == .extend { return text.isEmpty ? extendScene : "\(text), \(extendContinuity)" }
-        guard !text.isEmpty else { throw PromptError.empty }
         switch task {
+        case .extend: return text.isEmpty ? extendScene : "\(text), \(extendContinuity)"
+        case _ where text.isEmpty: throw PromptError.empty
         case .replace: return "\(text), \(replacePlacement), \(style)"
         case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):
             return "\(text), \(style), \(noLetteringWithReferences)"
-        case .create, .instruct, .remove, .extend: return "\(text), \(style)"
+        case .create, .instruct, .remove: return "\(text), \(style)"
         }
     }
 

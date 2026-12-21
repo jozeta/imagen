@@ -188,21 +188,40 @@ final class ExtendCanvasTests: XCTestCase {
     }
 
     func testACappedOutputScalesTheOriginalToo() throws {
-        // As the 100 MP cap would make it, at a size a test can afford: the saved image is half the original's scale.
-        let geometry = ExtendGeometry(finalSize: CGSize(width: 356, height: 100),
-                                      originalRect: CGRect(x: 128, y: 0, width: 100, height: 100), scale: 1,
-                                      outputScale: 0.5, workCanvas: CGSize(width: 704, height: 192),
-                                      workSourceRect: CGRect(x: 256, y: 0, width: 192, height: 192),
-                                      passes: [ExtendPass(canvas: CGSize(width: 704, height: 192),
-                                                          sourceRect: CGRect(x: 256, y: 0, width: 192, height: 192),
-                                                          growing: [.left, .right])], ramp: 32)
-        let original = JobRunnerTests.solid(200, 200, red: 1, green: 0, blue: 0)
-        let generated = JobRunnerTests.solid(704, 192, red: 0, green: 0, blue: 1)
+        // The plan for 256² Wider, as the 100 MP cap would scale it, at a size a test can afford: the saved image is at
+        // half the original's scale, and the original sits in it scaled the same way.
+        let plan = try geometry(256, 256, .wider)
+        XCTAssertEqual(plan.scale, 1)
+        XCTAssertEqual(plan.outputScale, 1)
+        let half = 0.5
+        let rect = plan.originalRect
+        let geometry = ExtendGeometry(finalSize: CGSize(width: (plan.finalSize.width * half).rounded(.down),
+                                                        height: (plan.finalSize.height * half).rounded(.down)),
+                                      originalRect: CGRect(x: rect.minX * half, y: rect.minY * half,
+                                                           width: rect.width * half, height: rect.height * half),
+                                      scale: plan.scale, outputScale: half, workCanvas: plan.workCanvas,
+                                      workSourceRect: plan.workSourceRect, passes: plan.passes, ramp: plan.ramp)
+        let original = Self.pattern(256, 256)
+        let generated = Self.pattern(Int(plan.workCanvas.width), Int(plan.workCanvas.height), salt: 99)
         let result = try ExtendCanvas.finish(original: original, generated: generated, geometry: geometry)
-        XCTAssertEqual([result.width, result.height], [356, 100])
+        let width = Int(geometry.finalSize.width), height = Int(geometry.finalSize.height)
+        XCTAssertEqual([result.width, result.height], [width, height])
+
         let out = Self.rgba(result)
-        XCTAssertEqual(out[(50 * 356 + 178) * 4], 255, "the original, scaled, in the middle")
-        XCTAssertEqual(out[(50 * 356 + 10) * 4], 0, "the model's canvas in the strip")
+        let keptWidth = Int(geometry.originalRect.width), originX = Int(geometry.originalRect.minX)
+        let scaled = try XCTUnwrap(Compositor.rgbaBuffer(of: original, width: keptWidth, height: height))
+        let ramp = Int(Double(plan.ramp) * half) // the ramp at the output's scale, on the left and right only
+        for row in 0..<height {
+            for col in ramp..<(keptWidth - ramp) {
+                let outIndex = (row * width + originX + col) * 4, keptIndex = (row * keptWidth + col) * 4
+                XCTAssertEqual(Array(out[outIndex..<outIndex + 4]), Array(scaled[keptIndex..<keptIndex + 4]),
+                               "the original's pixel at \(col), \(row)")
+            }
+        }
+        let strip = Self.rgba(try XCTUnwrap(Compositor.image(
+            from: try XCTUnwrap(Compositor.rgbaBuffer(of: generated, width: width, height: height)),
+            width: width, height: height)))
+        XCTAssertEqual(Array(out[0..<4]), Array(strip[0..<4]), "the model's canvas in the strip")
     }
 
     func testFinishRefusesAModelCanvasOfTheWrongSize() throws {
