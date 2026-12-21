@@ -114,8 +114,8 @@ public actor JobRunner {
     private let memory: MemoryProbe
     /// The tier chosen in Settings (or for a test); nil works at this Mac's own.
     private let chosenTier: MemoryTier?
-    private let store: ModelStore
-    private let engine: ImageEngine
+    let store: ModelStore
+    let engine: ImageEngine
     private let outputFolder: URL
     private let history: HistoryStore
     private let faceDetector: @Sendable (CGImage) async -> Bool
@@ -162,7 +162,7 @@ public actor JobRunner {
     /// Runs image work (rendering the mask, cropping, blending, pixelating: seconds on a big photo) on a background
     /// thread so the actor stays free to answer other calls. Cancellation is checked before it starts and after it ends,
     /// and cancelling the job cancels the work in flight.
-    private static func offActor<T>(_ work: @escaping () throws -> T) async throws -> T {
+    static func offActor<T>(_ work: @escaping () throws -> T) async throws -> T {
         try Task.checkCancellation()
         let task = Task.detached(priority: .userInitiated) { try work() }
         let value = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
@@ -170,7 +170,7 @@ public actor JobRunner {
         return value
     }
 
-    private static func message(_ error: Error) -> String {
+    static func message(_ error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
 
@@ -185,7 +185,7 @@ public actor JobRunner {
         let references = try await Self.offActor { referenced.map { ReferenceScaling.scaled($0) } }
         try await checkLimits(request, references: references)
         let edit = try await Self.offActor { try EditInput(request) }
-        let plan = try await choosePlan(request, events: events)
+        let plan = try await choosePlan(style: request.style, task: request.task, kind: request.workKind, events: events)
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
         let work = try await Self.offActor {
@@ -208,13 +208,17 @@ public actor JobRunner {
 
     /// The owner's content limits, before anything loads: faces are looked for only when there are references.
     private func checkLimits(_ request: JobRequest, references: [CGImage]) async throws {
-        var hasFace = false
-        for reference in references where await faceDetector(reference) {
-            hasFace = true
-            break
-        }
+        let hasFace = await anyFace(in: references)
         try Task.checkCancellation()
-        let text = [request.prompt, request.removeTarget ?? ""].joined(separator: " ")
+        try Self.requireAllowed([request.prompt, request.removeTarget ?? ""].joined(separator: " "), hasFace: hasFace)
+    }
+
+    func anyFace(in references: [CGImage]) async -> Bool {
+        for reference in references where await faceDetector(reference) { return true }
+        return false
+    }
+
+    static func requireAllowed(_ text: String, hasFace: Bool) throws {
         if case let .refused(reason) = ContentLimits.check(prompt: text, referencesHaveFace: hasFace) {
             throw JobError.contentRefused(reason)
         }
@@ -223,12 +227,13 @@ public actor JobRunner {
     /// Selects among the models whose files are all in place (verified or not), lets the memory guard decide, and
     /// checks the chosen model's unchecked files. A model that fails (or is no longer installed) gives way once to the
     /// other installed models.
-    private func choosePlan(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
+    func choosePlan(style: Style, task: ImageTask, kind: WorkKind,
+                    events: @escaping @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
         var excluded = Set<String>()
         while true {
             let present = Set(catalog.variants.filter { store.isPresent($0, in: catalog) }.map(\.id)).subtracting(excluded)
-            let selection = try ModelSelector.select(style: request.style, task: request.task, kind: request.workKind,
+            let selection = try ModelSelector.select(style: style, task: task, kind: kind,
                                                      tier: tier, catalog: catalog, installed: present)
             let plan = try await decide(selection, events: events)
             if try await verify(plan.variant, events: events) { return plan }

@@ -4,6 +4,8 @@ import Flux2Core
 import FluxTextEncoders
 import Foundation
 import ImagenCore
+import MLX
+import os
 
 /// Generates images on this Mac's GPU with FLUX.2 Klein 4B through flux-2-swift-mlx.
 ///
@@ -23,6 +25,12 @@ public struct MLXImageEngine: ImageEngine {
         }
     }
 
+    public func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String {
+        try await withoutActuallyEscaping(onText) { onText in
+            try await host.improve(request, onText: onText)
+        }
+    }
+
     public func releaseMemory() async {
         await host.releaseMemory()
     }
@@ -33,10 +41,15 @@ final class PackagePipeline: PipelineDriving {
     /// The package marks `Flux2Pipeline` `@unchecked Sendable`; `PipelineHost` runs one generation at a time on it.
     private let pipeline: Flux2Pipeline
     private let variantID: String
+    /// The variant's Qwen3 folder, which ✨ Improve loads on its own.
+    private let textEncoderDirectory: URL
+    /// MLX's GPU cache limit from before Improve loaded the encoder (the package sets it to 512 MB process-wide).
+    private let cacheLimitBeforeImprove = OSAllocatedUnfairLock<Int?>(initialState: nil)
 
-    private init(_ pipeline: Flux2Pipeline, variantID: String) {
+    private init(_ pipeline: Flux2Pipeline, setup: PipelineSetup) {
         self.pipeline = pipeline
-        self.variantID = variantID
+        variantID = setup.variantID
+        textEncoderDirectory = setup.textEncoderDirectory
     }
 
     /// Points the package at the models root, then builds the pipeline. Throws if the package would download.
@@ -47,7 +60,7 @@ final class PackagePipeline: PipelineDriving {
         let pipeline = Flux2Pipeline(model: .klein4B, quantization: quantization(setup.quantization),
                                      vaeVariant: .standard, kleinEncoderPath: setup.textEncoderDirectory)
         guard pipeline.hasRequiredModels else { throw MLXEngineError.modelsMissing(variantID: setup.variantID) }
-        return PackagePipeline(pipeline, variantID: setup.variantID)
+        return PackagePipeline(pipeline, setup: setup)
     }
 
     /// q4 quantizes the bf16 transformer to int4 at load; q8 loads the pre-quantized int8 checkpoint.
@@ -89,6 +102,53 @@ final class PackagePipeline: PipelineDriving {
                                                        seed: generation.seed,
                                                        maxReferencePixels: generation.width * generation.height,
                                                        onProgress: stepCallback(generation, progress))
+    }
+
+    /// Reference images (spike "How the package handles references"): the package's image-to-image call with 1–3
+    /// images and no mask; each reference above `maxReferencePixels` is scaled down by the package, aspect kept.
+    func reference(_ generation: Generation, images: [CGImage], maxReferencePixels: Int,
+                   progress: @escaping StepProgress) async throws -> CGImage {
+        try await prepare(generation)
+        return try await pipeline.generateImageToImage(prompt: generation.prompt, images: images,
+                                                       height: generation.height, width: generation.width,
+                                                       steps: generation.steps, guidance: Self.guidance,
+                                                       seed: generation.seed, maxReferencePixels: maxReferencePixels,
+                                                       onProgress: stepCallback(generation, progress))
+    }
+
+    /// The spike's Improve call shape: the installed Qwen3 alone (no transformer, no VAE), our own system prompt,
+    /// streaming. Never the package's `upsamplePrompt`, whose system prompt adds lettering to images. `chatQwen3`
+    /// blocks its thread for seconds, so it runs on a dispatch queue, not on the Swift concurrency pool.
+    func improve(_ improvement: Improvement, onChunk: @escaping @Sendable (String) -> Bool) async throws -> String {
+        let encoders = FluxTextEncoders.shared
+        cacheLimitBeforeImprove.withLock { saved in
+            if saved == nil { saved = Memory.cacheLimit }
+        }
+        try await encoders.loadKleinModel(variant: .klein4B, from: textEncoderDirectory.path)
+        let messages = [["role": "system", "content": improvement.systemPrompt],
+                        ["role": "user", "content": improvement.prompt]]
+        let parameters = GenerateParameters(maxTokens: improvement.maxTokens, temperature: 0.7, topP: 0.9,
+                                            repetitionPenalty: 1.1, seed: improvement.seed)
+        return try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let result = try encoders.chatQwen3(messages: messages, parameters: parameters, stream: true,
+                                                        onToken: onChunk)
+                    continuation.resume(returning: result.text)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// Unloads the encoder Improve loaded and puts MLX's cache limit back. A generation also sets its own limits per
+    /// phase, so this only keeps the time between jobs as it was.
+    func unloadTextModel() async {
+        FluxTextEncoders.shared.unloadKleinModel()
+        if let saved = cacheLimitBeforeImprove.withLock({ saved in defer { saved = nil }; return saved }) {
+            Memory.cacheLimit = saved
+        }
     }
 
     /// Frees the models between generations, from `PipelineHost` once it holds the gate. A cancelled generation frees

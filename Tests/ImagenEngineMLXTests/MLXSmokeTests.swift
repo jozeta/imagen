@@ -273,6 +273,10 @@ private struct LoggingEngine: ImageEngine {
         return try await engine.run(request, progress: progress)
     }
 
+    func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String {
+        try await engine.improve(request, onText: onText)
+    }
+
     func releaseMemory() async {
         print("two-jobs: releaseMemory()")
         await engine.releaseMemory()

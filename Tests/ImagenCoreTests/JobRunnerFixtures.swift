@@ -16,12 +16,31 @@ actor FakeEngine: ImageEngine {
     private let mode: Mode
     /// Free memory this engine's loaded model takes up, like the pipeline `PipelineHost` keeps between runs.
     private let memory: ResidentMemory?
+    /// What `improve` streams (word by word) and returns, or the error it throws.
+    private let improved: String
+    private let improveFailure: Error?
     private(set) var requests: [EngineRequest] = []
+    private(set) var improveRequests: [ImproveRequest] = []
     private(set) var releases = 0
 
-    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil) {
+    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil,
+         improved: String = "A black dog in a sunlit park, golden light.", improveFailure: Error? = nil) {
         self.mode = mode
         self.memory = memory
+        self.improved = improved
+        self.improveFailure = improveFailure
+    }
+
+    /// Streams the text so far one word at a time; a `false` from `onText` stops it (`CancellationError`).
+    func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String {
+        improveRequests.append(request)
+        if let improveFailure { throw improveFailure }
+        var sofar: [Substring] = []
+        for word in improved.split(separator: " ") {
+            sofar.append(word)
+            guard onText(sofar.joined(separator: " ")) else { throw CancellationError() }
+        }
+        return improved
     }
 
     var started: Bool { !requests.isEmpty }
@@ -197,7 +216,9 @@ extension XCTestCase {
             components.append(DownloadFixtures.component("c-\(id)", installPath: "models/\(id)",
                                                          files: [DownloadFixtures.file(name, content: data)]))
             let factor = Int64(4000 + 2000 * index)
-            let measured = peaks ? WorkKind.allCases.flatMap { kind in
+            // Improve has no image, so its one peak is at side 0.
+            let improve = PeakMemory(kind: .improve, side: 0, bytes: factor * 1000)
+            let measured = peaks ? [improve] + WorkKind.allCases.filter { $0 != .improve }.flatMap { kind in
                 [512, 768, 1024, 1536, 2048].map {
                     PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0)
                                + (kind == .reference ? referenceExtra : 0))

@@ -153,9 +153,10 @@ public enum ImageTask: String, Codable, CaseIterable, Sendable {
 }
 
 /// The kind of model work, as measured for the catalog's memory peaks. `reference` is Create with 1–3 reference
-/// images (`JobRequest.references`), which needs more memory than Create alone.
+/// images (`JobRequest.references`), which needs more memory than Create alone. `improve` is ✨ Improve prompt: the
+/// text encoder alone, no image, so its one peak is recorded at side `PromptImprovement.side` (0).
 public enum WorkKind: String, Codable, CaseIterable, Sendable {
-    case create, replace, instruct, reference
+    case create, replace, instruct, reference, improve
 }
 
 /// The shape of a created image. A work size's `side` is the side of a square with the same pixel budget.

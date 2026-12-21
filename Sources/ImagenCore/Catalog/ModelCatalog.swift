@@ -199,7 +199,9 @@ public struct ModelCatalog: Sendable {
         }
         var cells = Set<String>()
         for peak in variant.peaks {
-            guard peak.side > 0, peak.bytes > 0, cells.insert("\(peak.kind.rawValue)/\(peak.side)").inserted else {
+            // Improve makes no image: its one peak is at side 0, and only its.
+            let sideIsValid = peak.kind == .improve ? peak.side == PromptImprovement.side : peak.side > 0
+            guard sideIsValid, peak.bytes > 0, cells.insert("\(peak.kind.rawValue)/\(peak.side)").inserted else {
                 throw CatalogError.malformed
             }
         }

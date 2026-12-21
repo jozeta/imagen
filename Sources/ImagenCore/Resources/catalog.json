@@ -177,6 +177,11 @@
       ],
       "peaks": [
         {
+          "kind": "improve",
+          "side": 0,
+          "bytes": 4249258456
+        },
+        {
           "kind": "create",
           "side": 512,
           "bytes": 6759220976
@@ -272,6 +277,11 @@
         "text-encoder-8bit"
       ],
       "peaks": [
+        {
+          "kind": "improve",
+          "side": 0,
+          "bytes": 6603935728
+        },
         {
           "kind": "create",
           "side": 512,
@@ -373,6 +383,11 @@
         "text-encoder-8bit"
       ],
       "peaks": [
+        {
+          "kind": "improve",
+          "side": 0,
+          "bytes": 6603935728
+        },
         {
           "kind": "create",
           "side": 512,

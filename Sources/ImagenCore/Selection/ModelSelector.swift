@@ -1,7 +1,7 @@
 /// The work-size table of the Global Constraints, in one place: which variant a tier prefers and the largest side
 /// (of the ~square pixel budget) it may work at. Styles that carry lettering (`Style.carriesLettering`: Text, Logo / icon,
 /// Sticker, Poster) create at 1024 at most, because larger sizes garble lettering. Create with reference images works at
-/// 768 / 1024 / 1024 / 1536 (small → extra large; post-M1 spike).
+/// 768 / 1024 / 1024 / 1536 (small → extra large; post-M1 spike). ✨ Improve makes no image: side 0 on every tier.
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -29,6 +29,7 @@ public enum WorkSizes {
     public static func maxSide(tier: MemoryTier, kind: WorkKind, style: Style) -> Int? {
         switch (tier, kind) {
         case (.unsupported, _): return nil
+        case (_, .improve): return PromptImprovement.side
         case (.small, _): return 768
         case (.medium, _): return 1024
         case (.large, .create): return style.carriesLettering ? 1024 : 1536

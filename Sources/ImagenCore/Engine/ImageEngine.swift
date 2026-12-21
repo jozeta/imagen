@@ -39,10 +39,39 @@ public struct EngineRequest: Sendable {
     }
 }
 
+/// One ✨ Improve prompt run, fully decided: whose text encoder, what it is told, and how long it may answer.
+public struct ImproveRequest: Sendable, Equatable {
+    /// The variant whose text encoder rewrites the prompt (every file of the variant is installed).
+    public var variant: ModelVariant
+    /// The models root: the variant's components are installed below it.
+    public var modelDirectory: URL
+    public var systemPrompt: String
+    /// The user's text, trimmed.
+    public var prompt: String
+    public var maxTokens: Int
+    public var seed: UInt64
+
+    public init(variant: ModelVariant, modelDirectory: URL, systemPrompt: String, prompt: String, maxTokens: Int,
+                seed: UInt64) {
+        self.variant = variant
+        self.modelDirectory = modelDirectory
+        self.systemPrompt = systemPrompt
+        self.prompt = prompt
+        self.maxTokens = maxTokens
+        self.seed = seed
+    }
+}
+
 /// Runs a model. Implementations report progress from 0 to 1, honour Task cancellation (throwing
 /// `CancellationError`), and return an image of `width` × `height`. They never download anything.
 public protocol ImageEngine: Sendable {
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage
+
+    /// Rewrites a prompt with the variant's text encoder alone (no image model is loaded for it), one job at a time
+    /// with `run`. `onText` gets the cleaned answer so far (`PromptImprovement.cleaned`) each time it grows; returning
+    /// false stops it. A stop or a cancelled Task throws `CancellationError`. Returns the cleaned answer; the encoder is
+    /// unloaded before it returns, whatever happened.
+    func improve(_ request: ImproveRequest, onText: @Sendable (String) -> Bool) async throws -> String
 
     /// Frees the model an engine keeps loaded between runs (the memory guard's peaks are for a fresh load, which
     /// already counts the weights). Waits for a run in progress, including a cancelled run's unload, to finish first.

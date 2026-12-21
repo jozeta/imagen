@@ -44,9 +44,27 @@ protocol PipelineDriving: AnyObject, Sendable {
     func inpaint(_ generation: Generation, image: CGImage, mask: CGImage,
                  progress: @escaping StepProgress) async throws -> CGImage
     func instruct(_ generation: Generation, image: CGImage, progress: @escaping StepProgress) async throws -> CGImage
+    /// Text to image guided by 1–3 reference images, in order ("image 1" first); the package scales each one above
+    /// `maxReferencePixels` down (aspect kept). The output has the generation's size.
+    func reference(_ generation: Generation, images: [CGImage], maxReferencePixels: Int,
+                   progress: @escaping StepProgress) async throws -> CGImage
+    /// Loads the variant's text encoder on its own and answers `improvement`, handing each raw chunk of the answer to
+    /// `onChunk` (which returns false to stop); returns the raw answer so far. Leaves the encoder loaded: the host
+    /// always follows with `unloadTextModel()`, whatever happened.
+    func improve(_ improvement: Improvement, onChunk: @escaping @Sendable (String) -> Bool) async throws -> String
+    /// Frees what `improve` loaded and puts back the memory settings it changed. Harmless when nothing is loaded.
+    func unloadTextModel() async
     /// Frees the models. Called only when no generation is running on this pipeline (a cancelled generation frees
     /// them itself from its step callback; the host then awaits this before the next job).
     func unload() async
+}
+
+/// What the text encoder is asked for one ✨ Improve.
+struct Improvement: Equatable, Sendable {
+    var systemPrompt: String
+    var prompt: String
+    var maxTokens: Int
+    var seed: UInt64
 }
 
 /// Everything needed to build the pipeline for one variant.
@@ -73,8 +91,8 @@ public enum MLXEngineError: Error, Equatable, LocalizedError {
     /// The mask could not be feathered.
     case maskUnusable
     case unexpectedOutputSize(width: Int, height: Int)
-    /// Reference images reach the engine but its package call isn't wired up yet.
-    case referencesNotSupportedYet
+    /// The package takes 1 to 3 reference images (the count given).
+    case referenceCount(Int)
 
     public var errorDescription: String? {
         switch self {
@@ -90,8 +108,8 @@ public enum MLXEngineError: Error, Equatable, LocalizedError {
             return "The painted mask could not be prepared for the model."
         case let .unexpectedOutputSize(width, height):
             return "The model returned an image of \(width)×\(height), not the size it was asked for."
-        case .referencesNotSupportedYet:
-            return "Reference images aren't supported by this version of the engine yet."
+        case let .referenceCount(count):
+            return "The model takes 1 to 3 reference images, not \(count)."
         }
     }
 }

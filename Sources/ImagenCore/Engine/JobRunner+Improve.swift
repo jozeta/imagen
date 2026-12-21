@@ -1,0 +1,56 @@
+import CoreGraphics
+import Foundation
+
+extension JobRunner {
+    /// ✨ Improve prompt: rewrites `prompt` for `style` with the text encoder of the model Create would use among the
+    /// installed ones (the memory guard may pick a smaller one), streaming the cleaned text so far to `onText`; a false
+    /// from `onText`, or cancelling the calling Task, throws `JobError.cancelled`. The content limits are checked on the
+    /// user's text before anything loads and on the answer before it is returned (`JobError.contentRefused`, with
+    /// faces looked for in `references`); the answer already streamed must then not be kept. An empty answer returns
+    /// the user's text. Nothing is saved. Every failure is a `JobError`.
+    public func improve(prompt: String, style: Style, references: [CGImage] = [],
+                        onText: @escaping @Sendable (String) -> Bool) async throws -> String {
+        do {
+            return try await performImprove(prompt: prompt, style: style, references: references, onText: onText)
+        } catch let error as JobError {
+            throw error
+        } catch is CancellationError {
+            throw JobError.cancelled
+        } catch let error as PromptError {
+            throw JobError.prompt(error)
+        } catch SelectionError.notInstalled {
+            throw JobError.modelMissing
+        } catch let error as SelectionError {
+            throw JobError.selection(error)
+        } catch {
+            throw JobError.engine(Self.message(error))
+        }
+    }
+
+    private func performImprove(prompt: String, style: Style, references: [CGImage],
+                                onText: @escaping @Sendable (String) -> Bool) async throws -> String {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw PromptError.empty }
+        guard text.count <= ProfilePreset.maxPromptLength else {
+            throw PromptError.tooLong(max: ProfilePreset.maxPromptLength)
+        }
+        let scaled = try await Self.offActor { references.prefix(ReferenceScaling.maxCount).map { ReferenceScaling.scaled($0) } }
+        let hasFace = await anyFace(in: scaled)
+        try Self.requireAllowed(text, hasFace: hasFace)
+        let plan = try await choosePlan(style: style, task: .create, kind: .improve, events: { _ in })
+        let request = ImproveRequest(variant: plan.variant, modelDirectory: store.root,
+                                     systemPrompt: PromptImprovement.systemPrompt(for: style), prompt: text,
+                                     maxTokens: PromptImprovement.maxTokens, seed: UInt64.random(in: .min ... .max))
+        let improved: String
+        do {
+            improved = try await engine.improve(request, onText: onText)
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
+            throw JobError.engine(Self.message(error))
+        }
+        let answer = PromptImprovement.cleaned(improved)
+        guard !answer.isEmpty else { return text }
+        try Self.requireAllowed(answer, hasFace: hasFace)
+        return answer
+    }
+}

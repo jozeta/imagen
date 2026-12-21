@@ -28,12 +28,16 @@ final class FakeFactory: @unchecked Sendable { // guarded by `lock`
     let loading = Gate()
     let outputSize: (Int, Int)?
     let activity = Activity()
+    /// What a fake Improve streams, chunk by chunk, as the package's `chatQwen3` does (raw, thinking tags included).
+    let improveChunks: [String]
 
     init(loadingOpen: Bool = true, stepDelay: Duration = .zero, outputSize: (Int, Int)? = nil,
-         failure: Error? = nil) {
+         failure: Error? = nil,
+         improveChunks: [String] = ["<think>\n\n</think>\n\n", "A black dog ", "in a sunlit park."]) {
         if loadingOpen { loading.open() }
         self.stepDelay = stepDelay
         self.outputSize = outputSize
+        self.improveChunks = improveChunks
         storedFailure = failure
     }
 
@@ -86,6 +90,10 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
     private var storedUnloads = 0
     private var storedMask: CGImage?
     private var storedCompletedSteps = 0
+    private var storedReferences: (sizes: [String], maxPixels: Int)?
+    private var storedImprovements: [Improvement] = []
+    private var storedTextModelUnloads = 0
+    private var storedChunksSent = 0
 
     init(factory: FakeFactory) {
         self.factory = factory
@@ -96,6 +104,12 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
     var lastMask: CGImage? { lock.withLock { storedMask } }
     /// Steps of all runs that ran to their progress call.
     var completedSteps: Int { lock.withLock { storedCompletedSteps } }
+    /// The last reference run's image sizes (`WxH`, in order) and pixel ceiling.
+    var lastReferences: (sizes: [String], maxPixels: Int)? { lock.withLock { storedReferences } }
+    var improvements: [Improvement] { lock.withLock { storedImprovements } }
+    var textModelUnloads: Int { lock.withLock { storedTextModelUnloads } }
+    /// Improve chunks handed to the callback before it said stop (or all of them).
+    var chunksSent: Int { lock.withLock { storedChunksSent } }
 
     func textToImage(_ generation: Generation, progress: @escaping StepProgress) async throws -> CGImage {
         try await generate("text", generation, progress)
@@ -109,6 +123,34 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
 
     func instruct(_ generation: Generation, image: CGImage, progress: @escaping StepProgress) async throws -> CGImage {
         try await generate("instruct", generation, progress)
+    }
+
+    func reference(_ generation: Generation, images: [CGImage], maxReferencePixels: Int,
+                   progress: @escaping StepProgress) async throws -> CGImage {
+        lock.withLock { storedReferences = (images.map { "\($0.width)x\($0.height)" }, maxReferencePixels) }
+        return try await generate("reference", generation, progress)
+    }
+
+    /// Like the package: waits in "loading" (`FakeFactory.loading`), then hands chunks to `onChunk` until it returns
+    /// false, and returns the whole raw text generated so far.
+    func improve(_ improvement: Improvement, onChunk: @escaping @Sendable (String) -> Bool) async throws -> String {
+        factory.activity.begin()
+        defer { factory.activity.end() }
+        lock.withLock { storedImprovements.append(improvement) }
+        if let failure = factory.failure { throw failure }
+        await factory.loading.wait()
+        var text = ""
+        for chunk in factory.improveChunks {
+            if factory.stepDelay > .zero { try? await Task.sleep(for: factory.stepDelay) }
+            text += chunk
+            lock.withLock { storedChunksSent += 1 }
+            if !onChunk(chunk) { break }
+        }
+        return text
+    }
+
+    func unloadTextModel() async {
+        lock.withLock { storedTextModelUnloads += 1 }
     }
 
     func unload() async {
@@ -218,6 +260,11 @@ struct EngineTestModels {
     func request(_ input: EngineInput, variant: ModelVariant? = nil, width: Int = 64, height: Int = 64) -> EngineRequest {
         EngineRequest(variant: variant ?? self.variant, modelDirectory: store.root, input: input, prompt: "a boat",
                       width: width, height: height, steps: 4, seed: 7)
+    }
+
+    func improveRequest(variant: ModelVariant? = nil) -> ImproveRequest {
+        ImproveRequest(variant: variant ?? self.variant, modelDirectory: store.root, systemPrompt: "Rewrite it.",
+                       prompt: "a black dog", maxTokens: 200, seed: 9)
     }
 }
 

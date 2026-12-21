@@ -244,19 +244,6 @@ final class PipelineHostTests: XCTestCase {
         }
     }
 
-    func testReferencesAreRefusedBeforeAnyModelLoads() async throws {
-        let models = try EngineTestModels(self)
-        let factory = FakeFactory()
-        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
-        do {
-            _ = try await host.run(models.request(.reference(images: [TestImages.solid(32, 32)])), progress: { _ in })
-            XCTFail("expected referencesNotSupportedYet")
-        } catch let error as MLXEngineError {
-            XCTAssertEqual(error, .referencesNotSupportedYet)
-        }
-        XCTAssertEqual(factory.made, [])
-    }
-
     func testOutputOfAnotherSizeIsAnError() async throws {
         let models = try EngineTestModels(self)
         let factory = FakeFactory(outputSize: (32, 32))
@@ -293,6 +280,7 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertNotNil(MLXEngineError.maskUnusable.errorDescription)
         XCTAssertNotNil(MLXEngineError.unexpectedOutputSize(width: 1, height: 1).errorDescription)
         XCTAssertNotNil(MLXEngineError.noTextEncoder(variantID: "v").errorDescription)
+        XCTAssertNotNil(MLXEngineError.referenceCount(4).errorDescription)
     }
 }
 
