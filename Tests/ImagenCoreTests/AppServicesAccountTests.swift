@@ -263,6 +263,26 @@ extension AppServicesTests {
         XCTAssertEqual(account.status, .signedIn(name: nil))
     }
 
+    /// A Save that finishes while the download waits for the account to load is the token it then sends: a 401 to
+    /// that token asks to sign in again.
+    func testASaveBeforeTheTokenIsReadStillAsksToSignIn() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .body(status: 401, data: Data()) }
+        let store = BlockingSaveTokenStore()
+        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
+        let services = makeServices(fixture, account: account)
+        XCTAssertEqual(account.status, .unknown)
+        let saving = Task { await account.save(Self.accountToken) }
+        while store.saveStarted.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
+        try services.download(gated)
+        try await Task.sleep(for: .milliseconds(50)) // the download's refresh queues behind the blocked Save
+        store.finishSave.signal()
+        _ = await saving.value
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertTrue(services.needsSignInAgain(for: gated))
+        XCTAssertEqual(services.downloadFailure(for: gated), StudioState.message(for: DownloadError.needsSignIn))
+    }
+
     /// A Save that failed in the Keychain left the old token stored: a 401 to it still asks to sign in again.
     func testAFailedSaveDoesNotHideARefusalOfTheStoredToken() async throws {
         let (fixture, gated) = try gatedFixture()

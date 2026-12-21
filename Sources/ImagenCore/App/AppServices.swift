@@ -235,10 +235,6 @@ public enum SettingsError: Error, Equatable, Sendable {
         modelPages[variant.id] = nil
         signInAgain.remove(variant.id)
         let (downloader, catalog, account) = (downloader, catalog, account)
-        // Token changes so far. A sign-in refusal after a Save or Remove may be about the replaced token, so it asks
-        // nothing. Cost: a genuine refusal of a token saved during the download shows the generic message; pressing
-        // Download again asks correctly. No Keychain read is needed to judge it.
-        let changesAtStart = tokenChanges
         let task = Task { [weak self] in
             if gated, !account.isSignedIn {
                 await account.refresh()
@@ -251,6 +247,11 @@ public enum SettingsError: Error, Equatable, Sendable {
             let consumer = Task { @MainActor [weak self] in
                 for await fraction in stream { self?.progressed(variant.id, token: token, fraction: fraction) }
             }
+            // Token changes so far, taken just before the token is read (after any refresh that waited for a Save).
+            // A sign-in refusal after a later Save or Remove may be about the replaced token, so it asks nothing.
+            // Cost: a genuine refusal of a token saved during the download shows the generic message; pressing
+            // Download again asks correctly. No Keychain read is needed to judge it.
+            let changesAtStart = self?.tokenChanges
             // The token this download sends, read off the main actor (only for a model marked "Needs account").
             let sent: String? = gated ? await Task.detached { account.tokenProvider() }.value : nil
             var failure: Error?
