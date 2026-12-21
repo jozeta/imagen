@@ -7,7 +7,7 @@ import ImagenCore
 import MLX
 import os
 
-/// Generates images on this Mac's GPU with FLUX.2 Klein 4B through flux-2-swift-mlx.
+/// Generates images on this Mac's GPU with FLUX.2 Klein 4B or 9B through flux-2-swift-mlx.
 ///
 /// Use one instance app-wide: the package keeps its model folders in process-wide settings, and the instance keeps
 /// the last variant loaded between runs. Every file of the variant must be installed (`ModelStore.isInstalled`)
@@ -42,6 +42,8 @@ final class PackagePipeline: PipelineDriving {
     private let variantID: String
     /// The variant's Qwen3 folder, which ✨ Improve loads on its own.
     private let textEncoderDirectory: URL
+    /// Which Qwen3 the folder holds (4B for Klein 4B, 8B for Klein 9B).
+    private let encoderVariant: KleinVariant
     /// MLX's GPU cache limit from before Improve loaded the encoder (the package sets it to 512 MB process-wide).
     private let cacheLimitBeforeImprove = OSAllocatedUnfairLock<Int?>(initialState: nil)
 
@@ -49,6 +51,7 @@ final class PackagePipeline: PipelineDriving {
         self.pipeline = pipeline
         variantID = setup.variantID
         textEncoderDirectory = setup.textEncoderDirectory
+        encoderVariant = Self.encoder(setup.family)
     }
 
     /// Points the package at the models root, then builds the pipeline. Throws if the package would download.
@@ -56,13 +59,30 @@ final class PackagePipeline: PipelineDriving {
         ModelRegistry.customModelsDirectory = setup.modelsRoot
         TextEncoderModelDownloader.customModelsDirectory = setup.modelsRoot
         TextEncoderModelDownloader.reconfigureHubApi()
-        let pipeline = Flux2Pipeline(model: .klein4B, quantization: quantization(setup.quantization),
+        let pipeline = Flux2Pipeline(model: model(setup.family), quantization: quantization(setup.quantization),
                                      vaeVariant: .standard, kleinEncoderPath: setup.textEncoderDirectory)
         guard pipeline.hasRequiredModels else { throw MLXEngineError.modelsMissing(variantID: setup.variantID) }
         return PackagePipeline(pipeline, setup: setup)
     }
 
-    /// q4 quantizes the bf16 transformer to int4 at load; q8 loads the pre-quantized int8 checkpoint.
+    /// The package's model for a family. Klein 9B is the distilled one (4 steps), never the KV-cached or base model.
+    static func model(_ family: ModelFamily) -> Flux2Model {
+        switch family {
+        case .klein4B: return .klein4B
+        case .klein9B: return .klein9B
+        }
+    }
+
+    /// The package's text encoder for a family: Qwen3-4B for Klein 4B, Qwen3-8B for Klein 9B.
+    static func encoder(_ family: ModelFamily) -> KleinVariant {
+        switch family {
+        case .klein4B: return .klein4B
+        case .klein9B: return .klein9B
+        }
+    }
+
+    /// q4 quantizes the bf16 transformer to int4 at load. q8 loads Klein 4B's pre-quantized int8 checkpoint; Klein 9B
+    /// has only bf16 weights, which the package quantizes to qint8 at load.
     static func quantization(_ quantization: Quantization) -> Flux2QuantizationConfig {
         switch quantization {
         case .q4: return Flux2QuantizationConfig(textEncoder: .mlx4bit, transformer: .int4)
@@ -138,7 +158,7 @@ final class PackagePipeline: PipelineDriving {
         cacheLimitBeforeImprove.withLock { saved in
             if saved == nil { saved = Memory.cacheLimit }
         }
-        try await encoders.loadKleinModel(variant: .klein4B, from: textEncoderDirectory.path)
+        try await encoders.loadKleinModel(variant: encoderVariant, from: textEncoderDirectory.path)
         let messages = [["role": "system", "content": improvement.systemPrompt],
                         ["role": "user", "content": improvement.prompt]]
         let parameters = GenerateParameters(maxTokens: improvement.maxTokens, temperature: 0.7, topP: 0.9,
@@ -171,7 +191,7 @@ final class PackagePipeline: PipelineDriving {
         await pipeline.clearAll()
     }
 
-    /// Klein 4B is step-distilled: guidance 1.0.
+    /// Klein 4B and 9B are step-distilled: guidance 1.0.
     private static let guidance: Float = 1.0
 
     /// `loadModels()` downloads whatever is missing, so it is only called when everything is on disk.
@@ -190,8 +210,8 @@ final class PackagePipeline: PipelineDriving {
     /// model load or prompt encoding therefore stops after the first step. `clearAll()` is async (it hops to the main
     /// actor), so the callback blocks until it has finished: nothing else touches the pipeline meanwhile.
     ///
-    /// The package's KV-cached 9B path has no per-step callback guard like this one, so a future 9B variant can't be
-    /// cancelled this way and needs its own check.
+    /// The package's KV-cached 9B model (`klein9BKV`, not used) has no per-step callback guard like this one; the
+    /// distilled Klein 9B the app runs goes through the same denoising loop as 4B.
     private func stepCallback(_ generation: Generation, _ progress: @escaping StepProgress) -> StepProgress {
         let pipeline = pipeline
         let cancel = generation.cancel

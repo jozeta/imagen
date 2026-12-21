@@ -74,6 +74,8 @@ struct Improvement: Equatable, Sendable {
 /// Everything needed to build the pipeline for one variant.
 struct PipelineSetup: Equatable, Sendable {
     var variantID: String
+    /// Which FLUX.2 model the package loads (Klein 4B or 9B) and the size of its Qwen3 text encoder.
+    var family: ModelFamily
     var quantization: Quantization
     /// The models root: the package looks for the transformer and VAE below it.
     var modelsRoot: URL

@@ -148,7 +148,7 @@ actor PipelineHost {
         guard let encoder = catalog.components(of: variant).first(where: { $0.role == .textEncoder }) else {
             throw MLXEngineError.noTextEncoder(variantID: variant.id)
         }
-        return PipelineSetup(variantID: variant.id, quantization: variant.quantization,
+        return PipelineSetup(variantID: variant.id, family: variant.family, quantization: variant.quantization,
                              modelsRoot: store.root, textEncoderDirectory: store.directory(for: encoder))
     }
 
