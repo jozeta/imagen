@@ -41,6 +41,8 @@ final class LoadLog: @unchecked Sendable {
     private var mostAtOnce = 0
     private var tiles = 0
     var failOnNeuralEngine = false
+    /// CPU loads that fail before one succeeds.
+    var failingCPULoads = 0
     var tileDelay: TimeInterval = 0
     var onTile: (@Sendable (Int) -> Void)?
 
@@ -49,10 +51,14 @@ final class LoadLog: @unchecked Sendable {
     var concurrency: Int { lock.withLock { mostAtOnce } }
     var tileCount: Int { lock.withLock { tiles } }
 
-    func loaded(_ url: URL, _ units: MLComputeUnits) {
-        lock.withLock {
+    func loaded(_ url: URL, _ units: MLComputeUnits) throws {
+        try lock.withLock {
             loadedURLs.append(url)
             loadedUnits.append(units)
+            if units == .cpuOnly, failingCPULoads > 0 {
+                failingCPULoads -= 1
+                throw NeuralEngineFailure()
+            }
         }
     }
 
@@ -80,6 +86,14 @@ final class CoreMLUpscaleEngineTests: XCTestCase {
     var variant: ModelVariant!
     var log = LoadLog()
     var compiles = 0
+    var compiledOutputs = Outputs()
+
+    final class Outputs: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: [URL] = []
+        var all: [URL] { lock.withLock { stored } }
+        func add(_ url: URL) { lock.withLock { stored.append(url) } }
+    }
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory
@@ -109,15 +123,16 @@ final class CoreMLUpscaleEngineTests: XCTestCase {
     }
 
     func engine() -> CoreMLUpscaleEngine {
-        let log = log, root = root!
+        let log = log, root = root!, outputs = compiledOutputs
         return CoreMLUpscaleEngine(catalog: catalog, compile: { source in
             XCTAssertEqual(source.lastPathComponent, "Up.mlpackage")
             let output = root.appendingPathComponent("compiled-\(UUID().uuidString)/Up.mlmodelc")
+            outputs.add(output)
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
             try Data("net".utf8).write(to: output.appendingPathComponent("model.mil"))
             return output
         }, loader: { url, units in
-            log.loaded(url, units)
+            try log.loaded(url, units)
             return FakeTileModel(units: units, log: log)
         })
     }
@@ -156,6 +171,36 @@ final class CoreMLUpscaleEngineTests: XCTestCase {
         XCTAssertEqual(log.units, [.cpuAndNeuralEngine, .cpuOnly])
         _ = try await engine.upscale(request(), progress: { _ in })
         XCTAssertEqual(log.units, [.cpuAndNeuralEngine, .cpuOnly])
+    }
+
+    /// A CPU load that fails leaves the model on the Neural Engine, so the next failure there tries the CPU again.
+    func testAFailedCPULoadIsTriedAgainNextTime() async throws {
+        log.failOnNeuralEngine = true
+        log.failingCPULoads = 1
+        let engine = engine()
+        do {
+            _ = try await engine.upscale(request(), progress: { _ in })
+            XCTFail("expected the CPU load's error")
+        } catch {
+            XCTAssertTrue(error is LoadLog.NeuralEngineFailure, "\(error)")
+        }
+        _ = try await engine.upscale(request(), progress: { _ in })
+        XCTAssertEqual(log.units, [.cpuAndNeuralEngine, .cpuOnly, .cpuOnly])
+    }
+
+    /// A models folder that can't be written gets the compiler's own output, kept while the model is loaded (the CPU
+    /// fallback loads it again) and deleted when the model is released.
+    func testAnUncachedCompileIsDeletedWithTheModel() async throws {
+        let folder = store.directory(for: catalog.components[0])
+        XCTAssertEqual(chmod(folder.path, 0o555), 0)
+        addTeardownBlock { _ = chmod(folder.path, 0o755) }
+        let engine = engine()
+        _ = try await engine.upscale(request(), progress: { _ in })
+        let output = try XCTUnwrap(compiledOutputs.all.first)
+        XCTAssertEqual(log.urls.first?.standardizedFileURL, output.standardizedFileURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
+        await engine.releaseMemory()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
     }
 
     func testConcurrentJobsRunOneAfterTheOther() async throws {

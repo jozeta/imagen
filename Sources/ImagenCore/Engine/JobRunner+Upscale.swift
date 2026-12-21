@@ -1,11 +1,16 @@
 import CoreGraphics
 import Foundation
 
-/// Upscale: the whole image through the upscaler engine (never FLUX). No prompt is styled; the content limits judge
-/// the job's text as for every job (it has none, so they refuse nothing). The size is checked before the model is
+/// Upscale: the whole image through the upscaler engine (never FLUX). It takes no text: any the request carries (left
+/// in the prompt field) is dropped first, so the content limits, which judge the job's text as for every job, refuse
+/// nothing, and the history records none. The size is checked before the model is
 /// chosen, the model's files before it runs, and the result is saved as it comes back.
 extension JobRunner {
     func performUpscale(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
+        var request = request
+        request.prompt = ""
+        request.originalPrompt = nil
+        request.removeTarget = nil
         guard let source = request.source else { throw JobError.missingSource }
         guard let factor = request.upscaleFactor else { throw JobError.missingUpscaleFactor }
         guard source.width >= Compositor.minimumSourceSide, source.height >= Compositor.minimumSourceSide else {

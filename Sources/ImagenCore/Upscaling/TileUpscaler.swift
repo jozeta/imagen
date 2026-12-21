@@ -20,12 +20,15 @@ public enum UpscaleError: Error, Equatable, Sendable {
 /// times larger. The image is drawn into 8-bit sRGB RGBA; with transparency its colour is unpremultiplied (and spread
 /// into fully transparent pixels, so no black seeps in at edges), and alpha is scaled on its own with vImage's
 /// high-quality resampler. For ×2 each ×4 tile is halved the same way before it is blended, so the full ×4 image never
-/// exists. Synchronous: callers run it off the main actor.
+/// exists. The output buffer becomes the result's pixels without a copy (at 64 MP each copy is 256 MB). Synchronous:
+/// callers run it off the main actor.
 public enum TileUpscaler {
     public static func run(_ image: CGImage, factor: UpscaleFactor, model: TileModel, isCancelled: () -> Bool,
                            progress: (Double) -> Void) throws -> CGImage {
         let width = image.width, height = image.height
-        let tile = model.tileSide, modelOut = tile * model.scale, outTile = tile * factor.rawValue
+        let tile = model.tileSide, outTile = tile * factor.rawValue
+        // A tile must be wider than the band its neighbours share, or the tiling never advances.
+        guard tile > UpscaleTiling.defaultBand else { throw UpscaleError.badModelOutput }
         guard width > 0, height > 0, model.scale % factor.rawValue == 0,
               var source = Compositor.rgbaBuffer(of: image, width: width, height: height) else {
             throw UpscaleError.badImage
@@ -36,7 +39,10 @@ public enum TileUpscaler {
         let tiling = UpscaleTiling(width: max(width, tile), height: max(height, tile), tile: tile)
         let canvas = Canvas(width: width * factor.rawValue, height: height * factor.rawValue,
                             band: UpscaleTiling.defaultBand * factor.rawValue)
-        var output = [UInt8](repeating: 255, count: canvas.width * canvas.height * 4)
+        let output = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: canvas.width * canvas.height * 4)
+        output.initialize(repeating: 255)
+        var handedOff = false
+        defer { if !handedOff { output.deallocate() } }
         let count = tiling.lefts.count * tiling.tops.count
         var done = 0
         // Each row of tiles is blended into a strip (ramps across x), and the strip over the output (ramps across y):
@@ -47,26 +53,46 @@ public enum TileUpscaler {
             for inputLeft in tiling.lefts {
                 if isCancelled() { throw CancellationError() }
                 let planar = tileInput(source, width: width, height: height, origin: (inputLeft, inputTop), side: tile)
-                let result = try model.upscale(planar)
-                guard result.count == 3 * modelOut * modelOut else { throw UpscaleError.badModelOutput }
-                var bytes = rgba(fromPlanar: result, side: modelOut)
-                if modelOut != outTile {
-                    guard let scaled = Resample.rgba(bytes, width: modelOut, height: modelOut, toWidth: outTile,
-                                                     toHeight: outTile) else { throw UpscaleError.badImage }
-                    bytes = scaled
-                }
+                let bytes = try upscaledTile(planar, model: model, side: outTile)
                 canvas.blendAcross(bytes, side: outTile, rows: rows, at: inputLeft * factor.rawValue, into: &strip)
                 done += 1
                 progress(Double(done) / Double(count + 1))
             }
-            canvas.blendDown(strip, rows: rows, at: top, into: &output)
+            canvas.blendDown(strip, rows: rows, at: top, into: output)
         }
-        if hasAlpha { try finishTransparent(&output, source: source, width: width, height: height, canvas: canvas) }
-        guard let result = Compositor.image(from: output, width: canvas.width, height: canvas.height) else {
+        if hasAlpha { try finishTransparent(output, source: source, width: width, height: height, canvas: canvas) }
+        guard let result = Self.image(owning: output, width: canvas.width, height: canvas.height) else {
             throw UpscaleError.badImage
         }
+        handedOff = true
         progress(1)
         return result
+    }
+
+    /// One tile through the model, as opaque RGBA bytes `side` pixels square (halved with Lanczos for ×2).
+    private static func upscaledTile(_ planar: [Float], model: TileModel, side: Int) throws -> [UInt8] {
+        let modelOut = model.tileSide * model.scale
+        let result = try model.upscale(planar)
+        guard result.count == 3 * modelOut * modelOut else { throw UpscaleError.badModelOutput }
+        let bytes = rgba(fromPlanar: result, side: modelOut)
+        guard modelOut != side else { return bytes }
+        guard let scaled = Resample.rgba(bytes, width: modelOut, height: modelOut, toWidth: side, toHeight: side) else {
+            throw UpscaleError.badImage
+        }
+        return scaled
+    }
+
+    /// An sRGB premultiplied RGBA image over `buffer`, which it takes over: the buffer is freed when the image's data
+    /// is released (and by the caller only when this returns nil).
+    static func image(owning buffer: UnsafeMutableBufferPointer<UInt8>, width: Int, height: Int) -> CGImage? {
+        guard let base = buffer.baseAddress, buffer.count == width * height * 4,
+              let provider = CGDataProvider(dataInfo: nil, data: base, size: buffer.count, releaseData: { _, data, _ in
+                  data.deallocate()
+              }) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
     // MARK: - Tiles
@@ -162,14 +188,12 @@ public enum TileUpscaler {
         }
 
         /// Composites a strip's RGB over the output from row `top` down, ramped across y.
-        func blendDown(_ strip: [UInt8], rows: Int, at top: Int, into output: inout [UInt8]) {
+        func blendDown(_ strip: [UInt8], rows: Int, at top: Int, into target: UnsafeMutableBufferPointer<UInt8>) {
             strip.withUnsafeBufferPointer { source in
-                output.withUnsafeMutableBufferPointer { target in
-                    for row in 0..<rows {
-                        let weight = UpscaleTiling.ramp(row, origin: top, band: band)
-                        Self.mix(source.baseAddress! + row * width * 4, into: target.baseAddress! + (top + row) * width * 4,
-                                 count: width) { _ in weight }
-                    }
+                for row in 0..<rows {
+                    let weight = UpscaleTiling.ramp(row, origin: top, band: band)
+                    Self.mix(source.baseAddress! + row * width * 4, into: target.baseAddress! + (top + row) * width * 4,
+                             count: width) { _ in weight }
                 }
             }
         }
@@ -238,18 +262,17 @@ public enum TileUpscaler {
     }
 
     /// Scales the source's alpha to the output on its own and premultiplies the colour by it.
-    private static func finishTransparent(_ output: inout [UInt8], source: [UInt8], width: Int, height: Int,
-                                          canvas: Canvas) throws {
+    private static func finishTransparent(_ output: UnsafeMutableBufferPointer<UInt8>, source: [UInt8], width: Int,
+                                          height: Int, canvas: Canvas) throws {
         let alpha = stride(from: 3, to: source.count, by: 4).map { source[$0] }
         guard let scaled = Resample.planar8(alpha, width: width, height: height, toWidth: canvas.width,
                                             toHeight: canvas.height) else { throw UpscaleError.badImage }
         for index in 0..<scaled.count { output[index * 4 + 3] = scaled[index] }
-        let failed = output.withUnsafeMutableBytes { bytes -> Bool in
-            var buffer = vImage_Buffer(data: bytes.baseAddress, height: vImagePixelCount(canvas.height),
-                                       width: vImagePixelCount(canvas.width), rowBytes: canvas.width * 4)
-            return vImagePremultiplyData_RGBA8888(&buffer, &buffer, vImage_Flags(kvImageNoFlags)) != kvImageNoError
+        var buffer = vImage_Buffer(data: output.baseAddress, height: vImagePixelCount(canvas.height),
+                                   width: vImagePixelCount(canvas.width), rowBytes: canvas.width * 4)
+        if vImagePremultiplyData_RGBA8888(&buffer, &buffer, vImage_Flags(kvImageNoFlags)) != kvImageNoError {
+            throw UpscaleError.badImage
         }
-        if failed { throw UpscaleError.badImage }
     }
 }
 

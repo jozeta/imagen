@@ -198,6 +198,23 @@ final class JobRunnerUpscaleTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.file.path))
     }
 
+    /// Upscale takes no text: whatever text the request carries (left in the prompt field) is dropped before the
+    /// content limits and the history, so it can't refuse the job or be recorded.
+    func testTextOnAnUpscaleRequestIsIgnored() async throws {
+        let fixture = try makeUpscaleFixture()
+        try installUpscaler(in: fixture)
+        let (runner, history) = makeRunner(fixture, faces: true)
+        var request = upscale()
+        request.prompt = "a nude portrait"
+        request.originalPrompt = "nude"
+        request.removeTarget = "nude person"
+        let result = try await runner.run(request) { _ in }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.file.path))
+        let items = await history.all()
+        XCTAssertEqual(items.first?.prompt, "")
+        XCTAssertNil(items.first?.originalPrompt)
+    }
+
     func testAMissingModelFromTheUpscalerIsAMissingModel() async throws {
         let fixture = try makeUpscaleFixture()
         try installUpscaler(in: fixture)

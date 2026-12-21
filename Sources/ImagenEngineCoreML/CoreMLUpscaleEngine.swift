@@ -91,13 +91,15 @@ actor UpscaleHost {
         if let loaded, loaded.key == key { return loaded.model }
         loaded = nil
         let cache = CompiledModelCache(store: store, component: component, sourceFolder: sourceFolder, compile: compile)
-        let compiled: URL
+        let compiled: CompiledModel
         do {
             compiled = try await cache.compiledModel()
         } catch CompiledModelError.sourceNotInstalled {
             throw CoreMLEngineError.modelMissing(variantID: variant.id)
         }
-        let model = try FallbackTileModel(url: compiled, loader: loader)
+        // An uncached compile is deleted when the model is dropped (released, replaced, or failing to load), not right
+        // after loading: the CPU fallback loads it again.
+        let model = try FallbackTileModel(url: compiled.url, loader: loader, ownsURL: compiled.isTemporary)
         loaded = (key, model)
         return model
     }
@@ -127,11 +129,23 @@ final class FallbackTileModel: TileModel, @unchecked Sendable {
     private let loader: TileModelLoader
     private var current: TileModel
     private var onCPU = false
+    /// The compiled folder is a one-time compile this model deletes when it goes.
+    private let ownsURL: Bool
 
-    init(url: URL, loader: @escaping TileModelLoader) throws {
+    init(url: URL, loader: @escaping TileModelLoader, ownsURL: Bool = false) throws {
         self.url = url
         self.loader = loader
-        current = try loader(url, .cpuAndNeuralEngine)
+        self.ownsURL = ownsURL
+        do {
+            current = try loader(url, .cpuAndNeuralEngine)
+        } catch {
+            if ownsURL { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
+    }
+
+    deinit {
+        if ownsURL { try? FileManager.default.removeItem(at: url) }
     }
 
     var tileSide: Int { current.tileSide }
@@ -142,8 +156,9 @@ final class FallbackTileModel: TileModel, @unchecked Sendable {
             return try current.upscale(planar)
         } catch {
             guard !onCPU else { throw error }
-            onCPU = true
+            // On the CPU from now on only once that load worked; a failed one is tried again at the next failure.
             current = try loader(url, .cpuOnly)
+            onCPU = true
             return try current.upscale(planar)
         }
     }

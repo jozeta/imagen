@@ -48,12 +48,14 @@ final class CompiledModelCacheTests: XCTestCase {
     }
 
     func testTheFirstCallCompilesAndTheNextReuses() async throws {
-        let url = try await cache().compiledModel()
+        let model = try await cache().compiledModel()
+        XCTAssertFalse(model.isTemporary)
+        let url = model.url
         XCTAssertEqual(url.standardizedFileURL, compiled.standardizedFileURL)
         XCTAssertEqual(compiles.count, 1)
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecar.path))
         XCTAssertEqual(try String(contentsOf: url.appendingPathComponent("model.mil"), encoding: .utf8), "net 1")
-        let again = try await cache().compiledModel()
+        let again = try await cache().compiledModel().url
         XCTAssertEqual(again.standardizedFileURL, compiled.standardizedFileURL)
         XCTAssertEqual(compiles.count, 1)
         XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: folder.path)
@@ -149,8 +151,10 @@ final class CompiledModelCacheTests: XCTestCase {
         addTeardownBlock { [folder] in
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
         }
-        let first = try await cache().compiledModel()
-        let second = try await cache().compiledModel()
+        let firstModel = try await cache().compiledModel()
+        let second = try await cache().compiledModel().url
+        let first = firstModel.url
+        XCTAssertTrue(firstModel.isTemporary, "the caller deletes it once loaded")
         XCTAssertEqual(compiles.count, 2)
         XCTAssertNotEqual(first, second)
         XCTAssertFalse(first.path.hasPrefix(folder.path))
@@ -166,6 +170,31 @@ final class CompiledModelCacheTests: XCTestCase {
             XCTAssertTrue(error is Broken)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: sidecar.path))
+    }
+
+    /// A compile that can't be stamped and cached (here a link in its output) is still used, once, uncached.
+    func testACompileThatCantBeCachedIsUsedUncached() async throws {
+        let model = try await cache { _ in }.compiledModel()   // first a good cache, to see it removed
+        XCTAssertFalse(model.isTemporary)
+        try Data("tampered".utf8).write(to: compiled.appendingPathComponent("model.mil"))
+        let scratch = scratch!
+        let linking = CompiledModelCache(store: store, component: fixture.component, sourceFolder: fixture.top,
+                                         osBuild: { "25A100" }, compile: { _ in
+            let output = scratch.appendingPathComponent("compiler-\(UUID().uuidString)/m.mlmodelc")
+            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            try Data("net".utf8).write(to: output.appendingPathComponent("model.mil"))
+            try FileManager.default.createSymbolicLink(at: output.appendingPathComponent("link"),
+                                                       withDestinationURL: URL(fileURLWithPath: "/etc"))
+            return output
+        })
+        let uncached = try await linking.compiledModel()
+        XCTAssertTrue(uncached.isTemporary)
+        XCTAssertTrue(uncached.url.path.hasPrefix(scratch.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: uncached.url.appendingPathComponent("model.mil").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: compiled.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecar.path))
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .contains { $0.hasPrefix(".imagen-compile-") })
     }
 
     func testTheOSBuildIsReadFromTheSystem() {

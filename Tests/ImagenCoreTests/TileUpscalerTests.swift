@@ -89,18 +89,27 @@ final class TileUpscalerTests: XCTestCase {
     }
 
     func testNoStepAcrossABand() throws {
+        try assertNoStep(.x4)
+    }
+
+    /// ×2 halves each ×4 tile before blending: its band (64 output pixels) must hide the seams just as well.
+    func testNoStepAcrossABandAtX2() throws {
+        try assertNoStep(.x2)
+    }
+
+    private func assertNoStep(_ factor: UpscaleFactor, line: UInt = #line) throws {
         let width = 700, height = 300
         var bytes = [UInt8](repeating: 128, count: width * height * 4)
         for index in stride(from: 3, to: bytes.count, by: 4) { bytes[index] = 255 }
         let flat = Compositor.image(from: bytes, width: width, height: height)!
         let model = FakeModel()
         model.offsets = [0, 0.2, -0.1, 0.15, 0.05, -0.2, 0.1, 0]
-        let output = rgba(try run(flat, .x4, model: model))
-        let outWidth = width * 4
-        // The largest jump between neighbours: the ramp spreads 0.4 (≈ 102 levels) over 128 output pixels.
-        let slope = 0.4 * 255 / 128
+        let output = rgba(try run(flat, factor, model: model))
+        let outWidth = width * factor.rawValue, band = UpscaleTiling.defaultBand * factor.rawValue
+        // The largest jump between neighbours: the ramp spreads 0.4 (≈ 102 levels) over the band.
+        let slope = 0.4 * 255 / Double(band)
         var largest = 0
-        for row in 0..<(height * 4) {
+        for row in 0..<(height * factor.rawValue) {
             for col in 1..<outWidth {
                 let here = Int(output[(row * outWidth + col) * 4]), left = Int(output[(row * outWidth + col - 1) * 4])
                 largest = max(largest, abs(here - left))
@@ -110,7 +119,7 @@ final class TileUpscalerTests: XCTestCase {
                 }
             }
         }
-        XCTAssertLessThanOrEqual(Double(largest), slope + 1)
+        XCTAssertLessThanOrEqual(Double(largest), slope + 1, "\(factor)", line: line)
     }
 
     func testX2IsExactlyTwiceTheSizeAndCloseToHalfTheX4() throws {
@@ -185,6 +194,14 @@ final class TileUpscalerTests: XCTestCase {
     }
 
     func testAModelGivingTheWrongCountFails() {
+        final class Tiny: TileModel {
+            let tileSide = 32, scale = 4
+            func upscale(_ planar: [Float]) throws -> [Float] { [Float](repeating: 0, count: 3 * 128 * 128) }
+        }
+        XCTAssertThrowsError(try TileUpscaler.run(pattern(64, 64), factor: .x4, model: Tiny(), isCancelled: { false },
+                                                  progress: { _ in }), "a tile no wider than the band") {
+            XCTAssertEqual($0 as? UpscaleError, .badModelOutput)
+        }
         final class Short: TileModel {
             let tileSide = 256, scale = 4
             func upscale(_ planar: [Float]) throws -> [Float] { [0, 1] }

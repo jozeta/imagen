@@ -2,6 +2,12 @@ import CryptoKit
 import Darwin
 import Foundation
 
+/// A compiled model's folder, and whether it is a one-time compile the caller deletes once the model is loaded.
+public struct CompiledModel: Equatable, Sendable {
+    public let url: URL
+    public let isTemporary: Bool
+}
+
 public enum CompiledModelError: Error, Equatable, Sendable {
     /// The model's component isn't installed under verified stamps, so its source can't be compiled or trusted.
     case sourceNotInstalled
@@ -65,36 +71,50 @@ public struct CompiledModelCache: Sendable {
     }
     private var sidecarURL: URL { folder.appendingPathComponent(Self.sidecarName) }
 
-    /// The compiled model's folder: the cached one when it can be trusted, else a fresh compile.
-    public func compiledModel() async throws -> URL {
+    /// The compiled model's folder: the cached one when it can be trusted, else a fresh compile, cached when the models
+    /// folder can take it. An uncached compile (`isTemporary`) is the compiler's own output: the caller deletes it once
+    /// the model is loaded.
+    public func compiledModel() async throws -> CompiledModel {
         guard store.state(of: component) == .installed, let source = sourceStamps(), !source.isEmpty else {
             throw CompiledModelError.sourceNotInstalled
         }
         let expected = Sidecar(revision: component.revision, source: source, osBuild: osBuild(), compiled: [:])
-        if let cached = trustedCache(expected) { return cached }
+        if let cached = trustedCache(expected) { return CompiledModel(url: cached, isTemporary: false) }
 
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: sidecarURL)
         try? fileManager.removeItem(at: compiledURL)
         removeStaleTempFolders()
-        let temp = folder.appendingPathComponent(Self.tempPrefix + UUID().uuidString, isDirectory: true)
-        guard (try? fileManager.createDirectory(at: temp, withIntermediateDirectories: false)) != nil else {
-            // A models folder that can't be written: use the compiler's output for this time only.
-            return try await compile(folder.appendingPathComponent(sourceFolder, isDirectory: true))
-        }
-        defer { try? fileManager.removeItem(at: temp) }
         let output = try await compile(folder.appendingPathComponent(sourceFolder, isDirectory: true))
-        defer { try? fileManager.removeItem(at: output) }   // the compiler's own copy, in the system's temp folder
+        guard store(output, expected: expected) else {
+            // The models folder can't be written, or the copy couldn't be stamped: this time only, uncached.
+            try? fileManager.removeItem(at: sidecarURL)
+            try? fileManager.removeItem(at: compiledURL)
+            return CompiledModel(url: output, isTemporary: true)
+        }
+        try? fileManager.removeItem(at: output)   // the compiler's own copy, in the system's temp folder
+        return CompiledModel(url: compiledURL, isTemporary: false)
+    }
+
+    /// Copies `output` into a temporary folder beside the cache, stamps it and renames it into place, then writes the
+    /// sidecar; false if any step fails.
+    private func store(_ output: URL, expected: Sidecar) -> Bool {
+        let fileManager = FileManager.default
+        let temp = folder.appendingPathComponent(Self.tempPrefix + UUID().uuidString, isDirectory: true)
+        guard (try? fileManager.createDirectory(at: temp, withIntermediateDirectories: false)) != nil else { return false }
+        defer { try? fileManager.removeItem(at: temp) }
         let staged = temp.appendingPathComponent(compiledURL.lastPathComponent, isDirectory: true)
-        try fileManager.copyItem(at: output, to: staged)
-        guard let files = try Self.files(in: staged, hashing: true) else { throw CocoaError(.fileReadCorruptFile) }
-        guard rename(staged.path, compiledURL.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        guard (try? fileManager.copyItem(at: output, to: staged)) != nil,
+              let files = (try? Self.files(in: staged, hashing: true)) ?? nil,
+              rename(staged.path, compiledURL.path) == 0 else { return false }
         var sidecar = expected
         sidecar.compiled = files
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(sidecar).write(to: sidecarURL, options: .atomic)
-        return compiledURL
+        guard let data = try? encoder.encode(sidecar), (try? data.write(to: sidecarURL, options: .atomic)) != nil else {
+            return false
+        }
+        return true
     }
 
     /// The installed stamps of the package's files (the source of the compile).
