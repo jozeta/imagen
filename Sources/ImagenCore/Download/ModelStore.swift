@@ -1,0 +1,80 @@
+import Foundation
+
+/// Where downloaded model files live and which components count as installed.
+///
+/// Each component installs under `<root>/<installPath>/`, each file at `<root>/<installPath>/<installRelativePath>`,
+/// as the engine spike's "How the app feeds the package" section lays it out. A download in progress is a
+/// `<file>.partial` next to its final place. A component is installed only when its `.imagen-complete` marker holds the
+/// catalog revision **and** every file is in place at its catalog size, so a partial or unverified file never counts.
+public struct ModelStore: Sendable {
+    public static let markerName = ".imagen-complete"
+    static let partialSuffix = ".partial"
+
+    public let root: URL
+
+    public init(root: URL) {
+        self.root = root
+    }
+
+    /// `~/Library/Application Support/imagen/Models`.
+    public static var defaultRoot: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        return support.appendingPathComponent("imagen/Models", isDirectory: true)
+    }
+
+    /// `root + installPath`.
+    public func directory(for component: ModelComponent) -> URL {
+        root.appendingPathComponent(component.installPath, isDirectory: true)
+    }
+
+    func fileURL(_ file: ModelFile, of component: ModelComponent) -> URL {
+        directory(for: component).appendingPathComponent(file.installRelativePath, isDirectory: false)
+    }
+
+    func partialURL(_ file: ModelFile, of component: ModelComponent) -> URL {
+        directory(for: component).appendingPathComponent(file.installRelativePath + Self.partialSuffix, isDirectory: false)
+    }
+
+    func markerURL(of component: ModelComponent) -> URL {
+        directory(for: component).appendingPathComponent(Self.markerName, isDirectory: false)
+    }
+
+    public func isInstalled(_ component: ModelComponent) -> Bool {
+        guard let data = try? Data(contentsOf: markerURL(of: component)),
+              String(bytes: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) == component.revision
+        else { return false }
+        return component.files.allSatisfy { Self.regularFileSize(at: fileURL($0, of: component)) == $0.size }
+    }
+
+    public func isInstalled(_ variant: ModelVariant, in catalog: ModelCatalog) -> Bool {
+        let components = catalog.components(of: variant)
+        return !components.isEmpty && components.allSatisfy(isInstalled)
+    }
+
+    /// Bytes on disk of the variant's installed components (shared components count in full).
+    public func installedSize(_ variant: ModelVariant, in catalog: ModelCatalog) -> Int64 {
+        catalog.components(of: variant).filter(isInstalled).flatMap(\.files).reduce(0) { $0 + $1.size }
+    }
+
+    /// Removes the variant's components that no other installed variant uses, partial files included.
+    public func delete(_ variant: ModelVariant, in catalog: ModelCatalog) throws {
+        let keep = Set(catalog.variants
+            .filter { $0.id != variant.id && isInstalled($0, in: catalog) }
+            .flatMap(\.componentIDs))
+        for component in catalog.components(of: variant) where !keep.contains(component.id) {
+            let dir = directory(for: component)
+            if FileManager.default.fileExists(atPath: dir.path) {
+                try FileManager.default.removeItem(at: dir)
+            }
+        }
+    }
+
+    /// The size of a regular file (symbolic links are not followed), or nil.
+    static func regularFileSize(at url: URL) -> Int64? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? NSNumber else { return nil }
+        return size.int64Value
+    }
+}
