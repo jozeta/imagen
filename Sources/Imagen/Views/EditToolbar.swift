@@ -119,7 +119,7 @@ struct EditToolbar: View {
 
     private var placeholder: String {
         switch state.editTask {
-        case .remove: return "What are you removing? (optional)"
+        case .remove: return "What are you removing? (optional — naming it works best)"
         case .instruct: return "Describe the change, like “make it night”"
         case .create, .replace: return "Describe what goes there"
         }

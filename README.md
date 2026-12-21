@@ -203,7 +203,7 @@ tint). Use `[` and `]` or the slider for the brush size, **E** or the Brush butt
 press **Replace** (Command-Return). Only the brushed area changes, and the result keeps the photo's full size.
 
 **Remove something.** Choose **Remove** and brush over the object, a little beyond its edges. The text field ("What
-are you removing? (optional)") takes a name ("bench"), which often removes it more cleanly; leave it empty to fill the
+are you removing? (optional — naming it works best)") takes a name ("bench"), which often removes it more cleanly; leave it empty to fill the
 area with background. Press **Remove** (Command-Return).
 
 **Edit by instruction.** Choose **Instruct** and describe the change ("make it night", "turn it into a

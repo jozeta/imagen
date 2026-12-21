@@ -125,19 +125,25 @@ final class StylesTests: XCTestCase {
         XCTAssertNil(Style(legacyProfile: nil))
     }
 
-    func testRemoveIsTheSameNeutralFillForEveryStyle() throws {
-        let prompts = try Style.allCases.map { try ProfilePreset.styledPrompt("x", style: $0, task: .remove) }
-        XCTAssertEqual(Set(prompts).count, 1, "one fill prompt for all \(Style.allCases.count) styles")
-        let fill = try XCTUnwrap(prompts.first)
-        XCTAssertEqual(fill, ProfilePreset.removeFill)
-        XCTAssertTrue(fill.contains("continues the surrounding scene"))
-        XCTAssertTrue(fill.contains("style"), "it asks to match the image's own style")
+    func testRemoveFillIsPerProfileFamilyAndNeverAStylesLook() throws {
+        let photo = "empty background that continues the surrounding scene seamlessly, matching its light and texture, "
+            + "photograph, natural light, sharp detail"
+        let neutral = "empty background that continues the surrounding scene seamlessly, "
+            + "matching the surrounding image's style, light and texture"
         for style in Style.allCases {
-            XCTAssertFalse(fill.contains(style.look), "\(style)'s look")
+            let fill = try ProfilePreset.styledPrompt("x", style: style, task: .remove)
+            XCTAssertEqual(fill, style.profile == .photo ? photo : neutral, "\(style)")
+            // The photo fill is the one the M1 engine check measured; its last words are also Standard's look, which
+            // is the only look any fill may contain.
+            for other in Style.allCases where other != .standard {
+                XCTAssertFalse(fill.contains(other.look), "\(style)'s fill contains \(other)'s look")
+            }
         }
-        XCTAssertFalse(fill.lowercased().contains("photograph"))
+        XCTAssertFalse(neutral.contains(Style.standard.look))
         XCTAssertEqual(try ProfilePreset.styledPrompt("x", style: .sticker, task: .remove, removeTarget: "bench"),
                        "remove the bench", "naming the object is unchanged")
+        XCTAssertEqual(try ProfilePreset.styledPrompt("x", style: .cinematic, task: .remove, removeTarget: "bench"),
+                       "remove the bench")
     }
 
     func testPixelArtAsksForAPixelGrid() {

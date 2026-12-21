@@ -131,7 +131,10 @@ public actor JobRunner {
                                           prompt: prompt, width: work.width, height: work.height,
                                           steps: plan.variant.defaultSteps, seed: seed)
         let output = try await generate(engineRequest, events: events)
-        let image = try work.finish(output)
+        let finished = try work.finish(output)
+        let image = PixelArt.applies(style: request.style, task: request.task)
+            ? PixelArt.pixelate(finished, factor: PixelArt.factor(width: finished.width, height: finished.height))
+            : finished
 
         try Task.checkCancellation()
         let url = try await save(image, request: request, variant: plan.variant, seed: seed)
