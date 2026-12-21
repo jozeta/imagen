@@ -1,0 +1,184 @@
+import Foundation
+
+/// One file of a component, pinned by size and SHA-256.
+///
+/// `path` is the file's path in the Hugging Face repo, used for the download URL
+/// (`https://huggingface.co/<repo>/resolve/<revision>/<path>`). The file is installed at
+/// `<models root>/<component installPath>/<installName ?? path>`: `installName` is set when the package expects the
+/// file somewhere else than the repo has it (the VAE's `vae/config.json` goes to `<installPath>/config.json`).
+public struct ModelFile: Codable, Equatable, Sendable {
+    public var path: String
+    public var size: Int64
+    public var sha256: String
+    public var installName: String?
+
+    /// Where the file goes, relative to its component's `installPath`.
+    public var installRelativePath: String { installName ?? path }
+}
+
+public enum ComponentRole: String, Codable, Sendable {
+    case transformer, vae, textEncoder
+}
+
+/// A set of files from one Hugging Face repo at a pinned commit. Variants share components.
+public struct ModelComponent: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var role: ComponentRole
+    public var repo: String
+    public var revision: String
+    /// Folder relative to the models root, as the spike's "How the app feeds the package" section lays it out.
+    public var installPath: String
+    public var files: [ModelFile]
+}
+
+/// The measured peak memory footprint of one kind of work at one square side.
+public struct PeakMemory: Codable, Equatable, Sendable {
+    public var kind: WorkKind
+    public var side: Int
+    public var bytes: Int64
+}
+
+public enum Quantization: String, Codable, Sendable {
+    // swiftlint:disable:next identifier_name
+    case q4, q8, bf16
+}
+
+public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var displayName: String
+    public var quantization: Quantization
+    public var licence: String
+    public var licenceURL: URL
+    public var componentIDs: [String]
+    public var peaks: [PeakMemory]
+    public var defaultSteps: Int
+    public var tasks: Set<ImageTask>
+
+    /// The measured peak, or nil when this size was never measured (the memory guard treats that as "doesn't fit").
+    public func peak(kind: WorkKind, side: Int) -> Int64? {
+        peaks.first { $0.kind == kind && $0.side == side }?.bytes
+    }
+
+    public func requirePeak(kind: WorkKind, side: Int) throws -> Int64 {
+        guard let bytes = peak(kind: kind, side: side) else {
+            throw CatalogError.missingPeak("\(id)/\(kind.rawValue)/\(side)")
+        }
+        return bytes
+    }
+}
+
+public enum CatalogError: Error, Equatable {
+    case malformed
+    case invalidRevision(String)
+    case invalidHash(String)
+    case unsafePath(String)
+    case duplicateID(String)
+    case unknownComponent(String)
+    case missingPeak(String)
+}
+
+/// The models the app can download. It ships inside the app (`Resources/catalog.json`) and is never fetched.
+public struct ModelCatalog: Sendable {
+    public let components: [ModelComponent]
+    public let variants: [ModelVariant]
+
+    /// Validates everything a download or install relies on: pinned 40-hex revisions, 64-hex SHA-256 hashes,
+    /// relative paths without `..`, unique IDs, and variants that only list known components.
+    public init(components: [ModelComponent], variants: [ModelVariant]) throws {
+        try Self.validate(components: components, variants: variants)
+        self.components = components
+        self.variants = variants
+    }
+
+    public static func decode(_ data: Data) throws -> ModelCatalog {
+        struct File: Decodable {
+            var components: [ModelComponent]
+            var variants: [ModelVariant]
+        }
+        let file: File
+        do {
+            file = try JSONDecoder().decode(File.self, from: data)
+        } catch {
+            throw CatalogError.malformed
+        }
+        return try ModelCatalog(components: file.components, variants: file.variants)
+    }
+
+    public static let bundled: ModelCatalog = {
+        guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let catalog = try? decode(data) else {
+            preconditionFailure("The bundled catalog.json is missing or invalid")
+        }
+        return catalog
+    }()
+
+    public func variant(id: String) -> ModelVariant? {
+        variants.first { $0.id == id }
+    }
+
+    /// The variant's components in catalog order of first mention, each once.
+    public func components(of variant: ModelVariant) -> [ModelComponent] {
+        var seen = Set<String>()
+        return variant.componentIDs.compactMap { id in
+            guard seen.insert(id).inserted else { return nil }
+            return components.first { $0.id == id }
+        }
+    }
+
+    /// Bytes to download for the variant from nothing; a component listed twice counts once.
+    public func downloadSize(of variant: ModelVariant) -> Int64 {
+        components(of: variant).flatMap(\.files).reduce(0) { $0 + $1.size }
+    }
+
+    // MARK: - Validation
+
+    private static func validate(components: [ModelComponent], variants: [ModelVariant]) throws {
+        var componentIDs = Set<String>()
+        for component in components {
+            guard componentIDs.insert(component.id).inserted else { throw CatalogError.duplicateID(component.id) }
+            try validate(component)
+        }
+        var variantIDs = Set<String>()
+        for variant in variants {
+            guard variantIDs.insert(variant.id).inserted else { throw CatalogError.duplicateID(variant.id) }
+            try validate(variant, componentIDs: componentIDs)
+        }
+    }
+
+    private static func validate(_ component: ModelComponent) throws {
+        guard isLowerHex(component.revision, length: 40) else { throw CatalogError.invalidRevision(component.revision) }
+        try requireSafePath(component.installPath)
+        for file in component.files {
+            guard isLowerHex(file.sha256, length: 64) else { throw CatalogError.invalidHash(file.sha256) }
+            guard file.size > 0 else { throw CatalogError.malformed }
+            try requireSafePath(file.path)
+            if let installName = file.installName { try requireSafePath(installName) }
+        }
+    }
+
+    private static func validate(_ variant: ModelVariant, componentIDs: Set<String>) throws {
+        for id in variant.componentIDs where !componentIDs.contains(id) {
+            throw CatalogError.unknownComponent(id)
+        }
+        var cells = Set<String>()
+        for peak in variant.peaks {
+            guard peak.side > 0, peak.bytes > 0, cells.insert("\(peak.kind.rawValue)/\(peak.side)").inserted else {
+                throw CatalogError.malformed
+            }
+        }
+    }
+
+    private static func isLowerHex(_ value: String, length: Int) -> Bool {
+        value.utf8.count == length && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    /// A path inside the models root: relative, non-empty, and with no empty, `.` or `..` component.
+    private static func requireSafePath(_ path: String) throws {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
+              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            throw CatalogError.unsafePath(path)
+        }
+    }
+}

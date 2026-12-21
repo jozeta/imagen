@@ -105,6 +105,9 @@ defaultSteps **4**, guidance 1.0 (Klein 4B is step-distilled). `peakMemoryBytes`
 over the three tasks at 1024² with default settings, taken from the measurement table above (all measured, none
 estimated): q4 = Replace 17,097,130,920; q8 = Replace 17,097,524,184; bf16 = edit 20,519,426,888.
 
+The app's catalog keeps a peak per kind and side instead of this one number (see "Peaks for every reachable
+work size").
+
 Each variant spans several repos, so a catalog variant needs a list of **components** (repo + revision +
 files), not a single repo. Hashes: LFS files from the HF tree API `lfs.oid`; small non-LFS files downloaded at the
 pinned revision and hashed with `shasum -a 256`. Every hash below matched the files the package downloaded.
@@ -264,6 +267,52 @@ Replace at 2048 (47.4 GiB) and Edit at 2048 (≈3.5–3.75 min) are near the lim
 size for both (≈25–31 GiB, 40–95 s). The q8 peaks are not lower than bf16 at 2048: activations, not weights,
 dominate at large sizes.
 
+## Peaks for every reachable work size (catalog)
+
+Measured 2026-12-21 for plan Task 3 on the same M5 Pro 64 GB and harness (`scripts/run-peaks.sh`), to fill every
+(variant, kind, side) cell the Global Constraints work-size table can reach: each variant's own tier and, because
+the memory guard tries fallbacks from the tier's maximum side down, the sides it can reach as a fallback (q4 up to
+2048 create and 1536 Replace/Edit; q8 and bf16 at 512 and 768). Default memory settings, one job at a time, square
+sides, 4 steps, guidance 1.0. Text encoder passed via `kleinEncoderPath` (Qwen3 4-bit for q4, 8-bit for q8/bf16).
+Create: "a lighthouse on a rocky coast at dusk, detailed, photograph", seed 42. Replace: the "Replace recipe" (seed 1,
+strength 1.0, `compositeOnOriginal: true`, `maxPixels: side²`) on that variant's own Create output at the same side,
+centred square mask of 300/1024 of the side, feathered σ = side/32, prompt "…, a small wooden boat floating on the
+sea in the centre of the picture, …". Edit: the descriptive night prompt, `maxReferencePixels: side²`. Seconds are
+wall time including model load. Guarded (52 GiB / 300 s): no run hit it, no errors. Images:
+`~/Pictures/imagen-spike-peaks/` (outside the repo).
+
+| variant | task | side | seconds | peak bytes | peak GiB | notes |
+|---|---|---|---|---|---|---|
+| q4 | create | 512 | 4.02 | 6759220976 | 6.30 | |
+| q4 | create | 768 | 7.01 | 9600927520 | 8.94 | |
+| q4 | create | 1536 | 33.82 | 24472028912 | 22.79 | |
+| q4 | create | 2048 | 78.01 | 39423035024 | 36.72 | same zoom-out as bf16/q8 at 2048 |
+| q4 | replace | 512 | 4.28 | 8743896048 | 8.14 | |
+| q4 | replace | 768 | 7.51 | 12199887808 | 11.36 | boat inside the mask |
+| q4 | replace | 1536 | 35.30 | 33651065792 | 31.34 | |
+| q4 | edit | 512 | 6.20 | 8384874176 | 7.81 | |
+| q4 | edit | 768 | 13.05 | 11289741064 | 10.51 | |
+| q4 | edit | 1536 | 86.57 | 25694455560 | 23.93 | |
+| q8 | create | 512 | 4.73 | 9883404400 | 9.20 | |
+| q8 | create | 768 | 8.33 | 11491657720 | 10.70 | |
+| q8 | replace | 512 | 4.92 | 10788456584 | 10.05 | |
+| q8 | replace | 768 | 8.98 | 12200936408 | 11.36 | |
+| q8 | edit | 512 | 7.40 | 10165487680 | 9.47 | |
+| q8 | edit | 768 | 16.57 | 12880693264 | 12.00 | |
+| bf16 | create | 512 | 6.41 | 12695165456 | 11.82 | |
+| bf16 | create | 768 | 8.09 | 15120980784 | 14.08 | |
+| bf16 | replace | 512 | 4.95 | 12501818088 | 11.64 | |
+| bf16 | replace | 768 | 8.40 | 15125994144 | 14.09 | |
+| bf16 | edit | 512 | 8.46 | 13981702864 | 13.02 | |
+| bf16 | edit | 768 | 14.05 | 16862960432 | 15.70 | |
+
+**Catalog peaks** (`Sources/ImagenCore/Resources/catalog.json`): one peak per (variant, kind, side), every value a
+measured default-settings peak from this file: these rows, the 1024² table at the top (q4 at 1024), the "Larger work
+sizes" table and the Replace recipe run. Where a cell was measured more than once, the catalog takes the highest:
+Create includes the Text prompt rows (kind `create`), Replace at 1024 includes the recipe run, Edit at 1024 includes
+the larger-sizes run. Low-memory ("Low") peaks are not used. These are 64 GB numbers with the package's default
+settings; on a 16 GB Mac the package's own settings may peak lower, so the catalog is on the safe side.
+
 ## Owner decisions (2026-12-21)
 
 1. **macOS 15 minimum: accepted.** The app's minimum becomes macOS 15 (`platforms: [.macOS(.v15)]`), as
@@ -272,7 +321,8 @@ dominate at large sizes.
    downloads failing.
 3. **16 GB Macs: kept** (Small tier, 4-bit, work sizes capped at 768²; the memory guard steps down to 512² or
    refuses). Supported but untested on a real 16 GB Mac. The 24 GB headroom for Replace at 1024² is inferred from
-   the 15.92 GiB peak, not measured on a 24 GB Mac. Peaks for edits at 512² are still to be measured (plan Task 3).
+   the 15.92 GiB peak, not measured on a 24 GB Mac. Peaks at 512² and 768² (all kinds) were measured for plan
+   Task 3, see "Peaks for every reachable work size".
 
 ## Moves to M2
 
