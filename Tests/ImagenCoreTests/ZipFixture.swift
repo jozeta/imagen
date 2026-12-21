@@ -3,7 +3,8 @@ import XCTest
 @testable import ImagenCore
 
 /// Writes small zips for the archive tests, built at run time: stored (uncompressed) entries with chosen names, Unix
-/// modes and declared sizes, so a test can craft what a real tool wouldn't write. `ditto(_:to:)` makes a real one.
+/// modes and declared sizes, so a test can craft what a real tool wouldn't write. `zipTool(_:to:)` makes a real one
+/// (Info-ZIP, deflated, no data descriptors, like the pinned zip); `dittoZip(_:to:)` one with data descriptors.
 enum ZipFixture {
     struct Entry {
         var name: String
@@ -17,6 +18,18 @@ enum ZipFixture {
         var localName: String?
         /// Extra fields for the central directory entry.
         var extra = Data()
+        /// The "made by" host (high byte); nil: Unix with a mode, DOS without.
+        var host: UInt8?
+        /// The method in both headers (8: deflated, `data` then being the compressed bytes).
+        var method: UInt16 = 0
+        /// The uncompressed size in both headers, when it should differ from `data`'s.
+        var uncompressedSize: UInt32?
+        /// The CRC-32 in the local header, when it should differ from the directory's.
+        var localCRC: UInt32?
+        /// Written as a local record only: the directory doesn't list it.
+        var hidden = false
+        /// Bytes after the entry's data that no header accounts for.
+        var trailing = Data()
 
         static func file(_ name: String, _ data: Data, mode: UInt16 = 0o100644) -> Entry {
             Entry(name: name, data: data, mode: mode)
@@ -44,22 +57,25 @@ enum ZipFixture {
         for entry in entries {
             let offset = UInt32(out.count)
             let crc = crc32(entry.data)
-            let size = UInt32(entry.data.count)
+            let size = UInt32(entry.data.count), uncompressed = entry.uncompressedSize ?? UInt32(entry.data.count)
             let localName = Data((entry.localName ?? entry.name).utf8)
             out.append(le32(0x0403_4b50))
-            out.append(le16(20)); out.append(le16(entry.flags)); out.append(le16(0))     // version, flags, stored
+            out.append(le16(20)); out.append(le16(entry.flags)); out.append(le16(entry.method))   // version, flags, method
             out.append(le16(0)); out.append(le16(0x21))                                      // time, date
-            out.append(le32(crc)); out.append(le32(size)); out.append(le32(size))
+            out.append(le32(entry.localCRC ?? crc)); out.append(le32(size)); out.append(le32(uncompressed))
             out.append(le16(UInt16(localName.count))); out.append(le16(0))
             out.append(localName)
             out.append(entry.data)
+            out.append(entry.trailing)
+            if entry.hidden { continue }
 
             let name = Data(entry.name.utf8)
             central.append(le32(0x0201_4b50))
-            central.append(le16(entry.mode == nil ? 20 : 0x0314))                           // made by: Unix 2.0 / DOS
-            central.append(le16(20)); central.append(le16(entry.flags)); central.append(le16(0))
+            let host = UInt16(entry.host ?? (entry.mode == nil ? 0 : 3))
+            central.append(le16(host << 8 | 20))                                             // made by: host, 2.0
+            central.append(le16(20)); central.append(le16(entry.flags)); central.append(le16(entry.method))
             central.append(le16(0)); central.append(le16(0x21))
-            central.append(le32(crc)); central.append(le32(size)); central.append(le32(entry.declaredSize ?? size))
+            central.append(le32(crc)); central.append(le32(size)); central.append(le32(entry.declaredSize ?? uncompressed))
             central.append(le16(UInt16(name.count))); central.append(le16(UInt16(entry.extra.count)))
             central.append(le16(0)); central.append(le16(0)); central.append(le16(0))      // comment, disk, internal
             central.append(le32(UInt32(entry.mode ?? 0) << 16))
@@ -69,7 +85,7 @@ enum ZipFixture {
         }
         let directoryOffset = UInt32(out.count)
         out.append(central)
-        var count = UInt16(entries.count)
+        var count = UInt16(entries.filter { !$0.hidden }.count)
         if ending == .zip64 {
             let zip64End = UInt64(out.count)
             out.append(le32(0x0606_4b50)); out.append(le64(44)); out.append(le16(45)); out.append(le16(45))
@@ -89,8 +105,20 @@ enum ZipFixture {
         try out.write(to: url)
     }
 
-    /// A real zip of `folder` (its name as the top folder) made by `/usr/bin/ditto -c -k --keepParent`.
-    static func ditto(_ folder: URL, to zip: URL) throws {
+    /// A real zip of `folder` (its name as the top folder) made by `/usr/bin/zip -r -X`: deflated, with Unix modes
+    /// and no data descriptors, as the pinned zip is.
+    static func zipTool(_ folder: URL, to zip: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        process.arguments = ["-q", "-r", "-X", zip.path, folder.lastPathComponent]
+        process.currentDirectoryURL = folder.deletingLastPathComponent()
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    /// A real zip of `folder` made by `/usr/bin/ditto -c -k --keepParent`, which writes data descriptors.
+    static func dittoZip(_ folder: URL, to zip: URL) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         process.arguments = ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl", "--keepParent", folder.path,
@@ -155,7 +183,7 @@ struct ArchiveFixture {
     static func make(in scratch: URL, id: String = "upscaler", top: String = "m.mlpackage") throws -> ArchiveFixture {
         let package = try ZipFixture.package(in: scratch.appendingPathComponent("src-\(UUID().uuidString)"), top: top)
         let zipURL = scratch.appendingPathComponent("\(UUID().uuidString).zip")
-        try ZipFixture.ditto(package.folder, to: zipURL)
+        try ZipFixture.zipTool(package.folder, to: zipURL)
         let zip = try Data(contentsOf: zipURL)
         var file = DownloadFixtures.file("\(top).zip", content: zip)
         file.unpack = package.files

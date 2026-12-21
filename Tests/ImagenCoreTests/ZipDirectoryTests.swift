@@ -44,9 +44,9 @@ final class ZipDirectoryTests: XCTestCase {
 
     // MARK: - Reading
 
-    func testADittoMadeZipOfAPackagePasses() throws {
+    func testARealDeflatedZipOfAPackagePasses() throws {
         let url = folder.appendingPathComponent("real.zip")
-        try ZipFixture.ditto(folder.appendingPathComponent("src/\(top)"), to: url)
+        try ZipFixture.zipTool(folder.appendingPathComponent("src/\(top)"), to: url)
         let entries = try ZipDirectory.entries(of: url)
         XCTAssertEqual(Set(entries.filter { !$0.isDirectory }.map(\.name)), Set(expected.map(\.path)))
         for entry in entries where !entry.isDirectory {
@@ -72,12 +72,19 @@ final class ZipDirectoryTests: XCTestCase {
         }
     }
 
-    func testAnEntryFromANonUnixHostHasNoMode() throws {
+    /// ditto applies a mode from any host (DOS, Unix, OS X, NTFS…), so one is read whatever the host says.
+    func testModesAreReadFromEveryHost() throws {
+        for host: UInt8 in [0, 3, 10, 19, 14] {
+            var entries = goodEntries()
+            entries[5].host = host
+            entries[5].mode = 0o120777
+            assertRefuses(entries, .link(expected[1].path))
+        }
         var entries = goodEntries()
         entries[0].mode = nil
         entries[4].mode = nil
         let listed = try ZipDirectory.entries(of: try zip(entries))
-        XCTAssertNil(listed[0].unixMode)
+        XCTAssertNil(listed[0].unixMode, "no mode at all")
         XCTAssertTrue(listed[0].isDirectory, "a trailing slash makes a folder")
         XCTAssertNil(listed[4].unixMode)
         XCTAssertFalse(listed[4].isDirectory)
@@ -191,7 +198,7 @@ final class ZipDirectoryTests: XCTestCase {
 
     func testASizeThatDiffersIsRefused() {
         var entries = goodEntries()
-        entries[6].declaredSize = UInt32(expected[2].size + 1)
+        entries[6].data.append(1)
         assertRefuses(entries, .sizeMismatch(expected[2].path))
         entries = goodEntries()
         entries[1].data = Data([1, 2, 3])   // a folder with content
