@@ -68,9 +68,8 @@ public struct ExtendGeometry: Equatable, Sendable {
     public let ramp: Int
 
     /// The blend ramp in work pixels (Extend spike).
-    /// The largest saved image, in pixels: a PNG of it (at most 4 bytes a pixel) stays under
-    /// `ImageLoader.defaultMaxBytes`, so the result can always be opened again (a test checks).
-    public static let maxOutputPixels = 64_000_000
+    /// The largest saved image, in pixels (shared with Upscale).
+    public static let maxOutputPixels = OutputLimits.maxPixels
     public static let rampWidth = 32
     /// A layout must grow its axis by at least this fraction to be offered.
     public static let minimumGrowth = 0.02
