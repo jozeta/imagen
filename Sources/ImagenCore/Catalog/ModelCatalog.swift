@@ -90,6 +90,11 @@ public struct ModelCatalog: Sendable {
         self.variants = variants
     }
 
+    /// Tests: a catalog with the bundled components and the given variants, still fully validated.
+    init(variants: [ModelVariant]) throws {
+        try self.init(components: Self.bundled.components, variants: variants)
+    }
+
     public static func decode(_ data: Data) throws -> ModelCatalog {
         struct File: Decodable {
             var components: [ModelComponent]

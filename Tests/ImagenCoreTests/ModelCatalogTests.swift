@@ -125,31 +125,22 @@ final class ModelCatalogTests: XCTestCase {
             XCTAssertEqual($0 as? CatalogError, .missingPeak("v/instruct/768")) }
     }
 
-    /// Every (variant, kind, side) the Global Constraints work-size table can reach. On each tier the preferred
-    /// variant and every fallback below it (bf16 → q8 → q4) are tried from that tier's maximum side down to 512.
+    /// Every (variant, kind, side) the work-size table can reach. On each tier the preferred variant and every
+    /// fallback below it (bf16 → q8 → q4) are tried from that tier's maximum side down to 512.
     func testEveryReachableSizeHasAPeak() throws {
-        let order = ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"]
-        struct Tier {
-            let preferred: Int   // index into `order`
-            // Max sides: create (photo/cartoon/manga/art), create (text), replace/remove, instruct.
-            let create, text, replace, instruct: Int
-        }
-        let tiers = [
-            Tier(preferred: 0, create: 768, text: 768, replace: 768, instruct: 768),        // small
-            Tier(preferred: 1, create: 1024, text: 1024, replace: 1024, instruct: 1024),    // medium
-            Tier(preferred: 2, create: 1536, text: 1024, replace: 1024, instruct: 1024),    // large
-            Tier(preferred: 2, create: 2048, text: 1024, replace: 1536, instruct: 1536),    // xlarge
-        ]
         let ladder = [2048, 1536, 1024, 768, 512]
         let catalog = ModelCatalog.bundled
-        for tier in tiers {
-            let maxSides: [(WorkKind, Int)] = [(.create, tier.create), (.create, tier.text),
-                                               (.replace, tier.replace), (.instruct, tier.instruct)]
-            for id in order[...tier.preferred] {
+        for tier in MemoryTier.allCases {
+            guard let preferredID = WorkSizes.preferredVariantID(tier: tier) else { continue }
+            let top = try XCTUnwrap(WorkSizes.variantLadder.firstIndex(of: preferredID))
+            for id in WorkSizes.variantLadder[...top] {
                 let variant = try XCTUnwrap(catalog.variant(id: id))
-                for (kind, maxSide) in maxSides {
-                    for side in ladder where side <= maxSide {
-                        XCTAssertNoThrow(try variant.requirePeak(kind: kind, side: side), "\(id) \(kind) \(side)")
+                for kind in WorkKind.allCases {
+                    for profile in Profile.allCases {
+                        let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: kind, profile: profile))
+                        for side in ladder where side <= maxSide {
+                            XCTAssertNoThrow(try variant.requirePeak(kind: kind, side: side), "\(id) \(kind) \(side)")
+                        }
                     }
                 }
             }
