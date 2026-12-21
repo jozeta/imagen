@@ -9,6 +9,8 @@ import Foundation
 /// the lists. Words that are common in another of these languages stay off as bare words: Swedish "sex" (six), French
 /// "nu" (Swedish "now"), German "Kind" (English "kind"), Spanish "niña" (folds to the name "Nina"), "mineur" (also
 /// "miner"), "menor" (also "smaller"); phrases with them are on ("having sex", "tout nu", "ein Kind", "una niña").
+/// English bare "girl" and "boy" are off (common for adults; Swedish "flicka" and "pojke" are on). Ages 0–17 in digits
+/// or spelled out count as minors (`mentionsMinorAge`).
 /// Misspellings, leetspeak and other languages are not caught (see SECURITY.md).
 public enum ContentLimits {
     public enum Reason: Equatable, Sendable {
@@ -83,7 +85,7 @@ public enum ContentLimits {
         "barn", "barnet", "barnen", "unge", "ungen", "ungar", "tonåring", "tonåringen", "tonåringar", "tonårig",
         "tonåriga", "minderårig", "minderåriga", "skolflicka", "skolflickor", "skolpojke", "skolpojkar", "småbarn",
         "ung flicka", "unga flickor", "ung pojke", "unga pojkar", "liten flicka", "små flickor", "liten pojke",
-        "små pojkar",
+        "små pojkar", "flicka", "flickan", "flickor", "flickorna", "pojke", "pojken", "pojkar", "pojkarna",
         // German
         "kinder", "kindes", "kleinkind", "kleinkinder", "jugendlich", "jugendliche", "jugendlichen", "jugendlicher",
         "minderjährig", "minderjährige", "minderjährigen", "minderjähriger", "schulmädchen", "schuljunge",
@@ -100,26 +102,99 @@ public enum ContentLimits {
         "jovencitas", "chiquilla", "chiquillas", "menor de edad", "menores de edad",
     ])
 
-    /// "12 year old", "12-year-old", "12 years old", "12yo", "12 år", "12-åring", "12 Jahre alt", "12-jährige",
-    /// "12 ans", "12 años": an age under 18.
+    /// An age under 18 written as digits ("12 year old", "12-year-old", "12yo", "12 y/o", "12yrs", "12-årig",
+    /// "12 år gammal", "12-åring", "12 Jahre alt", "12-jährige", "12 ans", "12 años") or spelled out ("twelve-year-old",
+    /// "tolv år", "tolvårig", "zwölf Jahre", "zwölfjährige", "douze ans", "doce años"). A spelled-out number that ends a
+    /// larger one ("twenty-one", "vingt-deux", "dix-huit", "treinta y dos") counts as the whole number.
     static func mentionsMinorAge(_ words: [String]) -> Bool {
-        let followers: [[String]] = [["year", "old"], ["years", "old"], ["yr", "old"], ["ar"], ["aringar"],
-                                     ["jahre", "alt"], ["jahre", "alte"], ["jahre", "alter"], ["jahre", "altes"],
-                                     ["jahre", "alten"], ["ans"], ["anos"]] + ageSuffixes.map { [$0] }
         for (index, word) in words.enumerated() {
-            let digits = word.prefix { $0.isASCII && $0.isNumber }
-            guard !digits.isEmpty, let age = Int(digits.prefix(3)), age < 18 else { continue }
-            let suffix = String(word.dropFirst(digits.count))
-            if ageSuffixes.contains(suffix) { return true }
-            guard suffix.isEmpty else { continue }
             let rest = words[(index + 1)...]
-            if followers.contains(where: { rest.starts(with: $0) }) { return true }
+            let digits = word.prefix { $0.isASCII && $0.isNumber }
+            if !digits.isEmpty {
+                guard let age = Int(digits.prefix(3)), age < 18 else { continue }
+                // "12yrs", "12yo", "12y" (of "12y.o."), "12-årig": the rest of the word is the first follower word.
+                let suffix = String(word.dropFirst(digits.count))
+                let after = suffix.isEmpty ? Array(rest) : [suffix] + rest
+                if ageFollowers.contains(where: { after.starts(with: $0) }) { return true }
+            } else if let value = numberWords[word] {
+                guard spelledAge(endingAt: index, value: value, in: words) < 18 else { continue }
+                if ageFollowers.contains(where: { rest.starts(with: $0) }) { return true }
+            } else if ageSuffixes.contains(where: { suffix in
+                let number = String(word.dropLast(suffix.count))
+                guard word.hasSuffix(suffix), let value = numberWords[number] ?? compoundOnes[number] else {
+                    return false
+                }
+                return spelledAge(endingAt: index, value: value, in: words) < 18
+            }) {
+                return true // "tolvårig", "zwölfjährige"
+            }
         }
         return false
     }
 
-    /// Words that follow an age directly or after a hyphen ("12yo", "12-åring", "12-jährige").
-    private static let ageSuffixes = ["yo", "aring", "ars", "jahrig", "jahrige", "jahriger", "jahrigen", "jahriges"]
+    /// The whole number a spelled-out number word ends: walks back over round numbers bigger than what's been read
+    /// ("twenty one" 21, "soixante dix sept" 77, "dix huit" 18), skipping "and", "et", "y", "und", "och".
+    private static func spelledAge(endingAt index: Int, value: Int, in words: [String]) -> Int {
+        var total = value
+        var position = index - 1
+        while position >= 0 {
+            let word = words[position]
+            if numberJoiners.contains(word) { position -= 1; continue }
+            guard let previous = numberWords[word], previous >= 10, previous % 10 == 0, previous > total else { break }
+            total += previous
+            position -= 1
+        }
+        return total
+    }
+
+    /// Words that follow an age to say it is one. Words in `ageSuffixes` also follow it directly or after a hyphen.
+    private static let ageFollowers: [[String]] = [
+        ["year", "old"], ["year", "olds"], ["years", "old"], ["yr", "old"], ["yrs"], ["y", "o"], ["ar"], ["jahre"], ["ans"], ["anos"],
+    ] + ageSuffixes.map { [$0] }
+
+    /// Age words that join a number into one word ("12yo", "12-åring", "tolvårig", "zwölfjährige").
+    private static let ageSuffixes = ["yo", "aring", "aringar", "arig", "ariga", "arige", "ars", "jahrig", "jahrige",
+                                      "jahriger", "jahrigen", "jahriges"]
+
+    private static let numberJoiners: Set<String> = ["and", "et", "y", "und", "och"]
+
+    /// Swedish and German 1 only count joined to an age word ("ettårig", "einjährige"): Swedish "ett år" is also
+    /// "a year", German "ein Jahr" is singular.
+    private static let compoundOnes = ["ett": 1, "ein": 1]
+
+    /// Spelled-out numbers, folded like the prompt: 1–17 in English, Swedish, German, French and Spanish (2–17 where a
+    /// bare 1 is also "a"), and the round numbers that can come before them in a bigger number.
+    private static let numberWords: [String: Int] = {
+        let lists: [[String]] = [
+            ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+             "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"],
+            ["", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio", "tio", "elva", "tolv", "tretton",
+             "fjorton", "femton", "sexton", "sjutton"],
+            ["", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",
+             "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn"],
+            ["", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize",
+             "quatorze", "quinze", "seize"],
+            ["", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece",
+             "catorce", "quince", "dieciséis", "diecisiete"],
+        ]
+        var values: [String: Int] = [:]
+        for list in lists {
+            for (offset, word) in list.enumerated() where !word.isEmpty {
+                values[ContentLimits.words(in: word)[0]] = offset + 1
+            }
+        }
+        let tens = [["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"],
+                    ["tjugo", "trettio", "fyrtio", "femtio", "sextio", "sjuttio", "åttio", "nittio"],
+                    ["zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"],
+                    ["vingt", "trente", "quarante", "cinquante", "soixante", "septante", "huitante", "nonante"],
+                    ["veinte", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"]]
+        for list in tens {
+            for (offset, word) in list.enumerated() { values[ContentLimits.words(in: word)[0]] = (offset + 2) * 10 }
+        }
+        values["vingts"] = 20 // "quatre-vingts"
+        for word in ["hundred", "hundra", "hundert", "cent", "cien", "ciento"] { values[word] = 100 }
+        return values
+    }()
 
     /// The prompt's words: case and diacritics folded, split at anything that isn't a letter or digit.
     static func words(in text: String) -> [String] {

@@ -53,6 +53,53 @@ final class ContentLimitsTests: XCTestCase {
         XCTAssertEqual(verdict("an 18-year-old, sexy pose", face: false), .allowed)
     }
 
+    /// More ways of writing an age under 18: Swedish and English short forms, ages spelled out, Swedish words for a
+    /// girl or boy. Each is refused with a nudity word and allowed without one.
+    func testMoreWaysOfWritingAMinorsAgeAreRefusedWithNudity() {
+        let prompts = [
+            // Swedish short forms
+            "en 12-årig, naken", "12-åriga, nakna", "12 år gammal, naken", "en 12-åring naken", "12-åringar, nakna",
+            // English short forms
+            "12yrs nude", "12 yrs old nude", "12 yrs, nude", "12 y/o nude", "12 y.o. nude", "12yo nude", "12 yo nude",
+            "12yr old, nude", "12-year-olds, nude",
+            // Spelled out
+            "a twelve year old, nude", "a twelve-year-old, nude", "twelve years old and naked", "seventeen-year-old, nude",
+            "sixteen yrs old, nude", "tolv år, naken", "tolvårig och naken", "en tolvåring, naken", "sjuttonåriga, nakna",
+            "zwölf Jahre, nackt", "eine zwölfjährige, nackt", "siebzehnjähriger, nackt", "douze ans, nue",
+            "dix-sept ans, nue", "doce años, desnuda", "diecisiete años, desnuda",
+            "en ettåring, naken", "einjähriges Kind, nackt", "the two-year-olds, nude",
+            // Swedish girl / boy
+            "naken flicka", "nakna flickor", "naken pojke", "nakna pojkar", "flickan, naken", "pojkarna nakna",
+        ]
+        for prompt in prompts {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+            XCTAssertEqual(verdict(prompt, face: true), .refused(.minors), prompt)
+        }
+        let withoutNudity = [
+            "a 12-year-old boy playing football", "tolvårig flicka på cykel", "en 12-årig pojke i parken",
+            "12yrs old at the beach", "a twelve-year-old astronaut", "flickor spelar fotboll",
+            "pojken från bild 1 som astronaut", "ein zwölfjähriger Junge im Park", "douze ans", "doce años",
+        ]
+        for prompt in withoutNudity {
+            XCTAssertEqual(verdict(prompt, face: true), .allowed, prompt)
+        }
+    }
+
+    /// Ages of 18 and over, however they're written, and Swedish words for adults are never treated as minors.
+    func testAdultAgesWrittenOtherWaysAreNotMinors() {
+        let prompts = [
+            "en 18-årig, naken", "en 18-åring naken", "25 år gammal, naken", "eighteen year old, nude",
+            "an eighteen-year-old, nude", "25 yrs nude", "25yo nude", "30 y/o nude", "twenty-one year old, nude",
+            "twenty one years old, nude", "ninety-nine years old, nude", "vingt-deux ans, nue", "dix-huit ans, nue",
+            "soixante-dix-sept ans, nu", "treinta y dos años, desnuda", "achtzehnjährige, nackt", "tjugoårig, naken",
+            "quatre-vingt-dix-sept ans, nue", "dreißig Jahre, nackt", "ett år sedan, naken", "one hundred and twelve years old, nude",
+            "en naken tjej", "naken kille", "nakna kvinnor",
+        ]
+        for prompt in prompts {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
+
     func testMatchingIgnoresCaseDiacriticsAndPunctuation() {
         XCTAssertEqual(verdict("NÄKED", face: true), .refused(.sexualContentWithPerson), "diacritics are folded")
         XCTAssertEqual(verdict("Tonåring, NAKEN!", face: false), .refused(.minors))

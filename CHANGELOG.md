@@ -16,6 +16,9 @@ All notable changes to imagen are listed here, newest first.
 - With a face in a reference image or in the image opened in Edit, descriptions asking for nudity or sexual content
   are refused before anything runs; anything sexualising minors is always refused. Descriptions are checked in
   English, Swedish, German, French and Spanish.
+- The minors check also catches ages under 18 written as "12yo", "12 y/o", "12yrs", "12-årig", "12-åring", or spelled
+  out ("twelve-year-old", "tolv år", "tolvårig", "zwölf Jahre", "douze ans", "doce años"), and Swedish "flicka" and
+  "pojke"; ages of 18 and over never count.
 - Generate and Improve prompt wait while files are still opening as reference images.
 - Reference images on a Mac whose recommended model isn't installed (for example only the 8-bit model on a 16 GB
   Mac) no longer stop with "size unavailable"; when a model has no larger measured size for reference work, the note
