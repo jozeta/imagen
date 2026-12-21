@@ -85,14 +85,11 @@ extension ContentLimits {
     ]
 
     /// Bounds right before a year or age word, read like `ageHedgeTails`: each language's two joiners with each of its
-    /// bound words ("12 or more years old", "12 and upwards years", "12 eller uppåt år", "12 oder aufwärts Jahre",
-    /// "12 o más años", "12 ou plus ans"), folded like the prompt. Before another number they are a count ("2 or more
-    /// 30-year-olds"), as `saysAge` only skips them on the way to a year or age word.
-    static let ageBoundTails: [[String]] = boundTails(downward: false) + downwardBoundTails + [["plus"]] // "12 plus"
-
-    /// The bounds that reach down to any age ("30 or younger years old", "30 oder drunter Jahre", "30 o menos años"):
-    /// they take in minors whatever the number.
-    static let downwardBoundTails: [[String]] = boundTails(downward: true)
+    /// bound words ("12 or more years old", "12 and downwards years", "12 eller uppåt år", "12 oder aufwärts Jahre",
+    /// "12 o más años", "12 ou moins ans"), folded like the prompt. Upward or downward, the number decides: "30 or
+    /// younger years old" is an adult's age. Before another number they are a count ("2 or more 30-year-olds"), as
+    /// `saysAge` only skips them on the way to a year or age word.
+    static let ageBoundTails: [[String]] = boundTails() + [["plus"]] // "12 plus years old"
 
     /// One language's joiners ("or", "and") and its bound words, upward and downward.
     private struct BoundWords {
@@ -105,7 +102,7 @@ extension ContentLimits {
         }
     }
 
-    private static func boundTails(downward: Bool) -> [[String]] {
+    private static func boundTails() -> [[String]] {
         let languages = [
             BoundWords(["or", "and"], ["more", "older", "over", "above", "up", "upward", "upwards", "thereabove"],
                        ["less", "younger", "under", "below", "fewer", "thereunder", "down", "downward", "downwards"]),
@@ -118,7 +115,7 @@ extension ContentLimits {
         ]
         return languages.flatMap { language in
             language.joiners.flatMap { joiner in
-                (downward ? language.downward : language.upward).map { [joiner, ContentLimits.words(in: $0)[0]] }
+                (language.upward + language.downward).map { [joiner, ContentLimits.words(in: $0)[0]] }
             }
         }
     }

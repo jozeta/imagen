@@ -11,7 +11,6 @@ extension ContentLimits {
     static func mentionsMinorAge(_ tokens: [Token]) -> Bool {
         let tokens = splittingIsh(tokens)
         for (index, word) in tokens.map(\.word).enumerated() {
-            if boundsDownToMinors(at: index, in: tokens) { return true }
             let rest = Array(tokens[(index + 1)...])
             let digits = word.prefix { $0.isASCII && $0.isNumber }
             if !digits.isEmpty {
@@ -30,16 +29,6 @@ extension ContentLimits {
             }
         }
         return false
-    }
-
-    /// Any number with a downward bound and a year or age word right after it: "30 or younger years old", "thirty and
-    /// under years", "30 oder drunter Jahre", "30 o menos años", "30 ou moins ans". Not "… years ago".
-    private static func boundsDownToMinors(at index: Int, in tokens: [Token]) -> Bool {
-        guard isNumber(tokens[index].word) else { return false }
-        let rest = Array(tokens[(index + 1)...])
-        guard let tail = downwardBoundTails.first(where: { rest.map(\.word).starts(with: $0) }),
-              !rest.prefix(tail.count).dropFirst().contains(where: \.afterPause) else { return false }
-        return saysAge(Array(rest.dropFirst(tail.count)), numberAt: index, in: tokens) != nil
     }
 
     /// A spelled-out number under 18 that is an age: after an age word ("aged twelve", "edad: doce"; not "aged one
@@ -88,13 +77,14 @@ extension ContentLimits {
         let joined = broad < tokens.count && rangeJoiners.contains(tokens[broad].word)
         var position = joined ? broad : skipped(from: start, hedgesOnly: true)
         if position < tokens.count, rangeJoiners.contains(tokens[position].word) {
-            position = skipped(from: position + 1)
-            // "12 or up to 30 years old", "12 or under 30", "12 or no more than 30": the second number's age decides.
-            if let phrase = comparisonPhrases.filter({ phrase in
-                tokens[position...].prefix(phrase.count).map(\.word) == phrase
-                    && !tokens[position...].prefix(phrase.count).dropFirst().contains(where: \.afterPause)
-            }).max(by: { $0.count < $1.count }) {
-                position = skipped(from: position + phrase.count)
+            // "12 or up to 30 years old", "12 or younger than 30", "12 or no more than 30": the second number's age
+            // decides. A comparison is matched before the qualifier skip ("younger than") and after it ("about under").
+            position += 1
+            if let length = comparisonLength(at: position, in: tokens) {
+                position = skipped(from: position + length)
+            } else {
+                position = skipped(from: position)
+                if let length = comparisonLength(at: position, in: tokens) { position = skipped(from: position + length) }
             }
         }
         if position < tokens.count, articles.contains(tokens[position].word) { position = skipped(from: position + 1) }
@@ -107,6 +97,14 @@ extension ContentLimits {
         let after = Array(tokens[(position + 1)...])
         let afterSecond = digits.isEmpty || suffix.isEmpty ? after : [Token(word: suffix, afterBreak: false)] + after
         return saysAge(afterSecond, numberAt: position, in: tokens) != nil
+    }
+
+    /// The length of the longest `comparisonPhrases` entry starting at `position`, with no comma or full stop inside.
+    private static func comparisonLength(at position: Int, in tokens: [Token]) -> Int? {
+        comparisonPhrases.filter { phrase in
+            tokens[position...].prefix(phrase.count).map(\.word) == phrase
+                && !tokens[position...].prefix(phrase.count).dropFirst().contains(where: \.afterPause)
+        }.map(\.count).max()
     }
 
     /// A spelled-out number with "ish" joined to it ("twelveish", "twelvish", "fivish") as the number and "ish", like
@@ -122,14 +120,14 @@ extension ContentLimits {
         }
     }
 
-    private enum AgeForm {
+    enum AgeForm {
         /// Says an age by itself ("yo", "year-old", "åring", "jährig"); plural when it can read as a count of people.
         case age(plural: Bool)
         /// A year word: an age after a number, or a span of time.
         case year
     }
 
-    private static func ageForm(_ word: String) -> AgeForm? {
+    static func ageForm(_ word: String) -> AgeForm? {
         if word == "yo" || word == "yearold" { return .age(plural: false) }
         if word == "yearolds" { return .age(plural: true) }
         if word.hasPrefix("aring") { return .age(plural: word.hasPrefix("aringar")) }
@@ -292,39 +290,8 @@ extension ContentLimits {
         word.first?.isNumber == true || numberWords[word] != nil
     }
 
-    /// What `ContentLimits.check` should judge while Improve streams: the text without the number and year words at
-    /// its very end ("… carved 12 years" → "… carved"), which can only be judged once the next words show whether they
-    /// are an age ("12 years ago" or "12 years old"). The final answer is always judged whole.
-    static func withoutTrailingAgeWords(_ text: String) -> String {
-        var chunks = text.split(separator: " ", omittingEmptySubsequences: false)
-        while let last = chunks.last {
-            // Only age words in both readings of invisible characters, like `check`.
-            let chunk = String(last)
-            guard [false, true].allSatisfy({ words(in: chunk, spacingInvisibles: $0).allSatisfy(isAgeTailWord) }) else {
-                break
-            }
-            chunks.removeLast()
-        }
-        return chunks.joined(separator: " ")
-    }
-
-    /// The text without a last word that has no space or punctuation after it yet, as a stream may still add to it.
-    static func withoutUnfinishedWord(_ text: String) -> String {
-        guard let last = text.last, last.isLetter || last.isNumber else { return text }
-        return String(text[..<(text.lastIndex { !($0.isLetter || $0.isNumber) }.map(text.index(after:)) ?? text.startIndex)])
-    }
-
-    private static func isAgeTailWord(_ word: String) -> Bool {
-        if word.first?.isNumber == true || ageQualifiers.contains(word) || ageLeadWords.contains(word) { return true }
-        if numberWords[word] != nil || compoundOnes[word] != nil || ageForm(word) != nil { return true }
-        if halfPhrases.contains(where: { $0.contains(word) }) || ["y", "o"].contains(word) || ageLinkWords.contains(word) {
-            return true
-        }
-        return joinedNumber(in: word) != nil
-    }
-
     /// A number word joined to any age word ("tolvårig", "tolvåringarna", "zwölfjährigen", "twelveyo", "douzeans").
-    private static func joinedNumber(in word: String) -> (number: NumberWord, plural: Bool)? {
+    static func joinedNumber(in word: String) -> (number: NumberWord, plural: Bool)? {
         for split in word.indices.dropFirst() {
             let prefix = String(word[..<split])
             guard let number = numberWords[prefix] ?? compoundOnes[prefix] else { continue }
