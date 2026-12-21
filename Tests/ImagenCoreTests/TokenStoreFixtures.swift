@@ -31,13 +31,20 @@ final class CountingTokenStore: TokenStore, @unchecked Sendable {
     func delete() throws { try inner.delete() }
 }
 
-/// A store whose reads block until `finishRead` is signalled.
+/// A store whose first read blocks until `finishRead` is signalled; later reads answer at once.
 final class SlowReadTokenStore: TokenStore, @unchecked Sendable {
     let inner = InMemoryTokenStore()
     let readStarted = DispatchSemaphore(value: 0)
     let finishRead = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var reads = 0
     func read() throws -> HuggingFaceToken? {
         let token = try inner.read()
+        let first = lock.withLock { () -> Bool in
+            reads += 1
+            return reads == 1
+        }
+        guard first else { return token }
         readStarted.signal()
         finishRead.wait()
         return token
@@ -126,4 +133,18 @@ final class ThreadRecordingTokenStore: TokenStore, @unchecked Sendable {
         if failWrites { throw Failure() }
         try inner.delete()
     }
+}
+
+/// A store whose saves block until `finishSave` is signalled.
+final class BlockingSaveTokenStore: TokenStore, @unchecked Sendable {
+    let inner = InMemoryTokenStore()
+    let saveStarted = DispatchSemaphore(value: 0)
+    let finishSave = DispatchSemaphore(value: 0)
+    func read() throws -> HuggingFaceToken? { try inner.read() }
+    func save(_ token: HuggingFaceToken) throws {
+        saveStarted.signal()
+        finishSave.wait()
+        try inner.save(token)
+    }
+    func delete() throws { try inner.delete() }
 }

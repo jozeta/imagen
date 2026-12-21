@@ -262,4 +262,28 @@ extension AppServicesTests {
         XCTAssertNotEqual(services.downloadFailure(for: gated), StudioState.message(for: DownloadError.needsSignIn))
         XCTAssertEqual(account.status, .signedIn(name: nil))
     }
+
+    /// A Save that failed in the Keychain left the old token stored: a 401 to it still asks to sign in again.
+    func testAFailedSaveDoesNotHideARefusalOfTheStoredToken() async throws {
+        let (fixture, gated) = try gatedFixture()
+        let asked = DispatchSemaphore(value: 0), answer = DispatchSemaphore(value: 0)
+        StubProtocol.reset { _ in
+            asked.signal()
+            answer.wait()
+            return .body(status: 401, data: Data())
+        }
+        let store = ThreadRecordingTokenStore()
+        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
+        _ = await account.save(Self.accountToken)
+        let services = makeServices(fixture, account: account)
+        try services.download(gated)
+        while asked.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
+        store.failWrites = true
+        let message = await account.save("hf_" + String(repeating: "Fa1", count: 9)) // secret-scan:allow
+        XCTAssertEqual(message, HuggingFaceAccount.keychainMessage)
+        answer.signal()
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertTrue(services.needsSignInAgain(for: gated))
+        XCTAssertEqual(services.downloadFailure(for: gated), StudioState.message(for: DownloadError.needsSignIn))
+    }
 }

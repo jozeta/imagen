@@ -45,8 +45,8 @@ import Observation
     @ObservationIgnored public var onRemoved: (@MainActor () -> Void)?
     /// Called after a Save wrote a new token.
     @ObservationIgnored public var onSaved: (@MainActor () -> Void)?
-    /// Pairs each token read with the count of writes, under one lock: a download can tell whether the token it sent is
-    /// still the stored one.
+    /// Counts the writes that changed what is stored, so a download can tell whether the token it sent is still the
+    /// stored one. Its lock is never held across a Keychain call.
     @ObservationIgnored private nonisolated let ledger: TokenLedger
 
     /// Reads the stored token for each download that needs it (never kept in this object). Called off the main actor,
@@ -58,7 +58,7 @@ import Observation
         self.check = check
         let ledger = TokenLedger()
         self.ledger = ledger
-        tokenProvider = { ledger.read { (try? store.read())?.value } }
+        tokenProvider = { (try? store.read())?.value }
     }
 
     public var isSignedIn: Bool {
@@ -69,14 +69,15 @@ import Observation
     /// The store was read and holds no token (or can't be read, so no token would be sent).
     public var isSignedOut: Bool { status == .signedOut }
 
-    /// The stored token (nil when none can be read) and the number of token writes so far, read together. Off the main
-    /// actor; only reads.
+    /// The stored token (nil when none can be read) and the number of token writes it belongs to. Off the main actor;
+    /// only reads.
     public nonisolated func readToken() -> TokenRead {
         let store = store
         return ledger.readWithCount { (try? store.read())?.value }
     }
 
-    /// The number of token writes so far (Saves and Removes that reached the store).
+    /// The number of writes that changed what is stored (successful Saves, and Removes that took a token away). Never
+    /// waits for a Keychain call.
     public nonisolated var tokenWrites: Int { ledger.count }
 
     /// "Not signed in. …", "Signed in as <name>" or "Signed in".
@@ -130,10 +131,11 @@ import Observation
         isChecking = false
         let (store, ledger) = (store, ledger)
         let removed = await onStore { () -> Bool in
-            ledger.write {
-                try? store.migrateIfNeeded()
-                return (try? store.delete()) != nil
-            }
+            try? store.migrateIfNeeded()
+            let held = (try? store.read()) != nil
+            guard (try? store.delete()) != nil else { return false }
+            if held { ledger.recordWrite() } // only a removal that took a token away changes what is stored
+            return true
         }
         writes += 1
         if removed {
@@ -149,10 +151,10 @@ import Observation
     private func keep(_ token: HuggingFaceToken, as signedIn: Status, generation mine: Int) async -> Bool {
         let (store, ledger) = (store, ledger)
         let saved = await onStore { () -> Bool in
-            ledger.write {
-                try? store.migrateIfNeeded()
-                return (try? store.save(token)) != nil
-            }
+            try? store.migrateIfNeeded()
+            guard (try? store.save(token)) != nil else { return false }
+            ledger.recordWrite()
+            return true
         }
         writes += 1
         if saved {
@@ -199,25 +201,30 @@ public struct TokenRead: Sendable, CustomStringConvertible, CustomDebugStringCon
     public var customMirror: Mirror { Mirror(self, children: ["writes": writes], displayStyle: .struct) }
 }
 
-/// Counts token writes; a write and its count change, and a read and the count it sees, each happen under one lock.
+/// Counts token writes. The lock only ever guards the count: Keychain calls happen outside it, so reading the count
+/// never waits for one (a Keychain prompt included).
 final class TokenLedger: @unchecked Sendable {
     private let lock = NSLock()
     private var writes = 0
 
     var count: Int { lock.withLock { writes } }
 
-    func write<T>(_ change: () -> T) -> T {
-        lock.withLock {
-            defer { writes += 1 }
-            return change()
-        }
+    /// After a write that changed what is stored.
+    func recordWrite() {
+        lock.withLock { writes += 1 }
     }
 
-    func read<T>(_ load: () -> T) -> T {
-        lock.withLock { load() }
-    }
-
+    /// Reads the token between two looks at the count; when a write came in between, reads once more and gives the
+    /// latest pair.
     func readWithCount(_ load: () -> String?) -> TokenRead {
-        lock.withLock { TokenRead(token: load(), writes: writes) }
+        var before = count
+        var token = load()
+        var after = count
+        if after != before {
+            before = after
+            token = load()
+            after = count
+        }
+        return TokenRead(token: token, writes: after)
     }
 }
