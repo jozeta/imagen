@@ -8,6 +8,7 @@ final class ProgressMeter: @unchecked Sendable {
     private let report: @Sendable (Double) -> Void
     private var done: Int64 = 0
     private var lastReport: UInt64 = 0
+    private var mirrors: [ProgressMeter] = []
 
     init(total: Int64, report: @escaping @Sendable (Double) -> Void) {
         self.total = total
@@ -21,8 +22,24 @@ final class ProgressMeter: @unchecked Sendable {
         let due = now - lastReport >= 100_000_000
         if due { lastReport = now }
         let fraction = total > 0 ? min(1, Double(done) / Double(total)) : 1
+        let copies = mirrors
         lock.unlock()
         if due { report(fraction) }
+        for mirror in copies { mirror.add(bytes) }
+    }
+
+    /// Passes every byte this meter counts on to `meter` too, until `removeMirror`: a caller waiting for a download
+    /// someone else runs follows its progress this way.
+    func addMirror(_ meter: ProgressMeter) {
+        lock.lock()
+        mirrors.append(meter)
+        lock.unlock()
+    }
+
+    func removeMirror(_ meter: ProgressMeter) {
+        lock.lock()
+        mirrors.removeAll { $0 === meter }
+        lock.unlock()
     }
 
     func finish() {

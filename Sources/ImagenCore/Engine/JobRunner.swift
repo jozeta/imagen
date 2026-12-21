@@ -108,6 +108,21 @@ public actor JobRunner {
         }
     }
 
+    /// The smallest side the model is run at: smaller crops (a tiny image, or a sliver of one) give it too little to work
+    /// from, and no size of that work was measured.
+    static let minimumModelSide = 256
+
+    /// Runs image work (rendering the mask, cropping, blending, pixelating: seconds on a big photo) on a background
+    /// thread so the actor stays free to answer other calls. Cancellation is checked before it starts and after it ends,
+    /// and cancelling the job cancels the work in flight.
+    private static func offActor<T>(_ work: @escaping () throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        let task = Task.detached(priority: .userInitiated) { try work() }
+        let value = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        try Task.checkCancellation()
+        return value
+    }
+
     private static func message(_ error: Error) -> String {
         (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
@@ -116,7 +131,7 @@ public actor JobRunner {
                          events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
         let prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
                                                     removeTarget: request.removeTarget)
-        let edit = try EditInput(request)
+        let edit = try await Self.offActor { try EditInput(request) }
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
         let selection = try ModelSelector.select(style: request.style, task: request.task, tier: tier, catalog: catalog)
 
@@ -126,17 +141,20 @@ public actor JobRunner {
         }
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
-        let work = try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side))
+        let work = try await Self.offActor { try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side)) }
+        guard work.width >= Self.minimumModelSide, work.height >= Self.minimumModelSide else {
+            throw JobError.sizeUnavailable
+        }
         let engineRequest = EngineRequest(variant: plan.variant, modelDirectory: store.root, input: work.input,
                                           prompt: prompt, width: work.width, height: work.height,
                                           steps: plan.variant.defaultSteps, seed: seed)
         let output = try await generate(engineRequest, events: events)
-        let finished = try work.finish(output)
-        let image = PixelArt.applies(style: request.style, task: request.task)
-            ? PixelArt.pixelate(finished, factor: PixelArt.factor(width: finished.width, height: finished.height))
-            : finished
-
-        try Task.checkCancellation()
+        let pixelate = PixelArt.applies(style: request.style, task: request.task)
+        let image = try await Self.offActor {
+            let finished = try work.finish(output)
+            return pixelate ? PixelArt.pixelate(finished, factor: PixelArt.factor(width: finished.width, height: finished.height))
+                : finished
+        }
         let url = try await save(image, request: request, variant: plan.variant, seed: seed)
         events(.finished(url))
         return url

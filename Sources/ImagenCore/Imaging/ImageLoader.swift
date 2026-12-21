@@ -11,7 +11,8 @@ public enum ImageLoadError: Error, Equatable {
 
 /// Opens untrusted image files defensively: size and pixel limits are checked before anything is decoded.
 public enum ImageLoader {
-    /// Returns an 8-bit sRGB RGBA image with the EXIF orientation applied.
+    /// Returns an 8-bit sRGB RGBA image with the EXIF orientation applied. A file with several frames (an animated GIF,
+    /// a multi-page TIFF) opens as its first frame, index 0; the others are ignored.
     /// Symbolic links are followed first, so the limits apply to the file actually read; anything but a regular file
     /// (a folder, a pipe, a device) is not an image.
     public static func load(_ url: URL, maxPixels: Int = 100_000_000, maxBytes: Int64 = 300 << 20) throws -> CGImage {

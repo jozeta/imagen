@@ -48,4 +48,31 @@ final class ImageExporterTests: XCTestCase {
         XCTAssertEqual(png[kCGImagePropertyPNGDescription as String] as? String, "a red square")
         XCTAssertEqual(png[kCGImagePropertyPNGTitle as String] as? String, "seed=42")
     }
+
+    func testFileNameIsGregorianWhateverCalendarIsPassed() {
+        for identifier in [Calendar.Identifier.buddhist, .japanese, .islamic, .republicOfChina] {
+            var other = Calendar(identifier: identifier)
+            other.timeZone = TimeZone(identifier: "Europe/Stockholm")!
+            XCTAssertEqual(ImageExporter.fileName(date: date, calendar: other), "imagen-2026-12-21-14.05.30.png", "\(identifier)")
+        }
+    }
+
+    func testFileNameUsesThePassedTimeZone() {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        XCTAssertEqual(ImageExporter.fileName(date: date, calendar: tokyo), "imagen-2026-12-21-22.05.30.png")
+    }
+
+    func testMetadataSeparatorsInValuesAreEscaped() throws {
+        let image = fixtures.solid(width: 4, height: 4)
+        let url = try ImageExporter.savePNG(image, to: fixtures.folder, date: date,
+                                            metadata: ["note": "a=b\nc\\d\re", "x=y": "z"], calendar: calendar)
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        let png = try XCTUnwrap(props[kCGImagePropertyPNGDictionary] as? [String: Any])
+        let title = try XCTUnwrap(png[kCGImagePropertyPNGTitle as String] as? String)
+        // One line per pair: every `=` that is not escaped separates a key from its value.
+        XCTAssertEqual(title, "note=a\\=b\\nc\\\\d\\re\nx\\=y=z")
+        XCTAssertEqual(title.split(separator: "\n").count, 2)
+    }
 }

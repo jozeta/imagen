@@ -36,4 +36,17 @@ final class MemoryTierTests: XCTestCase {
         XCTAssertGreaterThan(probe.availableMemory(), 0)
         XCTAssertLessThanOrEqual(probe.availableMemory(), probe.physicalMemory)
     }
+
+    func testTiersCompareInCapabilityOrder() {
+        let ordered: [MemoryTier] = [.unsupported, .small, .medium, .large, .xlarge]
+        XCTAssertEqual(ordered, MemoryTier.allCases)
+        XCTAssertEqual(MemoryTier.allCases.sorted(by: >), ordered.reversed())
+        XCTAssertLessThan(MemoryTier.small, .large)
+        XCTAssertFalse(MemoryTier.xlarge < .xlarge)
+    }
+
+    func testSystemProbeCanBeReadRepeatedly() {
+        let probe = SystemMemoryProbe()
+        for _ in 0..<2000 { XCTAssertGreaterThan(probe.availableMemory(), 0) }
+    }
 }

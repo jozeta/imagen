@@ -97,6 +97,46 @@ final class ImageLoaderTests: XCTestCase {
         XCTAssertEqual(image.height, 20)
     }
 
+    func testOrientationMovesTheRightPixelsAndTheResultIsPremultipliedRGBA() throws {
+        // 20 × 10: left half red, right half blue. EXIF 6 rotates a quarter turn clockwise, so red ends up on top.
+        let ctx = ImageFixtures.rgbContext(width: 20, height: 10)
+        ctx.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
+        ctx.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
+        ctx.fill(CGRect(x: 10, y: 0, width: 10, height: 10))
+        let url = try fixtures.write(ctx.makeImage()!, as: .jpeg, name: "o.jpg",
+                                     properties: [kCGImagePropertyOrientation: 6, kCGImageDestinationLossyCompressionQuality: 1])
+        let image = try ImageLoader.load(url)
+        XCTAssertEqual(image.alphaInfo, .premultipliedLast)
+        XCTAssertEqual([image.width, image.height], [10, 20])
+        let top = pixel(image, 5, 3), bottom = pixel(image, 5, 16)
+        XCTAssertGreaterThan(Int(top[0]), 200)
+        XCTAssertLessThan(Int(top[2]), 60)
+        XCTAssertGreaterThan(Int(bottom[2]), 200)
+        XCTAssertLessThan(Int(bottom[0]), 60)
+    }
+
+    func testMultiFrameFileOpensAsItsFirstFrame() throws {
+        let url = fixtures.folder.appendingPathComponent("two.gif")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
+        CGImageDestinationAddImage(destination, fixtures.solid(width: 8, height: 8, red: 1, green: 0, blue: 0), nil)
+        CGImageDestinationAddImage(destination, fixtures.solid(width: 8, height: 8, red: 0, green: 0, blue: 1), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let image = try ImageLoader.load(url)
+        let sample = pixel(image, 4, 4)
+        XCTAssertGreaterThan(Int(sample[0]), 200, "frame 0 is red")
+        XCTAssertLessThan(Int(sample[2]), 60)
+    }
+
+    private func pixel(_ image: CGImage, _ col: Int, _ row: Int) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: -col, y: -(image.height - 1 - row), width: image.width, height: image.height))
+        return bytes
+    }
+
     func testSixteenBitAndCMYKNormalizeToEightBitSRGB() throws {
         let sixteen = fixtures.solid(width: 8, height: 8, bits: 16)
         XCTAssertEqual(sixteen.bitsPerComponent, 16)

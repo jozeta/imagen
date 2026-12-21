@@ -23,6 +23,16 @@ public enum MemoryTier: String, Codable, CaseIterable, Comparable, Sendable {
     }
 
     public static func < (lhs: MemoryTier, rhs: MemoryTier) -> Bool {
-        allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
+        lhs.rank < rhs.rank
+    }
+
+    private var rank: Int {
+        switch self {
+        case .unsupported: return 0
+        case .small: return 1
+        case .medium: return 2
+        case .large: return 3
+        case .xlarge: return 4
+        }
     }
 }

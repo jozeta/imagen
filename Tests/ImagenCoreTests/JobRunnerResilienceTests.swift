@@ -157,4 +157,75 @@ extension JobRunnerTests {
             XCTAssertEqual(pixel(sentMask, col, row)[0], 0, "mask corner \(col),\(row)")
         }
     }
+
+    // MARK: - Hardening
+
+    func testAHigherTierThanThisMacHasStillStepsDownWhenMemoryIsLow() async throws {
+        let fixture = try makeFixture()
+        for id in Self.variantIDs { try install(id, in: fixture) }
+        let recorder = Recorder()
+        let engine = FakeEngine()
+        // A 16 GiB Mac (small tier) told to work like an xlarge one, with 8 GiB free: bf16 at 2048 needs about 37 GB.
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     probe: FakeProbe(physicalMemory: 16 * Self.gib, available: 8 * Self.gib),
+                                     recorder: recorder, chosenTier: .xlarge)
+
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
+
+        XCTAssertTrue(recorder.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@768", from: "flux2-klein-4b-bf16@2048")))
+        let sentRequests = await engine.requests
+        let sent = try XCTUnwrap(sentRequests.first)
+        XCTAssertFalse(sent.variant.id == "flux2-klein-4b-bf16" && sent.width == 2048)
+        XCTAssertEqual([sent.width, sent.height], [768, 768])
+    }
+
+    func testAHigherTierThanThisMacHasRefusesWhenNothingFits() async throws {
+        let fixture = try makeFixture()
+        for id in Self.variantIDs { try install(id, in: fixture) }
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     probe: FakeProbe(physicalMemory: 16 * Self.gib, available: Self.gib), chosenTier: .xlarge)
+        let needed = Int64(512 * 512) * 4000 + (Int64(3) << 30)
+        await assertJobError(.memory(neededBytes: needed, availableBytes: Int64(Self.gib))) {
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
+
+    func testAModelSizeUnder256PixelsIsRefusedBeforeTheEngineRuns() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, history) = makeRunner(fixture, engine: engine)
+        let tiny = Self.solid(200, 200, red: 0, green: 1, blue: 0)   // the whole image is 192 × 192 at the model
+        await assertJobError(.sizeUnavailable) {
+            try await runner.run(JobRequest(task: .instruct, style: .art, prompt: "make it night", source: tiny)) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+        let items = await history.all()
+        XCTAssertTrue(items.isEmpty)
+        XCTAssertEqual(outputFiles(fixture), [])
+    }
+
+    func testPixelArtJobIsCancelledWithoutSavingAnything() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let gate = Gate()
+        let (runner, history) = makeRunner(fixture, engine: FakeEngine(.holdUntil(gate)))
+        let task = Task { try await runner.run(JobRequest(task: .create, style: .pixelArt, prompt: "a cat")) { _ in } }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+        await gate.open()
+        do {
+            _ = try await task.value
+            XCTFail("expected a cancelled job")
+        } catch {
+            XCTAssertEqual(error as? JobError, .cancelled)
+        }
+        let items = await history.all()
+        XCTAssertTrue(items.isEmpty)
+        XCTAssertEqual(outputFiles(fixture), [])
+    }
 }

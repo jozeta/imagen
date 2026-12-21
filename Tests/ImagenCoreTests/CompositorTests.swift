@@ -117,4 +117,85 @@ final class CompositorTests: XCTestCase {
             XCTAssertEqual(error as? CompositeError, .failed)
         }
     }
+
+    /// A grey mask the size of the image: white from column `from` to the right edge, black before it.
+    func halfPlaneMask(width: Int, height: Int, from column: Int) -> CGImage {
+        let ctx = Mask.greyContext(width: width, height: height, data: nil)!
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: column, y: 0, width: width - column, height: height))
+        return ctx.makeImage()!
+    }
+
+    func testFeatherOfOneReachesExactlyOnePixel() throws {
+        let original = solid(200, 100, red: 0, green: 0, blue: 0)
+        let patch = solid(200, 100, red: 255, green: 255, blue: 255)
+        let mask = halfPlaneMask(width: 200, height: 100, from: 100)
+        let out = try Compositor.blend(original: original, patch: patch, at: CGRect(x: 0, y: 0, width: 200, height: 100),
+                                       mask: mask, featherPixels: 1)
+        XCTAssertGreaterThan(pixel(out, 99, 50)[0], 0, "one pixel outside the mask is softened")
+        XCTAssertEqual(pixel(out, 98, 50), pixel(original, 98, 50), "two pixels outside is untouched")
+        XCTAssertEqual(pixel(out, 0, 0), pixel(original, 0, 0))
+    }
+
+    func testPixelJustPastTheFeatherIsUntouched() throws {
+        let original = solid(200, 100, red: 0, green: 0, blue: 0)
+        let patch = solid(200, 100, red: 255, green: 255, blue: 255)
+        let mask = halfPlaneMask(width: 200, height: 100, from: 100)
+        for feather in [2, 3, 4, 7, 8] {
+            let out = try Compositor.blend(original: original, patch: patch, at: CGRect(x: 0, y: 0, width: 200, height: 100),
+                                           mask: mask, featherPixels: CGFloat(feather))
+            XCTAssertGreaterThan(pixel(out, 100 - feather, 50)[0], 0, "feather \(feather) reaches \(feather) pixels")
+            XCTAssertEqual(pixel(out, 99 - feather, 50), pixel(original, 99 - feather, 50), "feather \(feather)")
+        }
+    }
+
+    func testBlendAtAClampedUnalignedEdge() throws {
+        // 100 × 90 is not a multiple of 16, so the crop is clamped to the image edge on its far sides.
+        let original = solid(100, 90, red: 0, green: 0, blue: 0)
+        let stroke = BrushStroke(points: [CGPoint(x: 94, y: 84)], radius: 8, erases: false)
+        let mask = try Mask.render([stroke], size: CGSize(width: 100, height: 90))
+        let crop = Compositor.cropRect(maskBounds: try XCTUnwrap(Mask.bounds(of: mask)), imageSize: CGSize(width: 100, height: 90))
+        XCTAssertEqual(crop.maxX, 100)
+        XCTAssertEqual(crop.maxY, 90)
+        XCTAssertNotEqual(Int(crop.width) % 16, 0)
+        let patch = solid(Int(crop.width), Int(crop.height), red: 255, green: 255, blue: 255)
+        let out = try Compositor.blend(original: original, patch: patch, at: crop, mask: mask, featherPixels: 4)
+        XCTAssertEqual(pixel(out, 94, 84), [255, 255, 255, 255])
+        XCTAssertEqual(pixel(out, 0, 0), [0, 0, 0, 255])
+        XCTAssertEqual(pixel(out, 99, 70), pixel(original, 99, 70), "outside the disc and its feather")
+    }
+
+    func testBlendIntoATransparentOriginal() throws {
+        let original = ImageFixtures.rgbContext(width: 64, height: 64)
+        original.clear(CGRect(x: 0, y: 0, width: 64, height: 64))
+        let clear = original.makeImage()!
+        let mask = halfPlaneMask(width: 64, height: 64, from: 32)
+        let patch = solid(64, 64, red: 255, green: 255, blue: 255)
+        let out = try Compositor.blend(original: clear, patch: patch, at: CGRect(x: 0, y: 0, width: 64, height: 64),
+                                       mask: mask, featherPixels: 4)
+        XCTAssertEqual(pixel(out, 63, 10), [255, 255, 255, 255])
+        XCTAssertEqual(pixel(out, 0, 10), [0, 0, 0, 0], "outside the feather stays transparent")
+    }
+
+    func testBlendRejectsAMaskThatIsNotTheSizeOfTheOriginal() throws {
+        let original = solid(400, 300, red: 0, green: 0, blue: 0)
+        let patch = solid(64, 64, red: 255, green: 255, blue: 255)
+        let small = halfPlaneMask(width: 200, height: 150, from: 100)
+        XCTAssertThrowsError(try Compositor.blend(original: original, patch: patch, at: CGRect(x: 0, y: 0, width: 64, height: 64),
+                                                  mask: small, featherPixels: 4)) {
+            XCTAssertEqual($0 as? CompositeError, .failed)
+        }
+    }
+
+    func testBlendRejectsACropThatSticksOutOfTheImage() throws {
+        let original = solid(400, 300, red: 0, green: 0, blue: 0)
+        let patch = solid(64, 64, red: 255, green: 255, blue: 255)
+        let mask = halfPlaneMask(width: 400, height: 300, from: 200)
+        XCTAssertThrowsError(try Compositor.blend(original: original, patch: patch, at: CGRect(x: 380, y: 250, width: 64, height: 64),
+                                                  mask: mask, featherPixels: 4)) {
+            XCTAssertEqual($0 as? CompositeError, .failed)
+        }
+    }
 }

@@ -23,23 +23,34 @@ public enum PixelArt {
     }
 
     /// Each `factor` × `factor` block (clipped at the edges) takes the colour of the pixel at its centre. The size stays
-    /// the same; factor 1 keeps every pixel.
+    /// the same; factor 1 keeps every pixel. Every block row is written once, then copied down over the rows below it in
+    /// one block copy each. Cancelling the calling task stops it at the next block row and returns the image unchanged,
+    /// which the caller is expected to drop.
     public static func pixelate(_ image: CGImage, factor: Int) -> CGImage {
         let width = image.width, height = image.height
-        guard factor > 1, var pixels = rgba(image) else { return image }
-        let source = pixels
-        for blockY in stride(from: 0, to: height, by: factor) {
-            for blockX in stride(from: 0, to: width, by: factor) {
-                let centreX = min(blockX + factor / 2, width - 1), centreY = min(blockY + factor / 2, height - 1)
-                let from = (centreY * width + centreX) * 4
-                for row in blockY..<min(blockY + factor, height) {
-                    for column in blockX..<min(blockX + factor, width) {
-                        let target = (row * width + column) * 4
-                        pixels.replaceSubrange(target..<target + 4, with: source[from..<from + 4])
+        guard factor > 1, let source = rgba(image) else { return image }
+        var pixels = source
+        let finished = pixels.withUnsafeMutableBytes { out -> Bool in
+            source.withUnsafeBytes { from -> Bool in
+                let rowBytes = width * 4
+                for blockY in stride(from: 0, to: height, by: factor) {
+                    if Task.isCancelled { return false }
+                    let centreY = min(blockY + factor / 2, height - 1)
+                    let top = out.baseAddress! + blockY * rowBytes
+                    for blockX in stride(from: 0, to: width, by: factor) {
+                        let centre = from.baseAddress! + (centreY * width + min(blockX + factor / 2, width - 1)) * 4
+                        for column in blockX..<min(blockX + factor, width) {
+                            (top + column * 4).copyMemory(from: centre, byteCount: 4)
+                        }
+                    }
+                    for row in (blockY + 1)..<min(blockY + factor, height) {
+                        (out.baseAddress! + row * rowBytes).copyMemory(from: top, byteCount: rowBytes)
                     }
                 }
+                return true
             }
         }
+        guard finished else { return image }
         return makeImage(pixels, width: width, height: height) ?? image
     }
 

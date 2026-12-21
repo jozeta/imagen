@@ -52,14 +52,17 @@ public enum Compositor {
     /// Blends `patch` (scaled to `crop` if it has another size) into `original` where `mask` is set, with a soft edge.
     /// Works in 8-bit RGBA sRGB and writes only pixels whose feathered mask is above zero, which lie within `featherPixels`
     /// of the mask, so every other pixel is byte-identical to the original. Throws `CompositeError.failed` when nothing can be
-    /// blended (the crop lies outside the image, or a bitmap cannot be drawn) rather than returning the original unchanged.
+    /// blended (the crop does not lie inside the image, `mask` is not the size of `original`, or a bitmap cannot be
+    /// drawn) rather than returning the original unchanged.
     public static func blend(original: CGImage, patch: CGImage, at crop: CGRect, mask: CGImage,
                              featherPixels: CGFloat) throws -> CGImage {
         let width = original.width, height = original.height
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        let area = crop.integral.intersection(bounds)
+        let area = crop.integral
         let cropWidth = Int(area.width), cropHeight = Int(area.height)
-        guard cropWidth > 0, cropHeight > 0, var output = rgbaBuffer(of: original, width: width, height: height) else {
+        // The mask covers the whole original (the crop's place in it is `crop`), and the crop lies inside the image.
+        guard mask.width == width, mask.height == height, bounds.contains(area),
+              cropWidth > 0, cropHeight > 0, var output = rgbaBuffer(of: original, width: width, height: height) else {
             throw CompositeError.failed
         }
         let feather = max(0, Int(featherPixels.rounded(.up)))
@@ -113,7 +116,7 @@ public enum Compositor {
         return copy.withUnsafeMutableBytes { rgbaContext(width: width, height: height, data: $0.baseAddress)?.makeImage() }
     }
 
-    /// The mask inside `area`, softened by two box blurs whose combined reach is `feather` pixels (close to a Gaussian),
+    /// The mask inside `area`, softened by two box blurs whose radii add up to `feather` pixels (close to a Gaussian),
     /// so a value above zero never lies further than `feather` pixels from the mask.
     private static func featheredMask(_ mask: CGImage, area: CGRect, feather: Int) -> [UInt8]? {
         let width = Int(area.width), height = Int(area.height)
@@ -127,10 +130,11 @@ public enum Compositor {
         }
         guard drawn else { return nil }
         guard feather > 0 else { return source }
-        let reach = max(1, feather / 2)
+        // Each box blur of radius r reaches r pixels, so the two radii add up to exactly `feather`.
+        let firstReach = (feather + 1) / 2, secondReach = feather / 2
         var scratch = [UInt8](repeating: 0, count: width * height)
         var result = [UInt8](repeating: 0, count: width * height)
-        let kernel = UInt32(reach * 2 + 1)
+        let firstKernel = UInt32(firstReach * 2 + 1), secondKernel = UInt32(secondReach * 2 + 1)
         let failed = source.withUnsafeMutableBytes { src in
             scratch.withUnsafeMutableBytes { mid in
                 result.withUnsafeMutableBytes { dst -> Bool in
@@ -141,8 +145,12 @@ public enum Compositor {
                     var into = vImage_Buffer(data: dst.baseAddress, height: vImagePixelCount(height),
                                              width: vImagePixelCount(width), rowBytes: width)
                     let flags = vImage_Flags(kvImageEdgeExtend)
-                    return vImageBoxConvolve_Planar8(&from, &between, nil, 0, 0, kernel, kernel, 0, flags) != kvImageNoError
-                        || vImageBoxConvolve_Planar8(&between, &into, nil, 0, 0, kernel, kernel, 0, flags) != kvImageNoError
+                    // A second pass of radius 0 would only copy, so a feather of 1 is one blur of radius 1.
+                    if secondReach == 0 {
+                        return vImageBoxConvolve_Planar8(&from, &into, nil, 0, 0, firstKernel, firstKernel, 0, flags) != kvImageNoError
+                    }
+                    return vImageBoxConvolve_Planar8(&from, &between, nil, 0, 0, firstKernel, firstKernel, 0, flags) != kvImageNoError
+                        || vImageBoxConvolve_Planar8(&between, &into, nil, 0, 0, secondKernel, secondKernel, 0, flags) != kvImageNoError
                 }
             }
         }

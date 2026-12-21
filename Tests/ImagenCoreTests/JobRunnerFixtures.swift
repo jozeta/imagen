@@ -167,10 +167,10 @@ extension JobRunnerTests {
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
                     recorder: Recorder = Recorder(), confirm: Bool = true,
-                    historyFile: URL? = nil) -> (TestRunner, HistoryStore) {
+                    historyFile: URL? = nil, chosenTier: MemoryTier? = nil) -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let downloader = ModelDownloader(store: fixture.store, session: StubProtocol.session()) { _ in Int64(1) << 40 }
-        let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: nil, downloader: downloader,
+        let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, downloader: downloader,
                                store: fixture.store, engine: engine, outputFolder: fixture.output, history: history)
         return (TestRunner(runner: runner) {
             recorder.confirm($0)

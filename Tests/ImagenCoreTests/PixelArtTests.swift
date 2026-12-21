@@ -72,4 +72,27 @@ final class PixelArtTests: XCTestCase {
             }
         }
     }
+
+    func testPixelatingA2048SquareIsQuick() throws {
+        let image = try gradient(width: 2048, height: 2048)
+        let factor = PixelArt.factor(width: 2048, height: 2048)
+        let start = Date()
+        let out = PixelArt.pixelate(image, factor: factor)
+        let seconds = Date().timeIntervalSince(start)
+        print("PixelArt.pixelate 2048x2048, factor \(factor): \(String(format: "%.3f", seconds)) s")
+        XCTAssertEqual([out.width, out.height], [2048, 2048])
+        XCTAssertLessThan(seconds, 5)
+    }
+
+    func testPixelatingStopsWhenCancelled() async throws {
+        let image = try gradient(width: 1024, height: 1024)
+        let task = Task.detached { () -> CGImage in
+            while !Task.isCancelled { await Task.yield() }
+            return PixelArt.pixelate(image, factor: 8)
+        }
+        task.cancel()
+        let out = await task.value
+        // A cancelled run gives up at the first block row and hands the image back untouched.
+        XCTAssertTrue(out === image)
+    }
 }

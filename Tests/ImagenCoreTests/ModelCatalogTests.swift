@@ -11,17 +11,17 @@ final class ModelCatalogTests: XCTestCase {
         return json
     }
 
-    func component(_ id: String, revision: String = rev, installPath: String = "org/repo",
+    func component(_ id: String, revision: String = rev, installPath: String? = nil, repo: String = "org/repo",
                    files: [[String: Any]]? = nil) -> [String: Any] {
-        ["id": id, "role": "transformer", "repo": "org/repo", "revision": revision, "installPath": installPath,
+        ["id": id, "role": "transformer", "repo": repo, "revision": revision, "installPath": installPath ?? "models/\(id)",
          "files": files ?? [file("w.safetensors")]]
     }
 
-    func variant(_ id: String, components: [String]) -> [String: Any] {
+    func variant(_ id: String, components: [String], steps: Int = 4, tasks: [String] = ["create", "replace", "remove", "instruct"])
+        -> [String: Any] {
         ["id": id, "displayName": id, "quantization": "q4", "licence": "Apache-2.0",
          "licenceURL": "https://example.com/LICENSE", "componentIDs": components,
-         "peaks": [["kind": "create", "side": 512, "bytes": 1000]], "defaultSteps": 4,
-         "tasks": ["create", "replace", "remove", "instruct"]]
+         "peaks": [["kind": "create", "side": 512, "bytes": 1000]], "defaultSteps": steps, "tasks": tasks]
     }
 
     func decode(components: [[String: Any]], variants: [[String: Any]]) throws -> ModelCatalog {
@@ -92,6 +92,49 @@ final class ModelCatalogTests: XCTestCase {
         assertRejects(.duplicateID("c"), components: [component("c"), component("c")])
         assertRejects(.duplicateID("v"), components: [component("c")],
                       variants: [variant("v", components: ["c"]), variant("v", components: ["c"])])
+    }
+
+    func testRejectsRepoThatIsNotOwnerSlashName() {
+        for repo in ["", "name", "a/b/c", "/name", "owner/", "a b/c", "a/b c", "../x", "a/..", "a/b..c", "./x", "a//b"] {
+            assertRejects(.invalidRepo(repo), components: [component("c", repo: repo)])
+        }
+        XCTAssertNoThrow(try decode(components: [component("c", repo: "black-forest-labs/FLUX.2-klein-4B")],
+                                    variants: [variant("v", components: ["c"])]))
+    }
+
+    func testRejectsAComponentWithoutFiles() {
+        assertRejects(.incomplete("c"), components: [component("c", files: [])])
+    }
+
+    func testRejectsAVariantWithoutComponentsTasksOrSteps() {
+        assertRejects(.incomplete("v"), components: [component("c")], variants: [variant("v", components: [])])
+        assertRejects(.incomplete("v"), components: [component("c")], variants: [variant("v", components: ["c"], tasks: [])])
+        assertRejects(.incomplete("v"), components: [component("c")], variants: [variant("v", components: ["c"], steps: 0)])
+        assertRejects(.incomplete("v"), components: [component("c")], variants: [variant("v", components: ["c"], steps: -4)])
+    }
+
+    func testRejectsTheSameInstallPathTwice() {
+        assertRejects(.overlappingInstallPath("b"),
+                      components: [component("a", installPath: "org/m"), component("b", installPath: "org/m")])
+    }
+
+    func testRejectsNestedInstallPaths() {
+        assertRejects(.overlappingInstallPath("b"),
+                      components: [component("a", installPath: "org/m"), component("b", installPath: "org/m/vae")])
+        assertRejects(.overlappingInstallPath("b"),
+                      components: [component("a", installPath: "org/m/vae"), component("b", installPath: "org/m")])
+    }
+
+    func testAcceptsSiblingInstallPathsThatShareACharacterPrefix() throws {
+        let catalog = try decode(components: [component("a", installPath: "org/model"), component("b", installPath: "org/model-vae")],
+                                 variants: [variant("v", components: ["a", "b"])])
+        XCTAssertEqual(catalog.components.count, 2)
+    }
+
+    func testRejectsTwoFilesInstallingToTheSamePlace() {
+        assertRejects(.duplicateInstallFile("c"), components: [component("c", files: [file("a.bin"), file("a.bin")])])
+        assertRejects(.duplicateInstallFile("c"),
+                      components: [component("c", files: [file("a/config.json", installName: "config.json"), file("config.json")])])
     }
 
     func testRejectsMalformedJSON() {

@@ -9,11 +9,14 @@ public enum ImageExportError: Error, Equatable {
 
 public enum ImageExporter {
     /// `imagen-2026-12-21-14.05.30.png`: 24-hour clock, in the calendar's time zone, independent of the user's locale.
+    /// The year is always Gregorian: a Buddhist or Japanese calendar passed in only lends its time zone.
     public static func fileName(date: Date, calendar: Calendar = .current) -> String {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
+        formatter.calendar = gregorian
+        formatter.timeZone = gregorian.timeZone
         formatter.dateFormat = "yyyy-MM-dd-HH.mm.ss"
         return "imagen-\(formatter.string(from: date)).png"
     }
@@ -24,6 +27,8 @@ public enum ImageExporter {
     /// so free-form keys are dropped. Metadata is stored as:
     /// `prompt` in `kCGImagePropertyPNGDescription`; every other pair as `key=value` lines (sorted by key) in
     /// `kCGImagePropertyPNGTitle`. Both are read back via `kCGImagePropertyPNGDictionary`.
+    /// In those lines a key or value is escaped so one pair is always one line with one unescaped `=`: `\` becomes `\\`,
+    /// `=` becomes `\=`, a line feed `\n` and a carriage return `\r` (backslash and letter).
     public static func savePNG(_ image: CGImage, to folder: URL, date: Date, metadata: [String: String],
                                calendar: Calendar = .current) throws -> URL {
         let fileManager = FileManager.default
@@ -47,10 +52,26 @@ public enum ImageExporter {
         var text: [CFString: Any] = [:]
         if let prompt = metadata["prompt"] { text[kCGImagePropertyPNGDescription] = prompt }
         let others = metadata.filter { $0.key != "prompt" }.sorted { $0.key < $1.key }
-        if !others.isEmpty { text[kCGImagePropertyPNGTitle] = others.map { "\($0.key)=\($0.value)" }.joined(separator: "\n") }
+        if !others.isEmpty {
+            text[kCGImagePropertyPNGTitle] = others.map { "\(escape($0.key))=\(escape($0.value))" }.joined(separator: "\n")
+        }
         let properties: [CFString: Any] = [kCGImagePropertyPNGDictionary: text]
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw ImageExportError.cannotEncode }
+    }
+
+    private static func escape(_ text: String) -> String {
+        var result = ""
+        for character in text.unicodeScalars {
+            switch character {
+            case "\\": result += "\\\\"
+            case "=": result += "\\="
+            case "\n": result += "\\n"
+            case "\r": result += "\\r"
+            default: result.unicodeScalars.append(character)
+            }
+        }
+        return result
     }
 
     /// `moveItem` fails if the target exists, so a race between two saves cannot overwrite either file.

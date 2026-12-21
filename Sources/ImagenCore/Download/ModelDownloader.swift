@@ -28,7 +28,13 @@ public actor ModelDownloader {
     private let writeChunk: @Sendable (FileHandle, Data) throws -> Void
     /// Component installs in progress, by component ID. Variants share components (every one shares the VAE), so a
     /// second download of a component waits for the running one instead of writing the same partial file.
-    private var inFlight: [String: Task<Void, Error>] = [:]
+    private var inFlight: [String: Flight] = [:]
+
+    /// A running install and the meter of the caller that started it.
+    private struct Flight {
+        let task: Task<Void, Error>
+        let meter: ProgressMeter
+    }
 
     public init(store: ModelStore, session: URLSession = .shared,
                 diskSpace: @escaping @Sendable (URL) -> Int64 = { ModelDownloader.availableDiskSpace($0) }) {
@@ -95,16 +101,18 @@ public actor ModelDownloader {
     }
 
     /// Installs the component unless it is installed already, joining a download of it that is already running.
-    /// A joined download that fails or is cancelled is not this caller's failure: it then installs it itself.
+    /// A joined download that fails or is cancelled is not this caller's failure: it then installs it itself. A caller
+    /// that waits can be cancelled while it waits (the download it joined carries on), and its progress follows the
+    /// download it joined.
     private func installOnce(_ component: ModelComponent, meter: ProgressMeter) async throws {
         while !store.isInstalled(component) {
             if Task.isCancelled { throw DownloadError.cancelled }
             if let running = inFlight[component.id] {
-                _ = try? await running.value
+                try await wait(for: running, mirroringTo: meter)
                 continue
             }
             let task = Task { try await self.install(component, meter: meter) }
-            inFlight[component.id] = task
+            inFlight[component.id] = Flight(task: task, meter: meter)
             defer { inFlight[component.id] = nil }
             try await withTaskCancellationHandler {
                 try await task.value
@@ -113,6 +121,26 @@ public actor ModelDownloader {
             }
             return
         }
+    }
+
+    /// Returns when the other caller's install ends, however it ends; throws `.cancelled` if this caller is cancelled
+    /// first. Cancelling here never cancels the install being waited for.
+    private func wait(for running: Flight, mirroringTo meter: ProgressMeter) async throws {
+        running.meter.addMirror(meter)
+        defer { running.meter.removeMirror(meter) }
+        let waiter = JoinWaiter()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                waiter.install(continuation)
+                Task {
+                    _ = try? await running.task.value
+                    waiter.wake()
+                }
+            }
+        } onCancel: {
+            waiter.wake()
+        }
+        if Task.isCancelled { throw DownloadError.cancelled }
     }
 
     // MARK: - Components and files
@@ -251,4 +279,32 @@ public actor ModelDownloader {
 extension SHA256.Digest {
     /// Lowercase hex, as the catalog writes hashes.
     var hexString: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+/// Wakes one waiting continuation exactly once, whichever of "the awaited task ended" and "the waiter was cancelled"
+/// comes first (and also when that happens before the continuation is installed).
+private final class JoinWaiter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var woken = false
+
+    func install(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        if woken {
+            lock.unlock()
+            continuation.resume()
+        } else {
+            self.continuation = continuation
+            lock.unlock()
+        }
+    }
+
+    func wake() {
+        lock.lock()
+        woken = true
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume()
+    }
 }

@@ -75,6 +75,14 @@ public enum CatalogError: Error, Equatable {
     case duplicateID(String)
     case unknownComponent(String)
     case missingPeak(String)
+    /// A component's `repo` is not `owner/name`.
+    case invalidRepo(String)
+    /// A component without files, or a variant without components or tasks, or with no steps (the ID).
+    case incomplete(String)
+    /// Two components install to the same folder, or one inside the other (the later component's ID).
+    case overlappingInstallPath(String)
+    /// Two files of a component install to the same place (the component's ID).
+    case duplicateInstallFile(String)
 }
 
 /// The models the app can download. It ships inside the app (`Resources/catalog.json`) and is never fetched.
@@ -83,7 +91,9 @@ public struct ModelCatalog: Sendable {
     public let variants: [ModelVariant]
 
     /// Validates everything a download or install relies on: pinned 40-hex revisions, 64-hex SHA-256 hashes,
-    /// relative paths without `..`, unique IDs, and variants that only list known components.
+    /// relative paths without `..`, `owner/name` repos, unique IDs, install folders that neither repeat nor nest, files
+    /// that install to different places, components with files, and variants with components, tasks and steps that only
+    /// list known components.
     public init(components: [ModelComponent], variants: [ModelVariant]) throws {
         try Self.validate(components: components, variants: variants)
         self.components = components
@@ -110,12 +120,14 @@ public struct ModelCatalog: Sendable {
     }
 
     public static let bundled: ModelCatalog = {
-        guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let catalog = try? decode(data) else {
-            preconditionFailure("The bundled catalog.json is missing or invalid")
+        guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json") else {
+            preconditionFailure("The bundled catalog.json is missing")
         }
-        return catalog
+        do {
+            return try decode(Data(contentsOf: url))
+        } catch {
+            preconditionFailure("The bundled catalog.json is invalid: \(error)")
+        }
     }()
 
     public func variant(id: String) -> ModelVariant? {
@@ -140,9 +152,16 @@ public struct ModelCatalog: Sendable {
 
     private static func validate(components: [ModelComponent], variants: [ModelVariant]) throws {
         var componentIDs = Set<String>()
+        var installFolders: [[Substring]] = []
         for component in components {
             guard componentIDs.insert(component.id).inserted else { throw CatalogError.duplicateID(component.id) }
             try validate(component)
+            // Folders compare by path segments, so `a/b` and `a/b-vae` are apart while `a/b` and `a/b/c` are nested.
+            let folder = component.installPath.split(separator: "/")
+            for other in installFolders where other.starts(with: folder) || folder.starts(with: other) {
+                throw CatalogError.overlappingInstallPath(component.id)
+            }
+            installFolders.append(folder)
         }
         var variantIDs = Set<String>()
         for variant in variants {
@@ -152,9 +171,15 @@ public struct ModelCatalog: Sendable {
     }
 
     private static func validate(_ component: ModelComponent) throws {
+        guard isOwnerAndName(component.repo) else { throw CatalogError.invalidRepo(component.repo) }
         guard isLowerHex(component.revision, length: 40) else { throw CatalogError.invalidRevision(component.revision) }
         try requireSafePath(component.installPath)
+        guard !component.files.isEmpty else { throw CatalogError.incomplete(component.id) }
+        var installed = Set<String>()
         for file in component.files {
+            guard installed.insert(file.installRelativePath).inserted else {
+                throw CatalogError.duplicateInstallFile(component.id)
+            }
             guard isLowerHex(file.sha256, length: 64) else { throw CatalogError.invalidHash(file.sha256) }
             guard file.size > 0 else { throw CatalogError.malformed }
             try requireSafePath(file.path)
@@ -163,6 +188,9 @@ public struct ModelCatalog: Sendable {
     }
 
     private static func validate(_ variant: ModelVariant, componentIDs: Set<String>) throws {
+        guard !variant.componentIDs.isEmpty, !variant.tasks.isEmpty, variant.defaultSteps > 0 else {
+            throw CatalogError.incomplete(variant.id)
+        }
         for id in variant.componentIDs where !componentIDs.contains(id) {
             throw CatalogError.unknownComponent(id)
         }
@@ -176,6 +204,13 @@ public struct ModelCatalog: Sendable {
 
     private static func isLowerHex(_ value: String, length: Int) -> Bool {
         value.utf8.count == length && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    /// `owner/name`: exactly one slash, both parts non-empty, no whitespace, no `.` or `..`.
+    private static func isOwnerAndName(_ repo: String) -> Bool {
+        let parts = repo.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 2 && parts.allSatisfy { !$0.isEmpty && $0 != "." }
+            && !repo.contains("..") && !repo.contains { $0.isWhitespace }
     }
 
     /// A path inside the models root: relative, non-empty, and with no empty, `.` or `..` component.
