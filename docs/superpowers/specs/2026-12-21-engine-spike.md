@@ -195,6 +195,75 @@ so the package never downloads anything:
   (.mlx8bit, .qint8) / (.mlx8bit, .bf16), vaeVariant: .standard, kleinEncoderPath:)`. The package default VAE is
   `.smallDecoder` (another repo); the spike used `.standard` to keep to one BFL repo.
 
+## Larger work sizes (64 GB)
+
+Measured 2026-12-21 on the same M5 Pro 64 GB, same harness, bf16 and q8 (Qwen3 8-bit encoder via
+`kleinEncoderPath`), square sides, 4 steps, guidance 1.0, seed 42. Create used "a lighthouse on a rocky coast
+at dusk, detailed, photograph"; Text used "a shop sign that says FRESH BREAD"; Replace and Edit ran on that
+variant's own Create output at the same side. Replace: the 300×300 mask scaled with the side (450² at 1536,
+600² at 2048, centred), `compositeOnOriginal: true`, `maxPixels: side²`. Edit: a descriptive night prompt,
+`maxReferencePixels: side²`. Every run had a guard (kill above 52 GiB footprint or 300 s); **no run hit it, no
+errors**, so 1792² was not needed. Peak = `/usr/bin/time -l` peak memory footprint. Images:
+`~/Pictures/imagen-spike-large/<variant>-<task>-<side>.png` (24 files, outside the repo).
+
+| variant | task | side | seconds | peak bytes | peak GiB | notes |
+|---|---|---|---|---|---|---|
+| bf16 | create | 1024 | 15.3 | 18861136424 | 17.57 | clean |
+| bf16 | create | 1536 | 34.7 | 30034614920 | 27.97 | clean, coherent |
+| bf16 | create | 2048 | 85.9 | 39002724856 | 36.32 | coherent, sharp; composition zooms out (tiny lighthouse) and a second red tower appears beside it |
+| bf16 | text | 1024 | 15.2 | 19390470864 | 18.06 | "FRESH BREAD" correct |
+| bf16 | text | 1536 | 34.4 | 30034598464 | 27.97 | correct words plus a repeated garbled third line ("REA") |
+| bf16 | text | 2048 | 81.2 | 39577737840 | 36.86 | repeated/garbled line ("FRESH / FRLEN / BREAD") |
+| bf16 | replace | 1024 | 16.7 | 18867722792 | 17.57 | 0 of 958,576 outside pixels changed |
+| bf16 | replace | 1536 | 39.0 | 33650820032 | 31.34 | 0 of 2,156,796 outside pixels changed |
+| bf16 | replace | 2048 | 97.4 | 50814469104 | 47.32 | 0 of 3,834,304 outside pixels changed |
+| bf16 | edit | 1024 | 33.8 | 21478496880 | 20.00 | night scene |
+| bf16 | edit | 1536 | 93.0 | 29298121328 | 27.29 | night scene |
+| bf16 | edit | 2048 | 224.5 | 47247022800 | 44.00 | good night scene (stars, lit lighthouse) |
+| q8 | create | 1024 | 18.0 | 15010777080 | 13.98 | clean |
+| q8 | create | 1536 | 34.5 | 26399410288 | 24.59 | clean |
+| q8 | create | 2048 | 75.5 | 42445522768 | 39.53 | coherent; same zoom-out as bf16 |
+| q8 | text | 1024 | 16.7 | 15225980824 | 14.18 | correct |
+| q8 | text | 1536 | 38.5 | 25883723840 | 24.11 | extra garbled line ("REA") |
+| q8 | text | 2048 | 74.8 | 41780807600 | 38.91 | repeated/garbled line ("FRLEAT") |
+| q8 | replace | 1024 | 17.8 | 17097360272 | 15.92 | 0 outside pixels changed |
+| q8 | replace | 1536 | 48.1 | 33655636952 | 31.34 | 0 outside pixels changed |
+| q8 | replace | 2048 | 90.0 | 50883085368 | 47.39 | 0 outside pixels changed |
+| q8 | edit | 1024 | 29.0 | 16983050328 | 15.82 | night scene |
+| q8 | edit | 1536 | 91.5 | 27006781648 | 25.15 | night scene |
+| q8 | edit | 2048 | 212.1 | 43719821208 | 40.72 | night scene |
+
+Replace content: the centred mask falls on sky/sea, and the "red ball on the rocks" never appeared at any size
+(1024 included). The model filled the region with matching scenery, so this run checks memory, time and the
+mask constraint, not Replace quality at large sizes.
+
+Note: bf16 edit at 1024² peaked at 21,478,496,880 B here, about 1 GB above the catalog's 20,519,426,888 (other
+photo and prompt). Peaks vary with input by about 1 GB, so the memory guard needs a margin.
+
+**What the docs say about maximum resolution.** The FLUX.2 Klein 4B model card (revision e7b7dc2…) gives no
+maximum; its example uses 1024×1024. The package's `docs/CLI.md` has a "Klein at maximum resolution
+(2048×2048)" example and a `--megapixels` budget of 0.25–4.0 for image preparation. Image-to-image references
+default to `maxReferencePixels = 1024*1024`, and the inpainting chain defaults to `maxPixels = 1024*1024`; both
+must be raised to work above 1 MP, as done here.
+
+**Read of the artefacts.** Photos hold up to 2048²: no tiling and no duplicated limbs (no people in the test).
+At 2048 the composition changes (wider, smaller subject) and a duplicate structure appeared once. Text is the
+clear failure: at 1536² and 2048² both variants repeat or garble the sign's words, while 1024² is correct. So
+the Text profile should stay at about 1 MP, and the larger sizes suit Photo/Art.
+
+**Largest side that worked well on 64 GB** (all under the 52 GiB guard):
+
+| task | largest good side | peak GiB (bf16 / q8) | seconds (bf16 / q8) |
+|---|---|---|---|
+| Create (photo/art) | 2048 | 36.32 / 39.53 | 85.9 / 75.5 |
+| Create (text) | 1024 | 18.06 / 14.18 | 15.2 / 16.7 |
+| Replace | 2048 (memory and mask only; content not judged) | 47.32 / 47.39 | 97.4 / 90.0 |
+| Edit | 2048 | 44.00 / 40.72 | 224.5 / 212.1 |
+
+Replace at 2048 (47.4 GiB) and Edit at 2048 (≈3.5–3.75 min) are near the limits; 1536 is the comfortable
+size for both (≈25–31 GiB, 40–95 s). The q8 peaks are not lower than bf16 at 2048: activations, not weights,
+dominate at large sizes.
+
 ## Owner decisions (2026-12-21)
 
 1. **macOS 15 minimum: accepted.** The app's minimum becomes macOS 15 (`platforms: [.macOS(.v15)]`), as
