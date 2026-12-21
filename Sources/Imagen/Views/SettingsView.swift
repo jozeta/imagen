@@ -13,7 +13,7 @@ struct SettingsView: View {
             GeneralSettingsView(services: services)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsNavigation.Tab.general)
-            ModelsSettingsView(services: services)
+            ModelsSettingsView(services: services) { navigation.tab = .general }
                 .tabItem { Label("Models", systemImage: "square.stack.3d.down.right") }
                 .tag(SettingsNavigation.Tab.models)
         }

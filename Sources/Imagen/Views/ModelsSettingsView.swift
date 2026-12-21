@@ -6,6 +6,8 @@ import SwiftUI
 /// the features it turns on, its size, the memory it is meant for, and Download (with progress and Cancel) or Remove.
 struct ModelsSettingsView: View {
     let services: AppServices
+    /// Shows Settings → General (signing in to Hugging Face).
+    let openGeneral: () -> Void
     @State private var message: String?
     @State private var removing: ModelRow?
     @State private var confirmingDownload: ModelRow?
@@ -17,7 +19,8 @@ struct ModelsSettingsView: View {
                 thisMac
                 LGSettingsSection("Models", footer: footer) {
                     ModelTableView(services: services, rows: services.modelRows, physicalMemory: services.physicalMemory,
-                                   recommendedLabel: recommendedLabel, download: startDownload, remove: { removing = $0 })
+                                   recommendedLabel: recommendedLabel, download: startDownload, remove: { removing = $0 },
+                                   openGeneral: openGeneral)
                 }
             }
             .padding(LadaGlass.Spacing.xl)
@@ -115,6 +118,7 @@ private struct ModelTableView: View {
     let recommendedLabel: String
     let download: (ModelRow) -> Void
     let remove: (ModelRow) -> Void
+    let openGeneral: () -> Void
 
     enum Column {
         static let model: CGFloat = 230
@@ -131,7 +135,7 @@ private struct ModelTableView: View {
             ForEach(rows) { row in
                 Divider().opacity(0.6)
                 ModelRowView(services: services, row: row, recommendedLabel: recommendedLabel,
-                             download: download, remove: remove)
+                             download: download, remove: remove, openGeneral: openGeneral)
             }
         }
     }
@@ -165,6 +169,7 @@ private struct ModelRowView: View {
     let recommendedLabel: String
     let download: (ModelRow) -> Void
     let remove: (ModelRow) -> Void
+    let openGeneral: () -> Void
 
     private typealias Column = ModelTableView.Column
 
@@ -209,7 +214,8 @@ private struct ModelRowView: View {
         let failure = services.downloadFailure(for: row.variant)
         let page = services.modelPage(for: row.variant)
         let licence = LGAboutLink.isSafe(row.variant.licenceURL)
-        if licence || failure != nil || page != nil {
+        let signIn = services.needsSignInAgain(for: row.variant)
+        if licence || failure != nil || page != nil || signIn {
             HStack(alignment: .center, spacing: LadaGlass.Spacing.m) {
                 if licence {
                     Link("\(row.variant.licence) licence", destination: row.variant.licenceURL)
@@ -223,6 +229,11 @@ private struct ModelRowView: View {
                         .foregroundStyle(LadaGlass.Colors.badText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel("\(row.variant.displayName): \(failure)")
+                }
+                if signIn {
+                    Button("Open General settings", action: openGeneral)
+                        .buttonStyle(.lg(.secondary))
+                        .accessibilityLabel("Open Settings → General to sign in to Hugging Face")
                 }
                 if let page {
                     Button("Open model page") { NSWorkspace.shared.open(page) }

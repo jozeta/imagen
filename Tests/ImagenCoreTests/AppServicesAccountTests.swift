@@ -156,6 +156,7 @@ extension AppServicesTests {
         XCTAssertEqual(services.downloadFailure(for: gated),
                        "Hugging Face didn't accept your token, or imagen couldn't read it. Sign in again in Settings → General.")
         try await waitFor({ services.account.status == .signedOut }, timeout: .seconds(5))
+        XCTAssertTrue(services.needsSignInAgain(for: gated))
         XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
         XCTAssertEqual(services.banner(for: .generate, reason: .noModel(recommended: gated)).action, .signIn)
     }
@@ -172,9 +173,9 @@ extension AppServicesTests {
         XCTAssertFalse(services.banner(for: .generate, reason: .unsupportedMac).offersModelsSettings)
     }
 
-    /// A token Hugging Face no longer accepts (revoked): the download asks to sign in again, and the account shows
-    /// signed out until a new token is saved, even though the old one is still stored.
-    func testARejectedTokenTurnsTheAccountToSignIn() async throws {
+    /// A token Hugging Face no longer accepts (revoked): the download asks to sign in again, with a way to Settings →
+    /// General, and the account shows what is really stored (the old token, still signed in until it is replaced).
+    func testARejectedTokenOffersSigningInAgain() async throws {
         let (fixture, gated) = try gatedFixture()
         StubProtocol.reset { _ in .body(status: 401, data: Data()) }
         let account = try await signedInAccount()
@@ -184,39 +185,15 @@ extension AppServicesTests {
         XCTAssertEqual(services.downloadFailure(for: gated),
                        "Hugging Face didn't accept your token, or imagen couldn't read it. Sign in again in Settings → "
                            + "General.")
-        try await waitFor({ account.status == .signedOut }, timeout: .seconds(5))
+        XCTAssertTrue(services.needsSignInAgain(for: gated))
+        XCTAssertNil(services.modelPage(for: gated))
         await account.refresh()
-        XCTAssertEqual(account.status, .signedOut, "a refused token stays refused until a new one is saved")
-        XCTAssertEqual(account.statusText, "Hugging Face didn't accept the saved token. Paste a new one and press Save.")
-        XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
-        XCTAssertEqual(services.banner(for: .generate, reason: .noModel(recommended: gated)).action, .signIn)
-
-        let message = await account.save(Self.accountToken)
-        XCTAssertEqual(message, "Couldn't check the token now.")
         XCTAssertEqual(account.status, .signedIn(name: nil))
-    }
 
-    /// A refusal is about the token that download sent: a new token saved meanwhile stays signed in.
-    func testARefusalOfAnOlderTokenLeavesANewOneSignedIn() async throws {
-        let (fixture, gated) = try gatedFixture()
-        // The stub holds its lock while it asks for a reply: signal from inside instead of polling its requests.
-        let asked = DispatchSemaphore(value: 0), answer = DispatchSemaphore(value: 0)
-        StubProtocol.reset { _ in
-            asked.signal()
-            answer.wait()
-            return .body(status: 401, data: Data())
-        }
-        let account = try await signedInAccount()
-        let services = makeServices(fixture, account: account)
+        StubProtocol.reset { _ in .stall(status: 200, data: Data()) }
         try services.download(gated)
-        while asked.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
-
-        let newer = "hf_" + String(repeating: "Nw6", count: 9) // secret-scan:allow
-        let message = await account.save(newer)
-        XCTAssertEqual(message, "Couldn't check the token now.")
-        answer.signal()
+        XCTAssertFalse(services.needsSignInAgain(for: gated), "a new attempt clears it")
+        services.cancelDownload(gated)
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
-        XCTAssertNotNil(services.downloadFailure(for: gated))
-        XCTAssertEqual(account.status, .signedIn(name: nil), "the refused token was the old one")
     }
 }

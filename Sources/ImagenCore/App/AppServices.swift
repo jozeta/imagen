@@ -44,6 +44,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// The Hugging Face page of a model whose download was refused for its terms, by model ID (cleared with its
     /// failure).
     public private(set) var modelPages: [String: URL] = [:]
+    /// Models whose last download was refused for the token, by ID (cleared with their failure).
+    public private(set) var signInAgain: Set<String> = []
     /// Debug builds only: the tier `IMAGEN_FORCED_TIER` names, which wins over the setting and is never saved.
     private let debugTier: MemoryTier?
 
@@ -218,13 +220,13 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloads[variant.id] = 0
         downloadFailures[variant.id] = nil
         modelPages[variant.id] = nil
+        signInAgain.remove(variant.id)
         let (downloader, catalog, account) = (downloader, catalog, account)
-        let stamp = account.tokenStamp
         let task = Task { [weak self] in
             if gated, !account.isSignedIn {
                 await account.refresh()
                 guard account.isSignedIn else {
-                    self?.downloadEnded(variant, token: token, stamp: stamp, failure: SettingsError.needsAccount)
+                    self?.downloadEnded(variant, token: token, failure: SettingsError.needsAccount)
                     return
                 }
             }
@@ -240,7 +242,7 @@ public enum SettingsError: Error, Equatable, Sendable {
             }
             progress.finish()
             await consumer.value
-            self?.downloadEnded(variant, token: token, stamp: stamp, failure: failure)
+            self?.downloadEnded(variant, token: token, failure: failure)
         }
         downloadTasks[variant.id] = (token, task)
     }
@@ -263,8 +265,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloads[id] = fraction
     }
 
-    /// `stamp`: the account's `tokenStamp` when the download started.
-    private func downloadEnded(_ variant: ModelVariant, token: UUID, stamp: Int, failure: Error?) {
+    private func downloadEnded(_ variant: ModelVariant, token: UUID, failure: Error?) {
         guard downloadTasks[variant.id]?.token == token else { return }
         downloadTasks[variant.id] = nil
         downloads[variant.id] = nil
@@ -274,10 +275,14 @@ public enum SettingsError: Error, Equatable, Sendable {
             break
         case let error as SettingsError:
             downloadFailures[variant.id] = StudioState.message(for: error)
+            if error == .needsAccount { signInAgain.insert(variant.id) }
         case let error as DownloadError:
             downloadFailures[variant.id] = StudioState.message(for: error)
-            // The token couldn't be read or wasn't accepted: Settings and the banner offer signing in again.
-            if error == .needsSignIn { account.tokenRefused(stamp: stamp) }
+            if error == .needsSignIn {
+                // The token wasn't accepted or couldn't be read: offer Settings → General, and show what is stored.
+                signInAgain.insert(variant.id)
+                Task { await account.refresh() }
+            }
             if case let .needsAccess(repo) = error { modelPages[variant.id] = ModelDownloader.modelPage(repo: repo) }
         default:
             downloadFailures[variant.id] = StudioState.message(for: .network(""))
@@ -291,16 +296,6 @@ public enum SettingsError: Error, Equatable, Sendable {
 
     private func updateAvailability() {
         studio.setAvailability(Dictionary(uniqueKeysWithValues: AppFeature.allCases.map { ($0, availability(of: $0)) }))
-    }
-
-    /// Why the model's last download failed, if it did.
-    public func downloadFailure(for variant: ModelVariant) -> String? {
-        downloadFailures[variant.id]
-    }
-
-    /// The model's Hugging Face page when its last download was refused for its terms (Open model page).
-    public func modelPage(for variant: ModelVariant) -> URL? {
-        modelPages[variant.id]
     }
 
     /// The model's files are all in place but not all checked (a cancelled check): it needs `checkModels`, not a

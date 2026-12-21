@@ -89,8 +89,10 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
     downloads never carry it. On such a download, a 403 from huggingface.co to the token says to accept the model's
     terms (with a button that opens `https://huggingface.co/<repo>`, the repo name checked to be `<owner>/<name>` of
     letters, digits, `-`, `_` and `.`, only when the user clicks it); a 401 to the token (revoked or expired), or any
-    refusal when no token could be read, says to sign in again, and the account then shows signed out until a new
-    token is saved (the refused one stays stored until then, and is not sent anywhere else); a 401/403 from
+    refusal when no token could be read, says to sign in again (with a button to Settings → General), and the account
+    reads the Keychain again to show what is really stored; a refused token stays stored, and is sent again (only to
+    huggingface.co) until the user saves a new one or removes it. Other gated downloads running at that moment aren't
+    stopped; they fail the same way on their own. A 401/403 from
     the CDN is an ordinary failed download.
   - It is never written to the settings, history, files, logs or error messages, and no description of the types
     holding it shows it.

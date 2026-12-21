@@ -82,6 +82,11 @@ struct FeatureBanner: View {
         case .none:
             EmptyView()
         }
+        if content.action != .signIn, let model = recommended, services.needsSignInAgain(for: model) {
+            Button("Sign in…") { openSettings(.general) }
+                .buttonStyle(.lg(.secondary))
+                .accessibilityHint("Opens Settings → General, where you sign in to Hugging Face again")
+        }
         if let page = recommended.flatMap(services.modelPage(for:)) {
             Button("Open model page") { NSWorkspace.shared.open(page) }
                 .buttonStyle(.lg(.secondary))
