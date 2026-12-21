@@ -63,6 +63,9 @@ public extension StudioState {
         case let .notEnoughDisk(needed, _):
             // Disk sizes in GB as Finder counts them (decimal).
             return "Not enough disk space: the model needs \(gigabytes(needed, unit: gigabyte)) GB."
+        case .needsAccess:
+            return "This model needs you to accept its terms on Hugging Face. Open the model page, accept, then try "
+                + "again."
         case .hashMismatch, .badStatus, .disallowedHost, .cancelled, .network:
             return "The download didn't finish. Check your connection and try again."
         }

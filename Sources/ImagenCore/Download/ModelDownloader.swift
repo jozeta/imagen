@@ -8,12 +8,17 @@ public enum DownloadError: Error, Equatable {
     case disallowedHost
     case cancelled
     case network(String)
+    /// Hugging Face refused a model marked "Needs account" (401/403): the user isn't signed in, or hasn't accepted
+    /// the model's terms on its page. Never carries the token.
+    case needsAccess(repo: String)
 }
 
 /// The app's only network code: downloads a variant's pinned model files from Hugging Face into a `ModelStore`.
 ///
-/// Every request goes to `https://huggingface.co/<repo>/resolve/<40-hex revision>/<path>`, without an account, token,
-/// cookie or any credential. Redirects are followed only to `https` Hugging Face hosts. Each file streams into
+/// Every request goes to `https://huggingface.co/<repo>/resolve/<40-hex revision>/<path>`, without a cookie or any
+/// credential, except that a model marked `needsAccount` sends the user's Hugging Face token (`Authorization: Bearer`)
+/// to `https://huggingface.co` itself. Redirects are followed only to `https` Hugging Face hosts, and never carry the
+/// token or a cookie on. Each file streams into
 /// `<file>.partial` while it is hashed with SHA-256; it moves into place only when its size and hash match the
 /// catalog, and the component's marker (with each file's verified size and date) is written only after every file
 /// has. An interrupted download resumes with a `Range` request.
@@ -24,6 +29,8 @@ public actor ModelDownloader {
 
     private let store: ModelStore
     private let session: URLSession
+    /// The user's Hugging Face token, read once per download of a model marked `needsAccount`.
+    private let token: @Sendable () -> String?
     private let diskSpace: @Sendable (URL) -> Int64
     private let writeChunk: @Sendable (FileHandle, Data) throws -> Void
     /// Component installs in progress, by component ID. Variants share components (every one shares the VAE), so a
@@ -36,16 +43,17 @@ public actor ModelDownloader {
         let meter: ProgressMeter
     }
 
-    public init(store: ModelStore, session: URLSession = .shared,
+    public init(store: ModelStore, session: URLSession = .shared, token: @escaping @Sendable () -> String? = { nil },
                 diskSpace: @escaping @Sendable (URL) -> Int64 = { ModelDownloader.availableDiskSpace($0) }) {
-        self.init(store: store, session: session, diskSpace: diskSpace) { try $0.write(contentsOf: $1) }
+        self.init(store: store, session: session, token: token, diskSpace: diskSpace) { try $0.write(contentsOf: $1) }
     }
 
     /// Tests: `writeChunk` stands in for writing a received chunk to the partial file.
-    init(store: ModelStore, session: URLSession, diskSpace: @escaping @Sendable (URL) -> Int64,
-         writeChunk: @escaping @Sendable (FileHandle, Data) throws -> Void) {
+    init(store: ModelStore, session: URLSession, token: @escaping @Sendable () -> String? = { nil },
+         diskSpace: @escaping @Sendable (URL) -> Int64, writeChunk: @escaping @Sendable (FileHandle, Data) throws -> Void) {
         self.store = store
         self.session = session
+        self.token = token
         self.diskSpace = diskSpace
         self.writeChunk = writeChunk
     }
@@ -74,6 +82,22 @@ public actor ModelDownloader {
         return url
     }
 
+    /// `https://huggingface.co/<repo>`, the model's page (where a gated model's terms are accepted); nil for anything
+    /// but `<owner>/<name>` made of letters, digits, `-`, `_` and `.`.
+    public static func modelPage(repo: String) -> URL? {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+        let parts = repo.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ part in
+            !part.isEmpty && part != "." && part != ".." && part.unicodeScalars.allSatisfy { allowed.contains($0) }
+        }) else { return nil }
+        return URL(string: "https://huggingface.co/\(repo)")
+    }
+
+    /// Whether a request to `url` may carry the user's token: only `https` on `huggingface.co` itself.
+    static func mayCarryToken(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host?.lowercased() == "huggingface.co"
+    }
+
     /// Only `https` on `huggingface.co` or its subdomains, or on `hf.co` subdomains (Hugging Face's file CDN;
     /// observed 2026-12-21: a pinned VAE file redirects to `us.aws.cdn.hf.co`).
     static func isAllowed(_ url: URL) -> Bool {
@@ -93,8 +117,10 @@ public actor ModelDownloader {
             guard available >= required else { throw DownloadError.notEnoughDisk(needed: required, available: available) }
         }
         let meter = ProgressMeter(total: remaining, report: progress)
+        let gated = variant.needsAccount == true
+        let access = Access(gated: gated, token: gated ? token() : nil)
         for component in needed {
-            try await installOnce(component, meter: meter)
+            try await installOnce(component, access: access, meter: meter)
         }
         meter.finish()
     }
@@ -103,14 +129,14 @@ public actor ModelDownloader {
     /// A joined download that fails or is cancelled is not this caller's failure: it then installs it itself. A caller
     /// that waits can be cancelled while it waits (the download it joined carries on), and its progress follows the
     /// download it joined.
-    private func installOnce(_ component: ModelComponent, meter: ProgressMeter) async throws {
+    private func installOnce(_ component: ModelComponent, access: Access, meter: ProgressMeter) async throws {
         while !store.isInstalled(component) {
             if Task.isCancelled { throw DownloadError.cancelled }
             if let running = inFlight[component.id] {
                 try await wait(for: running, mirroringTo: meter)
                 continue
             }
-            let task = Task { try await self.install(component, meter: meter) }
+            let task = Task { try await self.install(component, access: access, meter: meter) }
             inFlight[component.id] = Flight(task: task, meter: meter)
             defer { inFlight[component.id] = nil }
             try await withTaskCancellationHandler {
@@ -144,17 +170,18 @@ public actor ModelDownloader {
 
     // MARK: - Components and files
 
-    private func install(_ component: ModelComponent, meter: ProgressMeter) async throws {
+    private func install(_ component: ModelComponent, access: Access, meter: ProgressMeter) async throws {
         // A marker left from another revision must not make a half-replaced component count as installed.
         try Self.removeIfPresent(store.markerURL(of: component))
         for file in component.files {
-            try await fetch(file, of: component, meter: meter)
+            try await fetch(file, of: component, access: access, meter: meter)
         }
         // Every file's hash matched as it was fetched (or, for one already in place, just now): stamp them.
         try store.writeVerifiedMarker(for: component)
     }
 
-    private func fetch(_ file: ModelFile, of component: ModelComponent, meter: ProgressMeter) async throws {
+    private func fetch(_ file: ModelFile, of component: ModelComponent, access: Access,
+                       meter: ProgressMeter) async throws {
         if Task.isCancelled { throw DownloadError.cancelled }
         let fileManager = FileManager.default
         let final = store.fileURL(file, of: component)
@@ -181,7 +208,13 @@ public actor ModelDownloader {
         }
 
         if length < file.size {
-            (hasher, length) = try await transfer(file, of: component, to: partial, from: (hasher, length), meter: meter)
+            let request = try Self.request(for: file, of: component, access: access, from: length)
+            do {
+                (hasher, length) = try await transfer(file, request: request, to: partial, from: (hasher, length),
+                                                      meter: meter)
+            } catch DownloadError.badStatus(let status) where access.gated && (status == 401 || status == 403) {
+                throw DownloadError.needsAccess(repo: component.repo)
+            }
         }
 
         guard length == file.size, hasher.finalize().hexString == file.sha256 else {
@@ -196,15 +229,24 @@ public actor ModelDownloader {
         }
     }
 
+    /// The file's pinned request: no cookies, a `Range` when resuming from `offset`, and the token only for a model
+    /// marked `needsAccount` and only to `https://huggingface.co` itself.
+    private static func request(for file: ModelFile, of component: ModelComponent, access: Access,
+                                from offset: Int64) throws -> URLRequest {
+        let url = try url(for: component, file: file)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
+        request.httpShouldHandleCookies = false
+        if let token = access.token, mayCarryToken(url) {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if offset > 0 { request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range") }
+        return request
+    }
+
     /// Streams the rest of the file into `partial`, continuing from `start` (the hash and length of what it holds).
-    private func transfer(_ file: ModelFile, of component: ModelComponent, to partial: URL,
+    private func transfer(_ file: ModelFile, request: URLRequest, to partial: URL,
                           from start: (hasher: SHA256, length: Int64), meter: ProgressMeter) async throws -> (SHA256, Int64) {
         let (hasher, length) = start
-        var request = URLRequest(url: try Self.url(for: component, file: file),
-                                 cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
-        request.httpShouldHandleCookies = false
-        if length > 0 { request.setValue("bytes=\(length)-", forHTTPHeaderField: "Range") }
-
         let handle = try FileHandle(forWritingTo: partial)
         defer { try? handle.close() }
         try handle.seekToEnd()
@@ -267,6 +309,17 @@ public actor ModelDownloader {
         if let underlying = error.userInfo[NSUnderlyingErrorKey] as? Error { return isOutOfSpace(underlying) }
         return false
     }
+}
+
+/// Whether a download is of a model marked `needsAccount`, and the token it sends to `huggingface.co` (nil when the user
+/// isn't signed in). Its descriptions never show the token.
+private struct Access: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    let gated: Bool
+    let token: String?
+
+    var description: String { "Access(gated: \(gated), token: \(token == nil ? "none" : "redacted"))" }
+    var debugDescription: String { description }
+    var customMirror: Mirror { Mirror(self, children: ["gated": gated], displayStyle: .struct) }
 }
 
 extension SHA256.Digest {
