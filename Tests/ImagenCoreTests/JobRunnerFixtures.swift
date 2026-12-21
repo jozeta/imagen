@@ -101,6 +101,29 @@ final class QueueProbe: MemoryProbe, @unchecked Sendable {
     }
 }
 
+/// Runs `hook` on the first free-memory read (when the memory guard decides, after the model is selected).
+final class HookProbe: MemoryProbe, @unchecked Sendable { // guarded by `lock`
+    let physicalMemory: UInt64
+    private let available: UInt64
+    private let lock = NSLock()
+    private var hook: (() -> Void)?
+
+    init(physicalMemory: UInt64, available: UInt64, hook: @escaping () -> Void) {
+        self.physicalMemory = physicalMemory
+        self.available = available
+        self.hook = hook
+    }
+
+    func availableMemory() -> UInt64 {
+        let run = lock.withLock { () -> (() -> Void)? in
+            defer { hook = nil }
+            return hook
+        }
+        run?()
+        return available
+    }
+}
+
 /// Free memory that drops while the fake engine keeps a model loaded and comes back when it releases it.
 final class ResidentMemory: MemoryProbe, @unchecked Sendable { // guarded by `lock`
     let physicalMemory: UInt64
@@ -160,8 +183,9 @@ extension XCTestCase {
         let historyFile: URL
     }
 
-    /// `instructExtra` is added to every instruct peak, so instruct work needs more memory than a Replace of the same side.
-    func makeFixture(peaks: Bool = true, instructExtra: Int64 = 0) throws -> Fixture {
+    /// `instructExtra` is added to every instruct peak, so instruct work needs more memory than a Replace of the same side;
+    /// `referenceExtra` likewise to every reference peak.
+    func makeFixture(peaks: Bool = true, instructExtra: Int64 = 0, referenceExtra: Int64 = 0) throws -> Fixture {
         let root = try DownloadFixtures.temporaryRoot(self)
         var components: [ModelComponent] = []
         var variants: [ModelVariant] = []
@@ -175,7 +199,8 @@ extension XCTestCase {
             let factor = Int64(4000 + 2000 * index)
             let measured = peaks ? WorkKind.allCases.flatMap { kind in
                 [512, 768, 1024, 1536, 2048].map {
-                    PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0))
+                    PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0)
+                               + (kind == .reference ? referenceExtra : 0))
                 }
             } : []
             variants.append(ModelVariant(id: id, displayName: id, quantization: [.q4, .q8, .bf16][index], licence: "Apache-2.0",
@@ -199,10 +224,12 @@ extension XCTestCase {
 extension JobRunnerTests {
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
-                    historyFile: URL? = nil, chosenTier: MemoryTier? = nil) -> (TestRunner, HistoryStore) {
+                    historyFile: URL? = nil, chosenTier: MemoryTier? = nil,
+                    faces: Bool = false) -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
-                               engine: engine, outputFolder: fixture.output, history: history)
+                               engine: engine, outputFolder: fixture.output, history: history,
+                               faceDetector: { _ in faces })
         return (TestRunner(runner: runner), history)
     }
 

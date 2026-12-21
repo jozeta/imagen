@@ -178,7 +178,7 @@ final class ModelCatalogTests: XCTestCase {
             let top = try XCTUnwrap(WorkSizes.variantLadder.firstIndex(of: preferredID))
             for id in WorkSizes.variantLadder[...top] {
                 let variant = try XCTUnwrap(catalog.variant(id: id))
-                for kind in WorkKind.allCases {
+                for kind in WorkKind.allCases where kind != .reference { // reference: ReferenceImageTests
                     for style in Style.allCases {
                         let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: kind, style: style))
                         for side in ladder where side <= maxSide {

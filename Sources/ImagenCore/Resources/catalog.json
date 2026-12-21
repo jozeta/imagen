@@ -240,6 +240,16 @@
           "kind": "instruct",
           "side": 1536,
           "bytes": 25694455560
+        },
+        {
+          "kind": "reference",
+          "side": 768,
+          "bytes": 12648449920
+        },
+        {
+          "kind": "reference",
+          "side": 1024,
+          "bytes": 16561079976
         }
       ],
       "defaultSteps": 4,
@@ -336,6 +346,11 @@
           "kind": "instruct",
           "side": 2048,
           "bytes": 43719821208
+        },
+        {
+          "kind": "reference",
+          "side": 1024,
+          "bytes": 19168298952
         }
       ],
       "defaultSteps": 4,
@@ -432,6 +447,16 @@
           "kind": "instruct",
           "side": 2048,
           "bytes": 47247022800
+        },
+        {
+          "kind": "reference",
+          "side": 1024,
+          "bytes": 22147603008
+        },
+        {
+          "kind": "reference",
+          "side": 1536,
+          "bytes": 32764402360
         }
       ],
       "defaultSteps": 4,

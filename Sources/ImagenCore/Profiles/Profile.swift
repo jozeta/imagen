@@ -152,9 +152,10 @@ public enum ImageTask: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// The kind of model work, as measured for the catalog's memory peaks.
+/// The kind of model work, as measured for the catalog's memory peaks. `reference` is Create with 1–3 reference
+/// images (`JobRequest.references`), which needs more memory than Create alone.
 public enum WorkKind: String, Codable, CaseIterable, Sendable {
-    case create, replace, instruct
+    case create, replace, instruct, reference
 }
 
 /// The shape of a created image. A work size's `side` is the side of a square with the same pixel budget.

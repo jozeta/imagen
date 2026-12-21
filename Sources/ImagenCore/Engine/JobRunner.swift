@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// What the user asked for. `source` and `strokes` are for edits (Replace and Remove need both, Instruct needs
-/// `source`); `aspect` is for Create. `removeTarget` names what Remove takes away (optional, see
+/// `source`); `aspect` and `references` are for Create. `removeTarget` names what Remove takes away (optional, see
 /// `ProfilePreset.styledPrompt`). `seed` is random unless given (tests give one to be deterministic).
 public struct JobRequest: Sendable {
     public var task: ImageTask
@@ -13,10 +13,16 @@ public struct JobRequest: Sendable {
     public var source: CGImage?
     public var strokes: [BrushStroke]
     public var removeTarget: String?
+    /// Create only (edits ignore them): 0–3 reference images, in the order "image 1", "image 2"… The job scales its
+    /// own copies, so changing the list after the job starts changes nothing for it.
+    public var references: [CGImage]
+    /// The user's text before ✨ Improve rewrote it into `prompt` (kept in the history); nil when not improved.
+    public var originalPrompt: String?
     public var seed: UInt64?
 
     public init(task: ImageTask, style: Style, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
-                strokes: [BrushStroke] = [], removeTarget: String? = nil, seed: UInt64? = nil) {
+                strokes: [BrushStroke] = [], removeTarget: String? = nil, references: [CGImage] = [],
+                originalPrompt: String? = nil, seed: UInt64? = nil) {
         self.task = task
         self.style = style
         self.prompt = prompt
@@ -24,13 +30,20 @@ public struct JobRequest: Sendable {
         self.source = source
         self.strokes = strokes
         self.removeTarget = removeTarget
+        self.references = references
+        self.originalPrompt = originalPrompt
         self.seed = seed
     }
 
+    /// Reference images count for Create only.
+    var usedReferences: [CGImage] { task == .create ? references : [] }
+
     /// The kind of model work, which decides the memory peak: Remove with an object name is an instruct edit of the
-    /// crop (see `EditInput`), every other task its own kind.
+    /// crop (see `EditInput`), Create with references is reference work, every other task its own kind.
     public var workKind: WorkKind {
-        task == .remove && ProfilePreset.removeInstructionTarget(removeTarget) != nil ? .instruct : task.workKind
+        if task == .remove && ProfilePreset.removeInstructionTarget(removeTarget) != nil { return .instruct }
+        if !usedReferences.isEmpty { return .reference }
+        return task.workKind
     }
 }
 
@@ -59,6 +72,10 @@ public enum JobError: Error, Equatable {
     case mask(MaskError)
     /// An edit was asked for without an image to edit.
     case missingSource
+    /// More reference images than the model takes.
+    case tooManyReferences(max: Int)
+    /// The prompt is outside the content limits (`ContentLimits`); nothing was started.
+    case contentRefused(ContentLimits.Reason)
     /// No installed model does this (or the one chosen failed its check). The studio greys such features out, and
     /// models download only from Settings → Models or the studio's banner, so this is a safety net.
     case modelMissing
@@ -89,9 +106,9 @@ public struct JobResult: Sendable, Equatable {
     }
 }
 
-/// Runs one job end to end: styled prompt → model selection among the installed models → memory guard → check of
-/// files changed since they were verified → engine input (crop and scale for edits) → engine → blend back at full
-/// resolution → PNG → history. A job never downloads anything.
+/// Runs one job end to end: styled prompt → references scaled and the content limits checked → model selection among
+/// the installed models → memory guard → check of files changed since they were verified → engine input (crop and
+/// scale for edits) → engine → blend back at full resolution → PNG → history. A job never downloads anything.
 public actor JobRunner {
     private let catalog: ModelCatalog
     private let memory: MemoryProbe
@@ -101,9 +118,12 @@ public actor JobRunner {
     private let engine: ImageEngine
     private let outputFolder: URL
     private let history: HistoryStore
+    private let faceDetector: @Sendable (CGImage) async -> Bool
 
+    /// `faceDetector` tells whether a reference shows a face (tests give a fixed answer).
     public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
-                engine: ImageEngine, outputFolder: URL, history: HistoryStore) {
+                engine: ImageEngine, outputFolder: URL, history: HistoryStore,
+                faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) }) {
         self.catalog = catalog
         self.memory = memory
         self.chosenTier = chosenTier
@@ -111,6 +131,7 @@ public actor JobRunner {
         self.engine = engine
         self.outputFolder = outputFolder
         self.history = history
+        self.faceDetector = faceDetector
     }
 
     /// Returns the saved PNG; a history that can't be written doesn't fail the job (the image is kept and the result
@@ -154,20 +175,22 @@ public actor JobRunner {
     }
 
     private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
+        let referenced = request.usedReferences
+        guard referenced.count <= ReferenceScaling.maxCount else {
+            throw JobError.tooManyReferences(max: ReferenceScaling.maxCount)
+        }
         let prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
-                                                    removeTarget: request.removeTarget)
+                                                    removeTarget: request.removeTarget,
+                                                    hasReferences: !referenced.isEmpty)
+        let references = try await Self.offActor { referenced.map { ReferenceScaling.scaled($0) } }
+        try await checkLimits(request, references: references)
         let edit = try await Self.offActor { try EditInput(request) }
-        let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
-        // Models whose files are all in place count, verified or not: the chosen one is checked before it loads.
-        let present = Set(catalog.variants.filter { store.isPresent($0, in: catalog) }.map(\.id))
-        let selection = try ModelSelector.select(style: request.style, task: request.task, kind: request.workKind,
-                                                 tier: tier, catalog: catalog, installed: present)
-
-        let plan = try await decide(selection, events: events)
-        try await verify(plan.variant, events: events)
+        let plan = try await choosePlan(request, events: events)
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
-        let work = try await Self.offActor { try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side)) }
+        let work = try await Self.offActor {
+            try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side), references: references)
+        }
         let engineRequest = EngineRequest(variant: plan.variant, modelDirectory: store.root, input: work.input,
                                           prompt: prompt, width: work.width, height: work.height,
                                           steps: plan.variant.defaultSteps, seed: seed)
@@ -178,9 +201,40 @@ public actor JobRunner {
             return pixelate ? PixelArt.pixelate(finished, factor: PixelArt.factor(width: finished.width, height: finished.height))
                 : finished
         }
-        let result = try await save(image, request: request, variant: plan.variant, seed: seed)
+        let result = try await save(image, request: request, references: references, variant: plan.variant, seed: seed)
         events(.finished(result.file))
         return result
+    }
+
+    /// The owner's content limits, before anything loads: faces are looked for only when there are references.
+    private func checkLimits(_ request: JobRequest, references: [CGImage]) async throws {
+        var hasFace = false
+        for reference in references where await faceDetector(reference) {
+            hasFace = true
+            break
+        }
+        try Task.checkCancellation()
+        let text = [request.prompt, request.removeTarget ?? ""].joined(separator: " ")
+        if case let .refused(reason) = ContentLimits.check(prompt: text, referencesHaveFace: hasFace) {
+            throw JobError.contentRefused(reason)
+        }
+    }
+
+    /// Selects among the models whose files are all in place (verified or not), lets the memory guard decide, and
+    /// checks the chosen model's unchecked files. A model that fails (or is no longer installed) gives way once to the
+    /// other installed models.
+    private func choosePlan(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
+        let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
+        var excluded = Set<String>()
+        while true {
+            let present = Set(catalog.variants.filter { store.isPresent($0, in: catalog) }.map(\.id)).subtracting(excluded)
+            let selection = try ModelSelector.select(style: request.style, task: request.task, kind: request.workKind,
+                                                     tier: tier, catalog: catalog, installed: present)
+            let plan = try await decide(selection, events: events)
+            if try await verify(plan.variant, events: events) { return plan }
+            guard excluded.isEmpty else { throw JobError.modelMissing }
+            excluded.insert(plan.variant.id)
+        }
     }
 
     /// Reads free memory right before deciding, so the decision reflects the moment the model would load.
@@ -213,14 +267,15 @@ public actor JobRunner {
     }
 
     /// Hashes the variant's files that are in place but unchecked (changed since they were verified, or from an
-    /// earlier version or another folder). A file that fails its check leaves the model missing.
-    private func verify(_ variant: ModelVariant, events: @escaping @Sendable (JobEvent) -> Void) async throws {
+    /// earlier version or another folder). False when the model isn't installed afterwards: a file failed its check,
+    /// or went missing since the selection (a shared part being downloaded again).
+    private func verify(_ variant: ModelVariant, events: @escaping @Sendable (JobEvent) -> Void) async throws -> Bool {
         let unchecked = store.uncheckedComponents(of: variant, in: catalog)
-        guard !unchecked.isEmpty else { return }
+        guard !unchecked.isEmpty else { return store.isInstalled(variant, in: catalog) }
         _ = try await ModelCheck.run(unchecked, in: store) { events(.checking($0)) }
         // The check is over: the job goes on to the model load, not "Checking".
         events(.generating(0))
-        guard store.isInstalled(variant, in: catalog) else { throw JobError.modelMissing }
+        return store.isInstalled(variant, in: catalog)
     }
 
     private func generate(_ request: EngineRequest, events: @Sendable (JobEvent) -> Void) async throws -> CGImage {
@@ -232,13 +287,15 @@ public actor JobRunner {
         }
     }
 
-    private func save(_ image: CGImage, request: JobRequest, variant: ModelVariant, seed: UInt64) async throws -> JobResult {
+    private func save(_ image: CGImage, request: JobRequest, references: [CGImage], variant: ModelVariant,
+                      seed: UInt64) async throws -> JobResult {
         let date = Date()
-        let metadata = [
+        var metadata = [
             "prompt": request.prompt, "style": request.style.recordedName,
             "task": request.task.rawValue,
             "variant": variant.id, "seed": String(seed), "size": "\(image.width)x\(image.height)",
         ]
+        if !references.isEmpty { metadata["references"] = String(references.count) }
         let url: URL
         do {
             url = try ImageExporter.savePNG(image, to: outputFolder, date: date, metadata: metadata)
@@ -248,7 +305,9 @@ public actor JobRunner {
         do {
             try await history.add(HistoryItem(file: url, date: date, task: request.task, style: request.style,
                                               prompt: request.prompt, variantID: variant.id, seed: seed,
-                                              width: image.width, height: image.height))
+                                              width: image.width, height: image.height,
+                                              originalPrompt: request.originalPrompt),
+                                  references: references)
         } catch HistoryError.readOnly(let file) {
             // The image is the user's work and is kept; only the history misses it.
             return JobResult(file: url, historyProblem: .readOnly(file))
@@ -325,28 +384,9 @@ private struct EngineWork {
         self.finish = finish
     }
 
-    static func create(_ size: (width: Int, height: Int)) -> EngineWork {
-        EngineWork(input: .text, size: CGSize(width: size.width, height: size.height)) { $0 }
-    }
-}
-
-/// Redraws images at another size with high-quality interpolation.
-private enum Scaler {
-    static func rgba(_ image: CGImage, size: CGSize) -> CGImage? {
-        let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
-                            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        return draw(image, in: ctx, size: size)
-    }
-
-    static func grey(_ image: CGImage, size: CGSize) -> CGImage? {
-        draw(image, in: Mask.greyContext(width: Int(size.width), height: Int(size.height), data: nil), size: size)
-    }
-
-    private static func draw(_ image: CGImage, in ctx: CGContext?, size: CGSize) -> CGImage? {
-        guard let ctx else { return nil }
-        ctx.interpolationQuality = .high
-        ctx.draw(image, in: CGRect(origin: .zero, size: size))
-        return ctx.makeImage()
+    /// Create, from text alone or guided by the (already scaled) reference images.
+    static func create(_ size: (width: Int, height: Int), references: [CGImage] = []) -> EngineWork {
+        EngineWork(input: references.isEmpty ? .text : .reference(images: references),
+                   size: CGSize(width: size.width, height: size.height)) { $0 }
     }
 }

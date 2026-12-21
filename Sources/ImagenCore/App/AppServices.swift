@@ -37,8 +37,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     public let modelFolderFromEnvironment: Bool
     /// The models downloading now, by ID, with the fraction done.
     public private(set) var downloads: [String: Double] = [:]
-    /// The last download that failed (cleared when another starts).
-    public private(set) var downloadFailure: DownloadFailure?
+    /// Why a model's last download failed, by model ID (cleared when that model's download starts again).
+    public private(set) var downloadFailures: [String: String] = [:]
     /// Debug builds only: the tier `IMAGEN_FORCED_TIER` names, which wins over the setting and is never saved.
     private let debugTier: MemoryTier?
 
@@ -203,7 +203,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         guard downloads[variant.id] == nil, !store.isInstalled(variant, in: catalog) else { return }
         let token = UUID()
         downloads[variant.id] = 0
-        downloadFailure = nil
+        downloadFailures[variant.id] = nil
         let (downloader, catalog) = (downloader, catalog)
         let task = Task { [weak self] in
             let (stream, progress) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
@@ -242,9 +242,9 @@ public enum SettingsError: Error, Equatable, Sendable {
         case nil, DownloadError.cancelled?, is CancellationError:
             break
         case let error as DownloadError:
-            downloadFailure = DownloadFailure(variantID: variant.id, message: StudioState.message(for: error))
+            downloadFailures[variant.id] = StudioState.message(for: error)
         default:
-            downloadFailure = DownloadFailure(variantID: variant.id, message: StudioState.message(for: .network("")))
+            downloadFailures[variant.id] = StudioState.message(for: .network(""))
         }
     }
 
@@ -257,11 +257,24 @@ public enum SettingsError: Error, Equatable, Sendable {
         studio.setAvailability(Dictionary(uniqueKeysWithValues: AppFeature.allCases.map { ($0, availability(of: $0)) }))
     }
 
+    /// Why the model's last download failed, if it did.
+    public func downloadFailure(for variant: ModelVariant) -> String? {
+        downloadFailures[variant.id]
+    }
+
+    /// The model's files are all in place but not all checked (a cancelled check): it needs `checkModels`, not a
+    /// download.
+    public func needsCheck(_ variant: ModelVariant) -> Bool {
+        store.isPresent(variant, in: catalog) && !store.isInstalled(variant, in: catalog)
+    }
+
     /// Hashes the models folder's files that have no matching verified stamp (a folder adopted in Settings or at
     /// launch, an earlier version's markers, a file changed since its check), through the studio so the window shows
-    /// "Checking models…" with Cancel. Nothing starts when every file is stamped. A cancelled check is finished by the
-    /// next job that needs those files.
-    private func checkModels() {
+    /// "Checking models…" with Cancel. Nothing starts when every file is stamped, or while a job or check runs. Runs at
+    /// launch and when the models folder changes; after a cancelled check, the models it didn't finish stay off
+    /// (greyed out) until it runs again: at the next launch, or from Check models in the studio's banner.
+    public func checkModels() {
+        guard !isJobRunning else { return }
         let store = store
         let unchecked = store.uncheckedComponents(in: catalog)
         guard !unchecked.isEmpty else { return }
@@ -294,12 +307,6 @@ public enum SettingsError: Error, Equatable, Sendable {
         slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, store: store,
                                 engine: engine, outputFolder: settings.outputFolder, history: history)
     }
-}
-
-/// A model download that failed, and the message to show for it.
-public struct DownloadFailure: Equatable, Sendable {
-    public let variantID: String
-    public let message: String
 }
 
 /// The runner the next job uses (jobs already running keep theirs), and how many jobs' tasks haven't returned.

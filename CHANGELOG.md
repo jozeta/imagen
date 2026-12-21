@@ -4,6 +4,10 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- After a cancelled model check, the banner over the canvas offers **Check models** for a model whose files are
+  already on this Mac, instead of a download. A model whose check fails while an image starts gives way to another
+  installed model. The banner shows why a download was refused (for example a model that needs a Hugging Face
+  account), and a failed download's message stays with its model when another model starts downloading.
 - **Settings → Models:** Settings has General and Models tabs. Models shows this Mac's memory and tier ("This Mac:
   64 GB · Extra large", with the memory each tier covers) and the Tier menu, then a table of every model: what it's
   used for, the features it turns on, its size, the memory it's recommended for, and Download (with progress and
@@ -24,7 +28,7 @@ All notable changes to imagen are listed here, newest first.
   style is remembered (an earlier profile choice is read once); history items keep their style. PNG metadata
   records the section and style ("Text / Neon sign") and no longer a profile.
 - A finished model check gives way at once to the image's next step instead of showing "Checking models…" through
-  the model load. A model file that failed its check counts in full in the download question.
+  the model load. A model file that failed its check counts in full in the size left to download.
 - Settings says the models folder and model deletes are locked while models are being checked, too.
 - A `-forcedTier` launch argument is no longer saved as the Tier setting; only an earlier saved choice is moved over.
 - An image is kept when the history can't be written: a note under it says where it was saved (and, when the

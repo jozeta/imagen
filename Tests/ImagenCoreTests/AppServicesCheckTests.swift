@@ -38,4 +38,27 @@ extension AppServicesTests {
         XCTAssertEqual(services.studio.phase, .idle)
         XCTAssertFalse(services.studio.isRunning)
     }
+
+    /// A cancelled check leaves its models off, and the studio's banner offers to check them instead of a download.
+    func testACancelledCheckLeavesTheModelOffUntilCheckModels() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture, unchecked: true)
+        let services = makeServices(fixture, memory: 36 * (1 << 30))
+        let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
+        services.studio.cancel()
+        try await waitFor({ !services.isJobRunning }, timeout: .seconds(5))
+
+        XCTAssertEqual(services.installed, [])
+        XCTAssertEqual(services.studio.availability[.generate], .unavailable(.noModel(recommended: eightBit)))
+        XCTAssertTrue(services.needsCheck(eightBit))
+        XCTAssertFalse(services.needsCheck(try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))),
+                       "a model that isn't there needs a download, not a check")
+
+        services.checkModels()
+        XCTAssertTrue(services.studio.isRunning)
+        try await waitFor({ !services.isJobRunning }, timeout: .seconds(10))
+        XCTAssertEqual(services.installed.map(\.id), [eightBit.id])
+        XCTAssertFalse(services.needsCheck(eightBit))
+        XCTAssertTrue(services.studio.isAvailable(.generate))
+    }
 }

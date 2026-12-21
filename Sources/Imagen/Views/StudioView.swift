@@ -92,7 +92,7 @@ private struct CanvasView: View {
             switch state.phase {
             case let .checking(fraction):
                 ProgressPanel(title: "Checking models…", fraction: fraction,
-                              cancelHint: "Stops checking. The models are checked again when they're next needed") {
+                              cancelHint: "Stops checking. Models not checked yet stay off until you check them") {
                     state.cancel()
                 }
             case let .generating(fraction):

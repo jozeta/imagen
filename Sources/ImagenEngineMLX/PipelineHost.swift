@@ -75,6 +75,8 @@ actor PipelineHost {
             return try await pipeline.inpaint(generation, image: image, mask: soft, progress: progress)
         case let .instruct(image):
             return try await pipeline.instruct(generation, image: image, progress: progress)
+        case .reference:
+            throw MLXEngineError.referencesNotSupportedYet
         }
     }
 
@@ -117,6 +119,9 @@ actor PipelineHost {
             guard matches(image), matches(mask) else { throw MLXEngineError.inputSizeMismatch }
         case let .instruct(image):
             guard matches(image) else { throw MLXEngineError.inputSizeMismatch }
+        case .reference:
+            // Until the package's image-to-image call is wired up: refused before any model loads.
+            throw MLXEngineError.referencesNotSupportedYet
         }
     }
 

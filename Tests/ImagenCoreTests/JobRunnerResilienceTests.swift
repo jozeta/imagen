@@ -247,4 +247,42 @@ extension JobRunnerTests {
         XCTAssertTrue(items.isEmpty)
         XCTAssertEqual(outputFiles(fixture), [])
     }
+
+    /// The chosen model fails its check: the job re-selects once among the other installed models.
+    func testAModelThatFailsItsCheckGivesWayToAnotherInstalledOne() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture, unchecked: true)
+        try install("flux2-klein-4b-q8", in: fixture)
+        let component = try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-flux2-klein-4b-bf16" })
+        let file = try XCTUnwrap(component.files.first)
+        let url = fixture.store.directory(for: component).appendingPathComponent(file.installRelativePath)
+        try DownloadFixtures.bytes(Int(file.size), seed: 200).write(to: url)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine)
+
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
+        let sent = await engine.requests
+        XCTAssertEqual(sent.map(\.variant.id), ["flux2-klein-4b-q8"])
+    }
+
+    /// A verified model whose file goes missing between selection and load (a shared part being downloaded again) isn't
+    /// handed to the engine.
+    func testAModelThatStopsBeingInstalledBeforeTheLoadIsNotUsed() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let component = try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-flux2-klein-4b-bf16" })
+        let file = try XCTUnwrap(component.files.first)
+        let url = fixture.store.directory(for: component).appendingPathComponent(file.installRelativePath)
+        let probe = HookProbe(physicalMemory: 64 * JobRunnerTests.gib, available: 60 * JobRunnerTests.gib) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, probe: probe)
+
+        await assertJobError(.modelMissing) {
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
 }

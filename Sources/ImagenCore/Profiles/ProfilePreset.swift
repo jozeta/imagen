@@ -26,14 +26,19 @@ public enum ProfilePreset {
     /// The words that give a style its look (`Style.look`).
     static func style(for style: Style) -> String { style.look }
 
+    /// Added to Comic and Manga / anime looks when Create has reference images: with a reference the model invented
+    /// speech bubbles with gibberish lettering (post-M1 spike).
+    public static let noLetteringWithReferences = "no speech bubbles, no captions, no text"
+
     /// The longest object name Remove sends; longer names are cut.
     public static let maxRemoveTargetLength = 100
 
     /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
     /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
     /// Remove ignores the chosen style: one fill prompt for the Photo section's styles, another for the rest.
+    /// `hasReferences` (Create with reference images) adds `noLetteringWithReferences` to Comic and Manga / anime looks.
     public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
-                                    removeTarget: String? = nil) throws -> String {
+                                    removeTarget: String? = nil, hasReferences: Bool = false) throws -> String {
         if task == .remove {
             if let target = removeInstructionTarget(removeTarget) { return "remove the \(target)" }
             return chosen.family == .photo ? photoRemoveFill : removeFill
@@ -44,6 +49,8 @@ public enum ProfilePreset {
         guard text.count <= maxPromptLength else { throw PromptError.tooLong(max: maxPromptLength) }
         switch task {
         case .replace: return "\(text), \(replacePlacement), \(style)"
+        case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):
+            return "\(text), \(style), \(noLetteringWithReferences)"
         case .create, .instruct, .remove: return "\(text), \(style)"
         }
     }

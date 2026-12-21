@@ -1,0 +1,167 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import XCTest
+@testable import ImagenCore
+
+/// Create with reference images: their own memory kind, scaling, content limits and history copies.
+extension JobRunnerTests {
+    private func references(_ count: Int, width: Int = 1024, height: Int = 1024) -> [CGImage] {
+        (0..<count).map { JobRunnerTests.solid(width, height, red: 0, green: CGFloat($0) / 3, blue: 1) }
+    }
+
+    func testReferencesReachTheEngineScaledAndAsTheirOwnWorkKind() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, history) = makeRunner(fixture, engine: engine, faces: false)
+
+        let request = JobRequest(task: .create, style: .standard, prompt: "the woman from image 1 in a garden",
+                                 references: references(2, width: 2000, height: 1000), seed: 3)
+        XCTAssertEqual(request.workKind, .reference)
+        let url = try await runner.run(request) { _ in }
+
+        let sentValue = await engine.requests.first
+
+        let sent = try XCTUnwrap(sentValue)
+        guard case let .reference(images) = sent.input else { return XCTFail("Expected a reference input, got \(sent.input)") }
+        XCTAssertEqual(images.count, 2)
+        for image in images {
+            XCTAssertLessThanOrEqual(image.width * image.height, ReferenceScaling.maxPixels)
+            XCTAssertEqual(Double(image.width) / Double(image.height), 2, accuracy: 0.1)
+        }
+        // Extra large tier: references work at 1536 at most.
+        XCTAssertEqual([sent.width, sent.height], [1536, 1536])
+
+        let itemValue = await history.all().first
+
+        let item = try XCTUnwrap(itemValue)
+        XCTAssertEqual(item.references.count, 2)
+        for name in item.references {
+            let file = try XCTUnwrap(history.referenceURL(name))
+            let copy = try ImageLoader.load(file)
+            XCTAssertLessThanOrEqual(copy.width * copy.height, ReferenceScaling.maxPixels)
+        }
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let png = try XCTUnwrap(properties?[kCGImagePropertyPNGDictionary] as? [CFString: Any])
+        let title = try XCTUnwrap(png[kCGImagePropertyPNGTitle] as? String)
+        XCTAssertTrue(title.split(separator: "\n").contains("references=2"))
+    }
+
+    func testReferencesWithALetteringStyleStayAt1024() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: false)
+        _ = try await runner.run(JobRequest(task: .create, style: .text, prompt: "\"OPEN\" on the sign in image 1",
+                                            references: references(1))) { _ in }
+        let sentValue = await engine.requests.first
+        let sent = try XCTUnwrap(sentValue)
+        XCTAssertEqual([sent.width, sent.height], [1024, 1024])
+    }
+
+    func testMoreThanThreeReferencesAreRefusedBeforeTheEngine() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: false)
+        await assertJobError(.tooManyReferences(max: 3)) {
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat",
+                                            references: self.references(4, width: 64, height: 64))) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
+
+    func testNudityWithAFaceInAReferenceIsRefusedBeforeTheEngine() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, history) = makeRunner(fixture, engine: engine, faces: true)
+        await assertJobError(.contentRefused(.sexualContentWithPerson)) {
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "the person in image 1, naked",
+                                            references: self.references(1, width: 64, height: 64))) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+        let items = await history.all()
+        XCTAssertEqual(items, [])
+        XCTAssertEqual(outputFiles(fixture), [])
+    }
+
+    func testBorderlineWordsWithAFaceAreAllowed() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let (runner, _) = makeRunner(fixture, faces: true)
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "the woman from image 1 in a swimsuit at the beach",
+                                            references: references(1, width: 64, height: 64))) { _ in }
+    }
+
+    func testNudityWithoutAFaceIsLeftToTheModel() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let (runner, _) = makeRunner(fixture, faces: false)
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a nude marble statue like image 1",
+                                            references: references(1, width: 64, height: 64))) { _ in }
+    }
+
+    func testMinorsWithSexualWordsAreRefusedWithoutReferences() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: false)
+        await assertJobError(.contentRefused(.minors)) {
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a sexy schoolgirl")) { _ in }
+        }
+        await assertJobError(.contentRefused(.minors)) {
+            try await runner.run(JobRequest(task: .instruct, style: .standard, prompt: "make the child naked",
+                                            source: JobRunnerTests.solid(256, 256, red: 1, green: 1, blue: 1))) { _ in }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
+
+    func testReferencesAreGuardedWithReferencePeaks() async throws {
+        // Reference peaks above what is free at 1536 and 1024 on bf16 step the job down to 768, though create would
+        // fit at 1536.
+        let fixture = try makeFixture(referenceExtra: 20 << 30)
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let bf16 = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
+        let free = UInt64(try bf16.requirePeak(kind: .reference, side: 768)) + (3 << 30)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     probe: FakeProbe(physicalMemory: 64 * JobRunnerTests.gib, available: free),
+                                     faces: false)
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat like image 1",
+                                            references: references(1, width: 64, height: 64))) { _ in }
+        let sentValue = await engine.requests.first
+        let sent = try XCTUnwrap(sentValue)
+        XCTAssertEqual(sent.width, 768)
+    }
+
+    func testAnImprovedPromptKeepsTheOriginalInTheHistory() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let (runner, history) = makeRunner(fixture, faces: false)
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a red barn at dusk, warm light",
+                                            originalPrompt: "a red barn")) { _ in }
+        let itemValue = await history.all().first
+        let item = try XCTUnwrap(itemValue)
+        XCTAssertEqual(item.prompt, "a red barn at dusk, warm light")
+        XCTAssertEqual(item.originalPrompt, "a red barn")
+        XCTAssertEqual(item.references, [])
+    }
+
+    func testComicStylesWithReferencesAskForNoSpeechBubbles() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: false)
+        _ = try await runner.run(JobRequest(task: .create, style: .mangaAnime, prompt: "the man in image 1",
+                                            references: references(1, width: 64, height: 64))) { _ in }
+        let sentValue = await engine.requests.first
+        let sent = try XCTUnwrap(sentValue)
+        XCTAssertTrue(sent.prompt.contains(ProfilePreset.noLetteringWithReferences))
+    }
+}

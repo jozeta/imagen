@@ -45,6 +45,19 @@ public enum ImageExporter {
         }
     }
 
+    /// Writes the image as PNG without metadata at exactly `url`, replacing a file there (written to a temporary file
+    /// next to it first, so a failed write leaves no partial file).
+    public static func writePNG(_ image: CGImage, to url: URL) throws {
+        let temp = url.deletingLastPathComponent().appendingPathComponent(".imagen-\(UUID().uuidString).tmp")
+        do {
+            try encode(image, metadata: [:], to: temp)
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            throw error
+        }
+    }
+
     private static func encode(_ image: CGImage, metadata: [String: String], to url: URL) throws {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
             throw ImageExportError.cannotEncode

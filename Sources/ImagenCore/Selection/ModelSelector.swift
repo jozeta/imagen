@@ -1,6 +1,7 @@
 /// The work-size table of the Global Constraints, in one place: which variant a tier prefers and the largest side
 /// (of the ~square pixel budget) it may work at. Styles that carry lettering (`Style.carriesLettering`: Text, Logo / icon,
-/// Sticker, Poster) create at 1024 at most, because larger sizes garble lettering.
+/// Sticker, Poster) create at 1024 at most, because larger sizes garble lettering. Create with reference images works at
+/// 768 / 1024 / 1024 / 1536 (small → extra large; post-M1 spike).
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -32,6 +33,7 @@ public enum WorkSizes {
         case (.medium, _): return 1024
         case (.large, .create): return style.carriesLettering ? 1024 : 1536
         case (.xlarge, .create): return style.carriesLettering ? 1024 : 2048
+        case (.xlarge, .reference): return style.carriesLettering ? 1024 : 1536
         case (.large, _): return 1024
         case (.xlarge, .replace), (.xlarge, .instruct): return 1536
         }

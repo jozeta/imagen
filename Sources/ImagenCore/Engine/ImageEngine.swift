@@ -9,6 +9,9 @@ public enum EngineInput: Sendable {
     case inpaint(image: CGImage, mask: CGImage)
     /// Edit the whole image by instruction. `image` has the request's width × height.
     case instruct(image: CGImage)
+    /// Text to image guided by 1–3 reference images, in the order the prompt's "image 1", "image 2"… refer to. Each
+    /// is already scaled to at most `ReferenceScaling.maxPixels`; their sizes are independent of the request's.
+    case reference(images: [CGImage])
 }
 
 /// One model run, fully decided: which variant at which pixel size, with what prompt, steps and seed.

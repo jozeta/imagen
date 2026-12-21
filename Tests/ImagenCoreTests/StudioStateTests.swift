@@ -145,13 +145,14 @@ final class StudioStateTests: XCTestCase {
             .memory(neededBytes: 12 * gib + gib / 2, availableBytes: 3 * gib),
             .selection(.notInstalled(.create)),
             .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask(.empty), .missingSource, .modelMissing,
-            .engine("raw-engine"), .composite, .save("raw-save"), .cancelled,
+            .engine("raw-engine"), .composite, .save("raw-save"), .cancelled, .tooManyReferences(max: 3),
+            .contentRefused(.sexualContentWithPerson), .contentRefused(.minors),
         ]
         for error in errors {
             // Exhaustive on purpose: a new JobError case doesn't compile here until it is given a message.
             switch error {
             case .prompt, .selection, .memory, .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask, .missingSource,
-                 .modelMissing, .engine, .composite, .save, .cancelled:
+                 .modelMissing, .engine, .composite, .save, .cancelled, .tooManyReferences, .contentRefused:
                 let message = StudioState.message(for: error)
                 XCTAssertFalse(message.isEmpty, "\(error)")
                 XCTAssertFalse(message.contains("raw"), "\(error) leaks the raw error: \(message)")
@@ -172,6 +173,7 @@ final class StudioStateTests: XCTestCase {
         XCTAssertEqual(StudioState.message(for: .engine("x")), "Something went wrong while making the image. Try again.")
         XCTAssertEqual(StudioState.message(for: .sizeUnavailable), "This size isn't available on this Mac yet.")
         XCTAssertEqual(StudioState.message(for: .missingSource), "Open an image first.")
+        XCTAssertEqual(StudioState.message(for: .tooManyReferences(max: 3)), "Use up to 3 images. Remove one and try again.")
         XCTAssertEqual(StudioState.message(for: .imageTooSmall), "This image is too small to edit (at least 64 × 64 pixels).")
         XCTAssertEqual(StudioState.message(for: .areaTooThin),
                        "This area is too long and thin to edit here. Brush a slightly larger area and try again.")

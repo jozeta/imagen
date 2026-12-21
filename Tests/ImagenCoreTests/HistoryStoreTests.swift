@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import XCTest
 @testable import ImagenCore
@@ -155,5 +156,94 @@ final class HistoryStoreTests: XCTestCase {
         try await HistoryStore(file: file).add(entry)
         let reread = await HistoryStore(file: file).all()
         XCTAssertEqual(reread.first?.style, .isometric)
+    }
+
+    // MARK: - References and improved prompts
+
+    private func reference(_ green: CGFloat) -> CGImage {
+        JobRunnerTests.solid(96, 64, red: 0, green: green, blue: 1)
+    }
+
+    func testReferencesAndOriginalPromptRoundTrip() async throws {
+        let file = try historyFile()
+        var entry = item(1, prompt: "a barn at dusk, warm light")
+        entry.originalPrompt = "a barn"
+        let store = HistoryStore(file: file)
+        try await store.add(entry, references: [reference(0), reference(1)])
+
+        let rereadValue = await HistoryStore(file: file).all().first
+
+        let reread = try XCTUnwrap(rereadValue)
+        XCTAssertEqual(reread.originalPrompt, "a barn")
+        XCTAssertEqual(reread.references.count, 2)
+        for name in reread.references {
+            XCTAssertFalse(name.contains("/"))
+            let url = try XCTUnwrap(store.referenceURL(name))
+            XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "references")
+            let copy = try ImageLoader.load(url)
+            XCTAssertEqual([copy.width, copy.height], [96, 64])
+        }
+    }
+
+    func testAnItemWithoutReferencesWritesNoReferencesFolder() async throws {
+        let file = try historyFile()
+        let store = HistoryStore(file: file)
+        try await store.add(item(1))
+        let rereadValue = await HistoryStore(file: file).all().first
+        let reread = try XCTUnwrap(rereadValue)
+        XCTAssertEqual(reread.references, [])
+        XCTAssertNil(reread.originalPrompt)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.referencesFolder.path))
+    }
+
+    func testRemovingAnItemRemovesItsReferences() async throws {
+        let store = HistoryStore(file: try historyFile())
+        let keep = item(1), drop = item(2)
+        try await store.add(keep, references: [reference(0)])
+        try await store.add(drop, references: [reference(0.5), reference(1)])
+        let all = await store.all()
+        let dropped = try XCTUnwrap(all.first { $0.id == drop.id }).references.compactMap(store.referenceURL)
+        let kept = try XCTUnwrap(all.first { $0.id == keep.id }).references.compactMap(store.referenceURL)
+        XCTAssertEqual(dropped.count, 2)
+
+        try await store.remove(id: drop.id)
+        for url in dropped { XCTAssertFalse(FileManager.default.fileExists(atPath: url.path)) }
+        for url in kept { XCTAssertTrue(FileManager.default.fileExists(atPath: url.path)) }
+    }
+
+    func testItemsBeyondTheLimitTakeTheirReferencesWithThem() async throws {
+        let store = HistoryStore(file: try historyFile())
+        let oldest = item(0)
+        try await store.add(oldest, references: [reference(0)])
+        let urlValue = await store.all().first?.references.first.flatMap(store.referenceURL)
+        let url = try XCTUnwrap(urlValue)
+        for index in 1...HistoryStore.limit { try await store.add(item(TimeInterval(index))) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testUnsafeReferenceNamesResolveToNothing() {
+        let store = HistoryStore(file: URL(fileURLWithPath: "/tmp/imagen-history-test/history.json"))
+        for name in ["../history.json", "a/b.png", "", ".hidden.png", "..", "x.json"] {
+            XCTAssertNil(store.referenceURL(name), name)
+        }
+        XCTAssertNotNil(store.referenceURL("0A1B-2.png"))
+    }
+
+    /// Items written before references and Improve have neither key.
+    func testItemsWithoutReferenceKeysStillDecode() async throws {
+        let file = try historyFile()
+        try await HistoryStore(file: file).add(item(1))
+        let data = try Data(contentsOf: file)
+        var objects = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        objects[0].removeValue(forKey: "references")
+        objects[0].removeValue(forKey: "originalPrompt")
+        try JSONSerialization.data(withJSONObject: objects).write(to: file)
+
+        let rereadValue = await HistoryStore(file: file).all().first
+
+        let reread = try XCTUnwrap(rereadValue)
+        XCTAssertEqual(reread.references, [])
+        XCTAssertNil(reread.originalPrompt)
+        XCTAssertEqual(reread.prompt, "a cat")
     }
 }

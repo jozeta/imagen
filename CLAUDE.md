@@ -117,10 +117,15 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   preferred plan doesn't fit, `ImageEngine.releaseMemory()` frees the model kept from the previous job and the guard
   decides again. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
-  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks).
+  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
+  + 1.5 GiB in the catalog): 768 / 1024 / 1024 / 1536 by tier, each reference scaled to ≤ 0.5 MP (`ReferenceScaling`)
+  by the job, which keeps its own copies.
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
+- Content limits (owner rule, always on, `Safety/ContentLimits.swift`, one tested word list, English + basic Swedish):
+  sexual or nude prompts are refused when a reference shows a face (`Imaging/FaceDetector`, Apple Vision, on-device);
+  minors with sexual or nude words are always refused. `JobRunner` checks them before anything loads.
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
   history, settings, About, signed/notarized DMG. M2 = extend canvas, upscale, click-to-select, Qwen-Image / Qwen-Image-Edit.

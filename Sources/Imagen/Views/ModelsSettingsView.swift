@@ -177,7 +177,7 @@ private struct ModelRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.sizeText).foregroundStyle(LadaGlass.Colors.text)
                     if let detail = row.sizeDetail {
-                        Text(detail).font(.system(size: 11)).foregroundStyle(LadaGlass.Colors.muted)
+                        Text(detail).font(LadaGlass.Typography.label).foregroundStyle(LadaGlass.Colors.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -210,12 +210,12 @@ private struct ModelRowView: View {
             }
             if LGAboutLink.isSafe(row.variant.licenceURL) {
                 Link("\(row.variant.licence) licence", destination: row.variant.licenceURL)
-                    .font(.system(size: 11))
+                    .font(LadaGlass.Typography.label)
                     .help(row.variant.licenceURL.absoluteString)
             }
-            if let failure = services.downloadFailure, failure.variantID == row.id {
-                Text(failure.message)
-                    .font(.system(size: 11))
+            if let failure = services.downloadFailure(for: row.variant) {
+                Text(failure)
+                    .font(LadaGlass.Typography.label)
                     .foregroundStyle(LadaGlass.Colors.badText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -253,7 +253,7 @@ private struct ModelRowView: View {
                 .accessibilityLabel("Remove \(row.variant.displayName)")
         case .needsAccount:
             Text("Needs a Hugging Face account")
-                .font(.system(size: 11))
+                .font(LadaGlass.Typography.label)
                 .foregroundStyle(LadaGlass.Colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }

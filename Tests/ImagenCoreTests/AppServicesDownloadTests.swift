@@ -46,7 +46,7 @@ extension AppServicesTests {
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
         XCTAssertEqual(services.installed.map(\.id), [eightBit.id])
         XCTAssertEqual(services.studio.availability[.generate], .available(eightBit))
-        XCTAssertNil(services.downloadFailure)
+        XCTAssertTrue(services.downloadFailures.isEmpty)
         XCTAssertEqual(StubProtocol.requests.count, 1)
         XCTAssertEqual(services.modelRows.first { $0.id == eightBit.id }?.action,
                        .remove(freedBytes: Int64(fixture.contents["weights-1.bin"]!.count)))
@@ -64,7 +64,7 @@ extension AppServicesTests {
         services.cancelDownload(bf16)
 
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
-        XCTAssertNil(services.downloadFailure)
+        XCTAssertTrue(services.downloadFailures.isEmpty)
         XCTAssertEqual(services.installed, [])
         XCTAssertFalse(services.isBusy)
     }
@@ -78,9 +78,8 @@ extension AppServicesTests {
         try services.download(bf16)
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
 
-        XCTAssertEqual(services.downloadFailure,
-                       DownloadFailure(variantID: bf16.id,
-                                       message: "The download didn't finish. Check your connection and try again."))
+        XCTAssertEqual(services.downloadFailure(for: bf16),
+                       "The download didn't finish. Check your connection and try again.")
         XCTAssertFalse(services.studio.isAvailable(.generate))
     }
 
@@ -129,5 +128,30 @@ extension AppServicesTests {
         gated.needsAccount = true
         XCTAssertThrowsError(try services.download(gated)) { XCTAssertEqual($0 as? SettingsError, .needsAccount) }
         XCTAssertTrue(services.downloads.isEmpty)
+    }
+
+    /// A failure stays with its model: another model's download starting doesn't clear it.
+    func testAFailureSurvivesAnotherModelsDownload() async throws {
+        let fixture = try makeFixture()
+        StubProtocol.reset { _ in .body(status: 503, data: Data()) }
+        let services = makeServices(fixture)
+        let bf16 = try variant("flux2-klein-4b-bf16", fixture)
+        let fourBit = try variant("flux2-klein-4b-q4", fixture)
+        try services.download(bf16)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertNotNil(services.downloadFailure(for: bf16))
+
+        StubProtocol.reset { _ in .stall(status: 200, data: Data()) }
+        try services.download(fourBit)
+        XCTAssertNotNil(services.downloadFailure(for: bf16), "B starting keeps A's failure")
+        XCTAssertNil(services.downloadFailure(for: fourBit))
+        services.cancelDownload(fourBit)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+
+        StubProtocol.reset { _ in .stall(status: 200, data: Data()) }
+        try services.download(bf16)
+        XCTAssertNil(services.downloadFailure(for: bf16), "retrying a model clears its own failure")
+        services.cancelDownload(bf16)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
     }
 }

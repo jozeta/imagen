@@ -73,6 +73,8 @@ public enum MLXEngineError: Error, Equatable, LocalizedError {
     /// The mask could not be feathered.
     case maskUnusable
     case unexpectedOutputSize(width: Int, height: Int)
+    /// Reference images reach the engine but its package call isn't wired up yet.
+    case referencesNotSupportedYet
 
     public var errorDescription: String? {
         switch self {
@@ -88,6 +90,8 @@ public enum MLXEngineError: Error, Equatable, LocalizedError {
             return "The painted mask could not be prepared for the model."
         case let .unexpectedOutputSize(width, height):
             return "The model returned an image of \(width)×\(height), not the size it was asked for."
+        case .referencesNotSupportedYet:
+            return "Reference images aren't supported by this version of the engine yet."
         }
     }
 }

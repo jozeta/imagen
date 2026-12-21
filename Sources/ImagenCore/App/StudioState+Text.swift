@@ -31,6 +31,10 @@ public extension StudioState {
             return "Brush over the part you want to change first."
         case .missingSource:
             return "Open an image first."
+        case let .tooManyReferences(max):
+            return "Use up to \(max) images. Remove one and try again."
+        case let .contentRefused(reason):
+            return reason.message
         case .engine, .composite:
             return "Something went wrong while making the image. Try again."
         case .save:

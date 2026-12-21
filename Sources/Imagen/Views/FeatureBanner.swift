@@ -2,17 +2,20 @@ import ImagenCore
 import SwiftUI
 
 /// Above the canvas when the feature the window is set to has no model: why it is greyed out, with Download (the
-/// model this Mac's tier uses, with progress and Cancel) and Open Settings (Settings → Models).
+/// model this Mac's tier uses, with progress and Cancel) — or Check models when its files are in place but a check
+/// was cancelled — and Open Settings (Settings → Models).
 struct FeatureBanner: View {
     let services: AppServices
     let feature: AppFeature
     let reason: FeatureUnavailableReason
     let openModels: () -> Void
+    /// Why Download was refused (a model that needs an account, a job running), shown under the message.
+    @State private var refusal: String?
 
     var body: some View {
         HStack(alignment: .center, spacing: LadaGlass.Spacing.m) {
             Image(systemName: reason == .unsupportedMac ? "exclamationmark.triangle" : "arrow.down.circle")
-                .font(.system(size: 20))
+                .font(LadaGlass.Typography.title)
                 .foregroundStyle(reason == .unsupportedMac ? LadaGlass.Colors.badText : LadaGlass.accent.color)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: LadaGlass.Spacing.xs) {
@@ -49,8 +52,13 @@ struct FeatureBanner: View {
                 Button("Cancel") { services.cancelDownload(recommended) }
                     .buttonStyle(.lg(.secondary))
                     .accessibilityHint("Stops the download. It resumes from where it stopped next time.")
+            } else if services.needsCheck(recommended) {
+                Button("Check models") { services.checkModels() }
+                    .buttonStyle(.lg(.primary))
+                    .disabled(services.isJobRunning)
+                    .accessibilityHint("Checks the model files already on this Mac, then turns \(feature.displayName) on")
             } else {
-                Button("Download") { try? services.download(recommended) }
+                Button("Download") { download(recommended) }
                     .buttonStyle(.lg(.primary))
                     .disabled(services.isJobRunning)
                     .accessibilityLabel("Download \(recommended.displayName)")
@@ -59,6 +67,17 @@ struct FeatureBanner: View {
             Button("Open Settings", action: openModels)
                 .buttonStyle(.lg(.ghost))
                 .accessibilityHint("Shows every model in Settings → Models")
+        }
+    }
+
+    private func download(_ variant: ModelVariant) {
+        do {
+            refusal = nil
+            try services.download(variant)
+        } catch let error as SettingsError {
+            refusal = StudioState.message(for: error)
+        } catch {
+            refusal = error.localizedDescription
         }
     }
 
@@ -72,13 +91,16 @@ struct FeatureBanner: View {
     }
 
     private var failure: String? {
-        guard let failure = services.downloadFailure, failure.variantID == recommended?.id else { return nil }
-        return failure.message
+        refusal ?? recommended.flatMap(services.downloadFailure(for:))
     }
 
     private var message: String {
         if let recommended, downloading != nil {
             return "Downloading \(recommended.displayName). \(feature.displayName) turns on when it's done."
+        }
+        if let recommended, services.needsCheck(recommended) {
+            return "\(recommended.displayName) is on this Mac but hasn't been checked yet. \(feature.displayName) "
+                + "turns on when it's checked."
         }
         let bytes = recommended.map(services.bytesToDownload) ?? 0
         return StudioState.unavailableMessage(feature, reason: reason, downloadBytes: bytes)
