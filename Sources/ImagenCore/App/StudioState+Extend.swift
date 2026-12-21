@@ -22,11 +22,13 @@ public extension StudioState {
     /// The size the image will grow to (for the canvas's outline).
     var extendPreviewSize: CGSize? { extendGeometry?.finalSize }
 
-    /// The note under the layouts while Extend is chosen: the size the model works at, and the 100 MP cap if it applies.
+    /// The note under the layouts while Extend is chosen: the size the model will work at, and the cap if it applies.
     var extendNote: String? {
         guard mode == .edit, editTask == .extend, let geometry = extendGeometry else { return nil }
-        let note = "Made at \(Int(geometry.workCanvas.width)) × \(Int(geometry.workCanvas.height)), then scaled to your image."
-        return geometry.outputScale < 1 ? note + " The result is made smaller to stay under 100 megapixels." : note
+        let size = "\(Int(geometry.workCanvas.width)) × \(Int(geometry.workCanvas.height))"
+        let note = "Will be made at \(size), then scaled to your image."
+        let cap = ExtendGeometry.maxOutputPixels / 1_000_000
+        return geometry.outputScale < 1 ? note + " The result will be made smaller to stay under \(cap) megapixels." : note
     }
 
     /// Chooses a layout; one the opened image doesn't allow is ignored.

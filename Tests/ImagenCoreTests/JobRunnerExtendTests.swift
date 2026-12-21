@@ -208,15 +208,15 @@ extension JobRunnerTests {
     func testALayoutThatDoesNotFitAtTheSteppedDownSizeIsRefused() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
-        let panorama = CGSize(width: 2000, height: 200)
-        XCTAssertNoThrow(try ExtendGeometry.plan(source: panorama, layout: .zoomOut, side: 1536).get())
-        XCTAssertEqual(ExtendGeometry.availability(source: panorama, side: 768)[.zoomOut], .some(.imageTooThin))
+        let long = CGSize(width: 1500, height: 500)
+        XCTAssertNoThrow(try ExtendGeometry.plan(source: long, layout: .zoomOut, side: 1536).get())
+        XCTAssertEqual(ExtendGeometry.availability(source: long, side: 768)[.zoomOut], .some(.canvasTooThin))
         // bf16 extend at 1024 needs 1024² × 8000 B + 3 GiB ≈ 10.8 GiB, at 768 ≈ 7.4 GiB: 9 GiB free fits only 768.
         let engine = FakeEngine()
         let (runner, _) = makeRunner(fixture, engine: engine,
                                      probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 9 * Self.gib))
-        await assertJobError(.layoutUnavailable(.imageTooThin)) {
-            try await runner.run(self.extendRequest(.zoomOut, source: Self.solid(2000, 200, red: 0, green: 1, blue: 0))) { _ in }
+        await assertJobError(.layoutUnavailable(.canvasTooThin)) {
+            try await runner.run(self.extendRequest(.zoomOut, source: Self.solid(1500, 500, red: 0, green: 1, blue: 0))) { _ in }
         }
         let started = await engine.started
         XCTAssertFalse(started)

@@ -58,13 +58,22 @@ final class ExtendGPUTests: XCTestCase {
         try await extend(try source, .zoomOut, name: "zoomOut")
     }
 
-    /// A 10:1 panorama: Zoom out on a very thin work canvas (about 960 × 96 at 1024).
-    func testThinPanoramaZoomOut() async throws {
+    /// A 3:1 strip zoomed out: the thinnest first pass the tier's side allows (about 1536 × 320 at 1536). At a side
+    /// where it would be under a model size, Zoom out is unavailable, as for a 10:1 panorama at every side.
+    func testLongStripZoomOut() async throws {
         let photo = try source
-        let strip = try XCTUnwrap(photo.cropping(to: CGRect(x: 0, y: photo.height * 2 / 5, width: photo.width,
-                                                            height: photo.width / 10)))
-        let panorama = try XCTUnwrap(Scaler.rgba(strip, size: CGSize(width: 2000, height: 200)))
-        try await extend(panorama, .zoomOut, name: "panorama-zoomOut")
+        let strip = try XCTUnwrap(photo.cropping(to: CGRect(x: 0, y: photo.height / 3, width: photo.width,
+                                                            height: photo.width / 3)))
+        let long = try XCTUnwrap(Scaler.rgba(strip, size: CGSize(width: 1500, height: 500)))
+        let side = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: .extend, style: .standard))
+        XCTAssertEqual(ExtendGeometry.availability(source: CGSize(width: 2000, height: 200), side: side)[.zoomOut],
+                       .some(.canvasTooThin))
+        if case let .failure(reason) = ExtendGeometry.plan(source: CGSize(width: 1500, height: 500), layout: .zoomOut,
+                                                           side: side) {
+            XCTAssertEqual(reason, .canvasTooThin)
+            throw XCTSkip("Zoom out on 1500 × 500 isn't offered at side \(side)")
+        }
+        try await extend(long, .zoomOut, name: "strip-zoomOut")
     }
 
     /// A source whose sides aren't multiples of 32, placed at odd offsets.
@@ -84,9 +93,11 @@ final class ExtendGPUTests: XCTestCase {
         let seconds = Date().timeIntervalSince(started)
         let saved = try ImageLoader.load(result.file)
 
-        // The side the job worked at: the one whose plan gives the saved size.
+        // The side the job worked at: the tier's, or a smaller one the memory guard stepped down to, whose plan gives
+        // the saved size (several sides can give the same final size, with different work scales and ramps).
         let size = CGSize(width: original.width, height: original.height)
-        let geometry = try XCTUnwrap([2048, 1536, 1024, 768, 512].lazy.compactMap {
+        let tierSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: .extend, style: .standard))
+        let geometry = try XCTUnwrap([2048, 1536, 1024, 768, 512].filter { $0 <= tierSide }.lazy.compactMap {
             try? ExtendGeometry.plan(source: size, layout: layout, side: $0).get()
         }.first { $0.finalSize == CGSize(width: saved.width, height: saved.height) }, "no plan gives \(saved.width)×\(saved.height)")
         assertKeepIsUntouched(saved, original: original, geometry: geometry)

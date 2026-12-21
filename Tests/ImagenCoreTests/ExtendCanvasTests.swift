@@ -188,7 +188,7 @@ final class ExtendCanvasTests: XCTestCase {
     }
 
     func testACappedOutputScalesTheOriginalToo() throws {
-        // The plan for 256² Wider, as the 100 MP cap would scale it, at a size a test can afford: the saved image is at
+        // The plan for 256² Wider, as the output cap would scale it, at a size a test can afford: the saved image is at
         // half the original's scale, and the original sits in it scaled the same way.
         let plan = try geometry(256, 256, .wider)
         XCTAssertEqual(plan.scale, 1)

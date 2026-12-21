@@ -39,7 +39,7 @@ model files, no sampler settings, no account needed.
     <td width="50%"><img src="docs/screenshots/improve.png" alt="Generate Image after Improve prompt: “a poster that says "Open late"” rewritten for the Poster style into a fuller description that keeps “Open late” in quotes, with “Back to your text (⌘Z)” above it and the sparkles button at the right end of the text field"><br>✨ Improve prompt rewrites a short description for the chosen style; ⌘Z puts your own text back</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/extend.png" alt="The Edit screen with Extend chosen: a square photo of a park bench inside a dashed 16:9 outline whose new strips are hatched, the layout buttons Wider 16:9 (chosen), Taller 9:16, Square (greyed out) and Zoom out, the note “Made at 1024 × 576, then scaled to your image.” and the Extend button"><br>Extend: choose a layout; the new area is drawn around your image.</td>
+    <td width="50%"><img src="docs/screenshots/extend.png" alt="The Edit screen with Extend chosen: a square photo of a park bench inside a dashed 16:9 outline whose new strips are hatched, the layout buttons Wider 16:9 (chosen), Taller 9:16, Square (greyed out) and Zoom out, the note “Will be made at 1024 × 576, then scaled to your image.” and the Extend button"><br>Extend: choose a layout; the new area is drawn around your image.</td>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
   </tr>
   <tr>
@@ -295,11 +295,13 @@ watercolour"); no brush is needed. The whole image is changed at the size the no
 
 **Extend an image.** Choose **Extend**. Four layout buttons sit under the picker: **Wider 16:9**, **Taller 9:16**,
 **Square** and **Zoom out** (one and a half times as wide and as tall, the image in the middle). The canvas shows the image inside a dashed outline
-of its new size, with the new area hatched, and a note says the size the model works at ("Made at 1536 × 864, then
-scaled to your image."). A layout the image already has, or one that would leave it too thin to work on, is greyed
-out with the reason. Describing the whole scene is optional ("a park at dusk"); with no text, the model continues
+of its new size, with the new area hatched, and a note says the size the model will work at ("Will be made at
+1536 × 864, then scaled to your image."). A layout the image already has, or one that would leave it too thin to work
+on, is greyed out with the reason. Zoom out needs room for its first pass, which is as tall as the image: long
+images (about 2.5:1 or longer at 1024, 4:1 at 1536) can't be zoomed out. Describing the whole scene is optional ("a park at dusk"); with no text, the model continues
 what it sees. Press **Extend** (Command-Return). The original pixels are kept as they were; only the new area is
-drawn, at the image's own scale (up to 100 megapixels; larger results are scaled down and the note says so). Zoom
+drawn, at the image's own scale (up to 64 megapixels, so imagen can always open the result again; larger results
+are scaled down and the note says so). Zoom
 out draws the sides first and then the top and bottom. Borders and frames repeat into the new area, so crop them off
 first. Now and then the model repeats something from the picture in the new area (a second bench); press **Extend**
 again for another try. A history item made without text reads "Extended to 16:9" (or the layout used).
@@ -414,7 +416,8 @@ portrait) as image 1 and makes it a cartoon and a manga character at the medium 
 `IMAGEN_CHECK_OUTPUT`. `ReferenceImproveGPUTests` runs Create with two references (`IMAGEN_CHECK_REFERENCES`, two
 paths separated by a comma) and Improve prompt in three styles, writing `r2-*` files to `IMAGEN_CHECK_OUTPUT`.
 `ExtendGPUTests` (needs `IMAGEN_CHECK_SOURCE`; takes `IMAGEN_FORCED_TIER` and `IMAGEN_CHECK_OUTPUT`, `x-*.png`) runs
-Extend Wider, Zoom out, a thin 2000 × 200 panorama zoomed out and an odd-sized crop made taller, and checks the
+Extend Wider, Zoom out, a 1500 × 500 strip zoomed out (skipped where the tier's size can't) and an odd-sized crop
+made taller, and checks the
 original pixels come back unchanged. `StudioGPUTests.testExtendsAPhotoTwiceThroughTheStudio` extends
 `IMAGEN_CHECK_SOURCE` wider with no text, keeps the result and extends it taller (`extend-*.png`):
 

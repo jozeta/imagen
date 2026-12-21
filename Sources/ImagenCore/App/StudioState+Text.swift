@@ -32,6 +32,8 @@ public extension StudioState {
         case (.imageTooThin, .wider): return "This image is too tall and thin to grow this way."
         case (.imageTooThin, .taller): return "This image is too wide and thin to grow this way."
         case (.imageTooThin, _): return "This image is too thin to grow this way."
+        case (.canvasTooThin, .zoomOut): return "This image is too long and narrow to zoom out at this Mac's image size."
+        case (.canvasTooThin, _): return "This image is too long and narrow for this layout at this Mac's image size."
         case (.imageTooSmall, _):
             return "This image is too small to extend: it needs at least \(Compositor.minimumSourceSide) pixels on each side."
         }

@@ -57,6 +57,7 @@ final class StudioStateExtendTests: XCTestCase {
 
         let panorama = try await opened(2000, 200)
         XCTAssertEqual(reasons(panorama)[.taller], .some(.imageTooThin))
+        XCTAssertEqual(reasons(panorama)[.zoomOut], .some(.canvasTooThin))
         XCTAssertEqual(panorama.extendLayout, .square)
     }
 
@@ -69,13 +70,15 @@ final class StudioStateExtendTests: XCTestCase {
     }
 
     func testATierChangeKeepsAChoiceThatStillFitsAndReplacesOneThatDoesnt() async throws {
-        let state = try await opened(2000, 200)
-        state.chooseExtendLayout(.zoomOut)
+        let state = try await opened(1500, 500)
         state.setExtendSide(1536)
+        state.chooseExtendLayout(.zoomOut)
         XCTAssertEqual(state.extendLayout, .zoomOut)
+        state.setExtendSide(2048)
+        XCTAssertEqual(state.extendLayout, .zoomOut, "still fits")
         state.setExtendSide(768)
-        XCTAssertEqual(reasons(state)[.zoomOut], .some(.imageTooThin))
-        XCTAssertEqual(state.extendLayout, .square)
+        XCTAssertEqual(reasons(state)[.zoomOut], .some(.canvasTooThin))
+        XCTAssertEqual(state.extendLayout, .taller)
     }
 
     func testExtendRunsWithoutTextAndSendsTheLayout() async throws {
@@ -137,7 +140,7 @@ final class StudioStateExtendTests: XCTestCase {
         state.setExtendSide(1024)
         let geometry = try ExtendGeometry.plan(source: CGSize(width: 1024, height: 1024), layout: .wider, side: 1024).get()
         XCTAssertEqual(state.extendPreviewSize, geometry.finalSize)
-        XCTAssertEqual(state.extendNote, "Made at 1024 × 576, then scaled to your image.")
+        XCTAssertEqual(state.extendNote, "Will be made at 1024 × 576, then scaled to your image.")
         state.editTask = .replace
         XCTAssertNil(state.extendNote)
     }
@@ -169,6 +172,8 @@ final class StudioStateExtendTests: XCTestCase {
                        "This image is too tall and thin to grow this way.")
         XCTAssertEqual(StudioState.extendUnavailableHelp(.zoomOut, reason: .imageTooThin),
                        "This image is too thin to grow this way.")
+        XCTAssertEqual(StudioState.extendUnavailableHelp(.zoomOut, reason: .canvasTooThin),
+                       "This image is too long and narrow to zoom out at this Mac's image size.")
         XCTAssertEqual(StudioState.extendUnavailableHelp(.zoomOut, reason: .imageTooSmall),
                        "This image is too small to extend: it needs at least 64 pixels on each side.")
         XCTAssertEqual(StudioState.extendGrowthLabel(CGSize(width: 1820, height: 1024)),

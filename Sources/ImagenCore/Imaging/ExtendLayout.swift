@@ -24,6 +24,9 @@ public enum ExtendUnavailable: Error, Equatable, Sendable {
     case imageTooThin
     /// The image is under `Compositor.minimumSourceSide` pixels on a side.
     case imageTooSmall
+    /// A canvas the model gets (Zoom out's first pass: as tall as the image, 1.5 × as wide) would be under
+    /// `Compositor.minimumModelSide` on its short side, even scaled up as far as the work side allows.
+    case canvasTooThin
 }
 
 /// A side of the canvas that new picture is drawn on.
@@ -45,7 +48,7 @@ public struct ExtendPass: Equatable, Sendable {
 /// is short of the preset's aspect, Zoom out grows every side by 25 %. The work canvas (what the model makes) has
 /// sides that are multiples of 32, at most `side`; on a side that doesn't grow, the work source fills it exactly, so
 /// its strip is 0. The final image is the work canvas at the original's scale (÷ `scale`), scaled down as a whole when
-/// over `ImageLoader.defaultMaxPixels` (`outputScale`).
+/// over `maxOutputPixels` (`outputScale`).
 public struct ExtendGeometry: Equatable, Sendable {
     /// The saved image's size.
     public let finalSize: CGSize
@@ -53,7 +56,7 @@ public struct ExtendGeometry: Equatable, Sendable {
     public let originalRect: CGRect
     /// Work pixels per original pixel (k).
     public let scale: Double
-    /// Saved pixels per original pixel: 1, or less when the output was capped at 100 MP.
+    /// Saved pixels per original pixel: 1, or less when the output was capped at `maxOutputPixels`.
     public let outputScale: Double
     /// The model's canvas, sides multiples of 32.
     public let workCanvas: CGSize
@@ -65,6 +68,9 @@ public struct ExtendGeometry: Equatable, Sendable {
     public let ramp: Int
 
     /// The blend ramp in work pixels (Extend spike).
+    /// The largest saved image, in pixels: a PNG of it (at most 4 bytes a pixel) stays under
+    /// `ImageLoader.defaultMaxBytes`, so the result can always be opened again (a test checks).
+    public static let maxOutputPixels = 64_000_000
     public static let rampWidth = 32
     /// A layout must grow its axis by at least this fraction to be offered.
     public static let minimumGrowth = 0.02
@@ -146,6 +152,11 @@ public struct ExtendGeometry: Equatable, Sendable {
                 guard min(horizontal.source, vertical.source) >= Compositor.minimumSourceSide else {
                     return .failure(.imageTooThin)
                 }
+                // Zoom out's first pass is only as tall as the source; every canvas must be a model size.
+                let firstHeight = layout == .zoomOut ? vertical.source : vertical.canvas
+                guard min(horizontal.canvas, firstHeight, vertical.canvas) >= Compositor.minimumModelSide else {
+                    return .failure(.canvasTooThin)
+                }
                 return .success(Work(scale: scale, horizontal: horizontal, vertical: vertical))
             }
             anchor -= Double(alignment)
@@ -163,7 +174,7 @@ public struct ExtendGeometry: Equatable, Sendable {
         return Axis(source: source, canvas: canvas, grows: true)
     }
 
-    /// The final canvas, the original's place in it, the passes and the 100 MP cap.
+    /// The final canvas, the original's place in it, the passes and the `maxOutputPixels` cap.
     private static func finish(_ work: Work, width: Double, height: Double,
                                layout: ExtendLayout) -> Result<ExtendGeometry, ExtendUnavailable> {
         let horizontal = work.horizontal, vertical = work.vertical
@@ -179,7 +190,7 @@ public struct ExtendGeometry: Equatable, Sendable {
         let fullX = min(fullWidth - width, max(0, (Double(offsetX) / work.scale).rounded()))
         let fullY = min(fullHeight - height, max(0, (Double(offsetY) / work.scale).rounded()))
 
-        let cap = Double(ImageLoader.defaultMaxPixels)
+        let cap = Double(maxOutputPixels)
         let outputScale = fullWidth * fullHeight > cap ? (cap / (fullWidth * fullHeight)).squareRoot() : 1
         let finalSize: CGSize
         let originalRect: CGRect

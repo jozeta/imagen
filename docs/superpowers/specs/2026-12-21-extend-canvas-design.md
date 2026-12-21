@@ -145,7 +145,8 @@ lighting, perspective and colours`.
   never above `side`); the final canvas is the work canvas divided by `k`, so the output's aspect may differ from the
   exact ratio by under 32 work px (< 1 % at 1024 × 576, about 3 % at 512 × 288).
 - The work source is placed at whole-pixel offsets; it need not be a multiple of 32.
-- **Output cap:** a final canvas over 100 MP (`ImageLoader.defaultMaxPixels`, so the result can be opened again) is
+- **Output cap:** a final canvas over 64 MP (`ExtendGeometry.maxOutputPixels`: at 4 bytes a pixel its PNG stays under
+  `ImageLoader.defaultMaxBytes`, so the result can be opened again; reduced from 100 MP in review) is
   scaled down as a whole; then the original is scaled too, and the note says so.
 - **Zoom out = two passes:** pass 1 grows left and right to 1.5W, pass 2 grows top and bottom of pass 1's
   work-scale output. Both passes share the work scale `k`; the original is pasted back once, at the end.
@@ -183,7 +184,7 @@ lighting, perspective and colours`.
   hidden (the opened image sets the look); the button **Extend** (⌘↩), enabled with an image, an enabled layout and
   the feature available, text or not.
 - The canvas previews the new size: the image inside a dashed outline of the new canvas, the new area hatched;
-  accessibility label "The image will grow to W × H." A size chip: "Made at W × H, then scaled to your image."
+  accessibility label "The image will grow to W × H." A size chip: "Will be made at W × H, then scaled to your image."
 - The result is shown like other edit results (keep it as the new image, or go back). Progress and Cancel as today.
 - **History:** task `extend`, prompt = the user's text (may be empty; the thumbnail then reads "Extended to 16:9"),
   PNG metadata `layout`. **Edit this** opens it (extend again, or Replace on the new area). **Use again** stays a
@@ -195,10 +196,13 @@ lighting, perspective and colours`.
 - **Tiny images:** under 64 px on a side the edit is refused as today (`imageTooSmall`); small images are scaled up
   only so the work canvas's short side reaches 256.
 - **Very wide or tall images:** a 10:1 panorama can't go Taller (the work source would be under 64 px tall) and is
-  already wider than 16:9 → those presets are disabled; Square and Zoom out stay. A 1 × 1 image is disabled for Square.
+  already wider than 16:9 → those presets are disabled; Square stays. Zoom out is disabled too (`canvasTooThin`):
+  its first pass is as tall as the image, and every canvas the model gets must be at least 256 px on its short side
+  at the work side (about 2.5:1 at 1024, 4:1 at 1536). A 1 × 1 image is disabled for Square.
 - **Already at the size:** a 1920 × 1080 image has Wider disabled ("already 16:9 or wider"); a square one has Square
   disabled.
-- **Large photos:** a 24 MP photo zoomed out is 54 MP: allowed (≤ 100 MP); over 100 MP the output is scaled down and
+- **Large photos:** a 24 MP photo made wider is 42.7 MP: allowed (≤ 64 MP); zoomed out it is 54 MP, also allowed; over
+  64 MP the output is scaled down and
   the note says so.
 - **Cancel:** during the model load, a pass, or between the two passes: back to idle, nothing saved, models unloaded
   as for any job.

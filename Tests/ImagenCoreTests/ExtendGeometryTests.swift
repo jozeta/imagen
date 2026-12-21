@@ -39,7 +39,11 @@ final class ExtendGeometryTests: XCTestCase {
         XCTAssertTrue(CGRect(origin: .zero, size: geometry.finalSize).contains(geometry.originalRect), file: file,
                       line: line)
         XCTAssertLessThanOrEqual(geometry.finalSize.width * geometry.finalSize.height,
-                                 CGFloat(ImageLoader.defaultMaxPixels), file: file, line: line)
+                                 CGFloat(ExtendGeometry.maxOutputPixels), file: file, line: line)
+        for pass in geometry.passes {
+            XCTAssertGreaterThanOrEqual(min(pass.canvas.width, pass.canvas.height), CGFloat(Compositor.minimumModelSide),
+                                        "every canvas the model gets is a model size", file: file, line: line)
+        }
         XCTAssertEqual(geometry.ramp, 32, file: file, line: line)
         XCTAssertGreaterThanOrEqual(min(rect.width, rect.height), 64, "the work source is at least 64 px", file: file,
                                     line: line)
@@ -145,7 +149,21 @@ final class ExtendGeometryTests: XCTestCase {
         XCTAssertEqual(reason(2000, 200, .wider), .alreadyThatShape)
         let square = try plan(2000, 200, .square)
         XCTAssertEqual(square.workCanvas, CGSize(width: 1024, height: 1024))
-        _ = try plan(2000, 200, .zoomOut)
+        // Zoom out's first pass would be about 960 × 96: under a model size at every side.
+        for side in [1024, 1536, 2048] {
+            XCTAssertEqual(reason(2000, 200, .zoomOut, side: side), .canvasTooThin, "\(side)")
+        }
+        XCTAssertEqual(reason(2000, 200, .zoomOut, side: 768), .imageTooThin, "the source would be under 64 px first")
+    }
+
+    /// A layout is offered only when every canvas the model gets reaches 256 px on its short side at the side.
+    func testZoomOutOnALongImageNeedsRoomForAModelSize() throws {
+        XCTAssertEqual(reason(2000, 600, .zoomOut, side: 1024), .canvasTooThin, "pass 1 would be 960 × 192")
+        XCTAssertEqual(reason(1500, 500, .zoomOut, side: 768), .canvasTooThin)
+        let first = try XCTUnwrap(try plan(1500, 500, .zoomOut, side: 1536).passes.first)
+        XCTAssertGreaterThanOrEqual(first.canvas.height, 256)
+        XCTAssertEqual(reason(400, 1500, .zoomOut, side: 768), .canvasTooThin, "a tall one: 204 px wide")
+        XCTAssertNil(reason(1000, 500, .zoomOut, side: 1024), "2:1 fits at 1024")
     }
 
     func testATinyImageIsScaledUpToAModelSize() throws {
@@ -162,10 +180,16 @@ final class ExtendGeometryTests: XCTestCase {
         }
     }
 
-    func testAHugePhotoZoomedOutIsCappedAt100Megapixels() throws {
+    func testAHugePhotoZoomedOutIsCappedSoItCanBeOpenedAgain() throws {
+        // A saved PNG must open again: at 4 bytes a pixel (no compression at all) it stays under the loader's limits.
+        XCTAssertEqual(ExtendGeometry.maxOutputPixels, 64_000_000)
+        XCTAssertLessThan(Int64(ExtendGeometry.maxOutputPixels) * 4, ImageLoader.defaultMaxBytes)
+        XCTAssertLessThanOrEqual(ExtendGeometry.maxOutputPixels, ImageLoader.defaultMaxPixels)
         let geometry = try plan(11_520, 8_640, .zoomOut)
         XCTAssertLessThan(geometry.outputScale, 1)
-        XCTAssertGreaterThan(geometry.finalSize.width * geometry.finalSize.height, 99_000_000)
+        XCTAssertGreaterThan(geometry.finalSize.width * geometry.finalSize.height, 63_000_000)
+        XCTAssertLessThanOrEqual(geometry.finalSize.width * geometry.finalSize.height, 64_000_000)
+        XCTAssertEqual(try plan(6_000, 4_000, .wider).outputScale, 1, "24 MP made wider is 42.7 MP: no cap")
         XCTAssertEqual(geometry.originalRect.width, 11_520 * geometry.outputScale, accuracy: 1)
         XCTAssertEqual(geometry.originalRect.height, 8_640 * geometry.outputScale, accuracy: 1)
         XCTAssertEqual(try plan(1024, 1024, .zoomOut).outputScale, 1)
@@ -205,10 +229,17 @@ final class ExtendGeometryTests: XCTestCase {
                         }
                         planned += 1
                         assertInvariants(geometry, layout: layout, side: side, file: #filePath, line: #line)
-                        XCTAssertEqual(geometry.originalRect.size, size, "\(size) \(layout) \(side): under 100 MP, no cap")
+                        if geometry.outputScale == 1 {
+                            XCTAssertEqual(geometry.originalRect.size, size, "\(size) \(layout) \(side): no cap")
+                        } else { // capped only when the full-scale result would be over the cap
+                            let full = geometry.finalSize.width * geometry.finalSize.height
+                                / (geometry.outputScale * geometry.outputScale)
+                            XCTAssertGreaterThan(full, CGFloat(ExtendGeometry.maxOutputPixels) * 0.99, "\(size) \(layout)")
+                        }
                     }
                 }
-                if max(width, height) <= 10 * min(width, height) { // up to 10:1, Zoom out is always offered
+                // Zoom out's first pass is 1.5 × as long as the source: up to 2.5:1, it is a model size at 1024.
+                if max(width, height) * 2 <= 5 * min(width, height) {
                     XCTAssertNil(ExtendGeometry.availability(source: size, side: 1024)[.zoomOut] ?? nil, "\(size)")
                 }
             }
@@ -233,6 +264,7 @@ final class ExtendGeometryTests: XCTestCase {
         let panorama = ExtendGeometry.availability(source: CGSize(width: 2000, height: 200), side: 1024)
         XCTAssertEqual(panorama[.taller], .some(.imageTooThin))
         XCTAssertEqual(panorama[.square], .some(nil))
+        XCTAssertEqual(panorama[.zoomOut], .some(.canvasTooThin))
     }
 
     /// Zoom out's first pass is as tall as the source: its short side reaches the model size when the side allows.

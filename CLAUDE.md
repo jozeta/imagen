@@ -162,9 +162,11 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   the job's seed), the mask is 255 over the new strips with a 32 px ramp into the image on growing sides only, and
   `Flux2MaskedInpaintingChain` runs with the source as a reference (`useImageAsReference: false`), strength 1,
   `compositeOnOriginal: true`, `.replace`. Zoom out is two passes (left/right, then top/bottom on pass 1's output),
-  one memory-guard plan for both. The result is scaled to the original's scale (≤ 100 MP) and the original pasted back
-  byte-identical (`ExtendCanvas.finish`). A layout under 2 % growth, a work source under 64 px on its short side, or a
-  source under 64 px is unavailable with its reason.
+  one memory-guard plan for both. The result is scaled to the original's scale (≤ `ExtendGeometry.maxOutputPixels`,
+  64 MP, so its PNG stays under `ImageLoader.defaultMaxBytes`) and the original pasted back byte-identical
+  (`ExtendCanvas.finish`). A layout under 2 % growth, a work source under 64 px on its short side, any model canvas
+  (Zoom out's first pass is as tall as the source) under 256 px on its short side at the work side
+  (`canvasTooThin`), or a source under 64 px is unavailable with its reason.
 - Content limits (owner rule, always on, `Safety/ContentLimits.swift`, ages in `ContentLimits+Age.swift` with word tables in `+AgeWords` the prompt's word tokens in `+Tokens` and Improve's streaming hold-back in `+Streaming`, tested
   word lists in English and basic Swedish, German, French, Spanish):
   sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face

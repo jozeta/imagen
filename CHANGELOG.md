@@ -8,7 +8,7 @@ All notable changes to imagen are listed here, newest first.
   **Square** or **Zoom out** (1.5 times on every side), optionally describe the whole scene, and press **Extend**:
   the canvas previews the new size with a dashed outline and the new area hatched, and the model draws the new area
   around the image while its original pixels stay exactly as they were. The result keeps the image's own scale (up
-  to 100 megapixels). Layouts the image can't use are greyed out with the reason. A history item made without text
+  to 64 megapixels, so the result always opens again). Layouts the image can't use are greyed out with the reason. A history item made without text
   reads "Extended to 16:9" (or the layout used). Extend goes through the same content limits and memory guard as
   every other edit.
 
