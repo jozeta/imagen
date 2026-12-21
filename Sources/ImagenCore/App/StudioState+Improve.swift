@@ -6,7 +6,7 @@ import os
 /// edit starts while it runs, nor it while one runs.
 public extension StudioState {
     var canImprove: Bool {
-        mode == .create && improveRun != nil && !isRunning && !isImproving && isAvailable(.improve)
+        mode == .create && improveRun != nil && !isRunning && !isImproving && !isAddingReferences && isAvailable(.improve)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 

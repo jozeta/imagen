@@ -80,8 +80,42 @@ final class StudioStateTests: XCTestCase {
         fake.succeed(output)
         try await waitFor { !state.isRunning }
         XCTAssertTrue(state.steppedDown, "the note stays for the rest of that job")
+        XCTAssertEqual(state.sizeNote, "Made smaller to fit free memory")
         state.generate()
         XCTAssertFalse(state.steppedDown, "a new job starts without it")
+        XCTAssertNil(state.sizeNote)
+    }
+
+    /// The model's largest measured size is below the tier's: a note of its own, not "made smaller to fit".
+    func testLargestSizeShowsItsOwnNote() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+
+        fake.emit(.largestSize(side: 1024))
+
+        try await waitFor { state.sizeNote != nil }
+        XCTAssertEqual(state.sizeNote, "Made at 1024 × 1024, the largest size for this model")
+        XCTAssertFalse(state.steppedDown)
+        fake.succeed(output)
+        try await waitFor { !state.isRunning }
+        state.generate()
+        XCTAssertNil(state.sizeNote, "a new job starts without it")
+    }
+
+    /// Files still opening as references: Generate and Improve wait, so the job doesn't start without them.
+    func testGenerateAndImproveWaitForReferencesBeingAdded() {
+        let state = StudioState(run: FakeJob().runner, improve: { _, _, _, _ in "" })
+        state.prompt = "the cat from image 1"
+        XCTAssertTrue(state.canGenerate)
+        XCTAssertTrue(state.canImprove)
+        state.addingReferences = 1
+        XCTAssertFalse(state.canGenerate)
+        XCTAssertFalse(state.canImprove)
+        state.addingReferences = 0
+        XCTAssertTrue(state.canGenerate)
     }
 
     func testGenerateDisabledWhileRunning() async throws {

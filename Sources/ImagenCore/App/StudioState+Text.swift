@@ -5,6 +5,12 @@ public extension StudioState {
     private nonisolated static let gib: Double = 1_073_741_824
     private nonisolated static let gigabyte: Double = 1_000_000_000
 
+    /// The note on the running (or last) job's size: made smaller for free memory, or at the model's largest size.
+    var sizeNote: String? {
+        if steppedDown { return "Made smaller to fit free memory" }
+        return largestSide.map { "Made at \($0) × \($0), the largest size for this model" }
+    }
+
     /// The user-facing text for a failed job. Never includes the raw error. (One flat, exhaustive case per error reads
     /// best here, so the case count is the complexity.)
     static func message(for error: JobError) -> String { // swiftlint:disable:this cyclomatic_complexity
@@ -90,13 +96,15 @@ public extension StudioState {
             + "\(wholeGB(physicalMemory)) GB. imagen will make images smaller or stop if memory runs short."
     }
 
-    /// Why a feature is greyed out, and how to turn it on.
+    /// Why a feature is greyed out, and how to turn it on. `forChosenTier`: a tier other than Automatic is chosen in
+    /// Settings, so the model is the one recommended for that tier (as Settings → Models says).
     nonisolated static func unavailableMessage(_ feature: AppFeature, reason: FeatureUnavailableReason,
-                                               downloadBytes: Int64) -> String {
+                                               downloadBytes: Int64, forChosenTier: Bool = false) -> String {
         switch reason {
         case let .noModel(recommended):
             return "\(feature.displayName) needs an image model. Download \(recommended.displayName), "
-                + "\(diskSize(downloadBytes)), recommended for this Mac, to turn it on."
+                + "\(diskSize(downloadBytes)), recommended for \(forChosenTier ? "the chosen tier" : "this Mac"), to "
+                + "turn it on."
         case .unsupportedMac:
             return "\(feature.displayName) isn't available: imagen needs a Mac with Apple Silicon and at least 16 GB of "
                 + "memory."
@@ -108,6 +116,12 @@ public extension StudioState {
     /// The banner's message when the model's files are on this Mac but a check was cancelled (Check models).
     nonisolated static func uncheckedMessage(_ feature: AppFeature, model: ModelVariant) -> String {
         "\(model.displayName) is on this Mac but hasn't been checked yet. Check it to turn \(feature.displayName) on."
+    }
+
+    /// The banner's message when some other model's files are on this Mac but unchecked (a cancelled check).
+    nonisolated static func otherUncheckedMessage(_ feature: AppFeature) -> String {
+        "Model files on this Mac haven't been checked yet. Check them first: \(feature.displayName) may turn on without "
+            + "a download."
     }
 
     /// The tooltip of a greyed-out feature's control.

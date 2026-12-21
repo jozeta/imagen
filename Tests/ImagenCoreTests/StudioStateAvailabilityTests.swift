@@ -67,6 +67,10 @@ final class StudioStateAvailabilityTests: XCTestCase {
                                                       downloadBytes: 4_000_000_000),
                        "Edit by instruction needs an image model. Download FLUX.2 Klein 4B (8-bit), 4.0 GB, recommended "
                            + "for this Mac, to turn it on.")
+        XCTAssertEqual(StudioState.unavailableMessage(.generate, reason: .noModel(recommended: eightBit),
+                                                      downloadBytes: 8_330_000_000, forChosenTier: true),
+                       "Generate Image needs an image model. Download FLUX.2 Klein 4B (8-bit), 8.3 GB, recommended for "
+                           + "the chosen tier, to turn it on.")
         XCTAssertEqual(StudioState.unavailableMessage(.replace, reason: .unsupportedMac, downloadBytes: 0),
                        "Replace isn't available: imagen needs a Mac with Apple Silicon and at least 16 GB of memory.")
         XCTAssertEqual(StudioState.unavailableMessage(.remove, reason: .notAvailableYet, downloadBytes: 0),

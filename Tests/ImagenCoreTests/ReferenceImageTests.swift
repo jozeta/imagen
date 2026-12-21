@@ -79,14 +79,43 @@ final class ReferenceImageTests: XCTestCase {
             ("flux2-klein-4b-q8", 1024, 17_557_686_216),
             ("flux2-klein-4b-bf16", 1024, 20_536_990_272), ("flux2-klein-4b-bf16", 1536, 31_153_789_624),
         ]
-        for (id, side, measured) in expected {
+        // Not measured: smaller sides of q8 and bf16 take the variant's 1024 peak (conservative, the peak only falls with
+        // the size), so a Small-tier Mac with only q8 or bf16 can be judged at 768.
+        let conservative: [(String, Int, Int64)] = [ // swiftlint:disable:this large_tuple
+            ("flux2-klein-4b-q8", 768, 17_557_686_216), ("flux2-klein-4b-q8", 512, 17_557_686_216),
+            ("flux2-klein-4b-bf16", 768, 20_536_990_272), ("flux2-klein-4b-bf16", 512, 20_536_990_272),
+        ]
+        for (id, side, bytes) in expected + conservative {
             let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: id))
-            XCTAssertEqual(variant.peak(kind: .reference, side: side), measured, "\(id) \(side)")
+            XCTAssertEqual(variant.peak(kind: .reference, side: side), bytes, "\(id) \(side)")
         }
         let cells = ModelCatalog.bundled.variants.flatMap { variant in
             variant.peaks.filter { $0.kind == .reference }.map { "\(variant.id)@\($0.side)" }
         }
-        XCTAssertEqual(cells.count, expected.count, "only measured sizes: \(cells)")
+        XCTAssertEqual(cells.count, expected.count + conservative.count, "no other sizes: \(cells)")
+    }
+
+    /// On every tier, every variant that creates (any installed one may be the only model) has a reference peak at the
+    /// tier's reference side or a smaller one, so the guard never meets reference work it can't judge.
+    func testEveryVariantHasAReferencePeakOnEveryTier() throws {
+        for tier in MemoryTier.allCases where tier != .unsupported {
+            for variant in ModelCatalog.bundled.variants where variant.tasks.contains(.create) {
+                for style in [Style.standard, .text] {
+                    let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: .reference, style: style))
+                    let sides = variant.peaks.filter { $0.kind == .reference && $0.side <= maxSide }
+                    XCTAssertFalse(sides.isEmpty, "\(tier) \(variant.id) \(style)")
+                }
+            }
+        }
+    }
+
+    /// The Small tier with only q8 installed: reference work loads q8 at 768 (no "unmeasured" refusal).
+    func testSmallTierWithOnlyEightBitLoadsAt768() throws {
+        let selection = try ModelSelector.select(style: .standard, task: .create, kind: .reference, tier: .small,
+                                                 catalog: .bundled, installed: ["flux2-klein-4b-q8"])
+        let eightBit = try XCTUnwrap(ModelCatalog.bundled.variant(id: "flux2-klein-4b-q8"))
+        XCTAssertEqual(MemoryGuard.decide(selection, availableBytes: Int64(40) << 30),
+                       .load(LoadPlan(variant: eightBit, side: 768)))
     }
 
     func testGuardUsesReferencePeaks() throws {
@@ -116,7 +145,8 @@ final class ReferenceImageTests: XCTestCase {
                 XCTAssertNotNil(fourBit.peak(kind: .reference, side: 768))
             }
         }
-        // Medium: q8 at 1024, then (q8 768 is unmeasured, so skipped) q4 1024, then q4 768, then a refusal.
+        // Medium: q8 at 1024 (its 768 and 512 take the same peak, so they don't fit either), then q4 1024, then q4 768,
+        // then a refusal.
         let medium = try ModelSelector.select(style: .standard, task: .create, kind: .reference, tier: .medium,
                                               catalog: .bundled)
         let plans = [Int64(60) << 30, 19 << 30, 16 << 30, 2 << 30].map {

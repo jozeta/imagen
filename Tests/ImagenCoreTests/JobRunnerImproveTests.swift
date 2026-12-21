@@ -205,6 +205,19 @@ extension JobRunnerTests {
             XCTAssertFalse(message.isEmpty)
         }
     }
+
+    func testMissingModelFilesDuringImproveAreAMissingModel() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture)
+        let (runner, _) = makeRunner(fixture, engine: FakeEngine(improveFailure: FakeEngineError.modelFilesMissing))
+
+        do {
+            _ = try await runner.runner.improve(prompt: "a black dog", style: .standard) { _ in true }
+            XCTFail("expected a missing model")
+        } catch {
+            XCTAssertEqual(error as? JobError, .modelMissing)
+        }
+    }
 }
 
 /// Thread-safe list of texts seen from callbacks.

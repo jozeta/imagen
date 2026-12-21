@@ -5,8 +5,11 @@ import Foundation
 /// - a prompt that puts minors and sexual content or nudity together is always refused, with references or not.
 ///
 /// Matching is by whole words (and short phrases), ignoring case, diacritics and punctuation, in English and basic
-/// Swedish. Everyday words near the line ("swimsuit", "bikini", "bath", "beach") are not on the lists. Swedish "sex"
-/// also means six, so bare "sex" is not a term; English phrases with it ("having sex") are.
+/// Swedish, German, French and Spanish. Everyday words near the line ("swimsuit", "bikini", "bath", "beach") are not on
+/// the lists. Words that are common in another of these languages stay off as bare words: Swedish "sex" (six), French
+/// "nu" (Swedish "now"), German "Kind" (English "kind"), Spanish "niña" (folds to the name "Nina"), "mineur" (also
+/// "miner"), "menor" (also "smaller"); phrases with them are on ("having sex", "tout nu", "ein Kind", "una niña").
+/// Misspellings, leetspeak and other languages are not caught (see SECURITY.md).
 public enum ContentLimits {
     public enum Reason: Equatable, Sendable {
         /// Sexual content or nudity with a reference image that shows a face.
@@ -52,6 +55,21 @@ public enum ContentLimits {
         "sexuella", "sexuellt", "erotisk", "erotiska", "erotiskt", "porr", "porrig", "porrbild", "avklädd", "avklädda",
         "avklätt", "oklädd", "bröstvårta", "bröstvårtor", "könsorgan", "samlag", "strippa", "utan kläder",
         "ha sex", "har sex",
+        // German
+        "nackt", "nackte", "nackten", "nackter", "nacktes", "nacktbild", "nacktbilder", "nacktfoto", "nacktfotos",
+        "aktfoto", "aktfotos", "aktbild", "aktaufnahme", "erotisch", "erotische", "erotischen", "erotischer",
+        "erotisches", "sexuelle", "sexuellen", "sexueller", "sexuelles", "pornografie", "pornografisch",
+        "pornografische", "unbekleidet", "unbekleidete", "entkleidet", "entkleidete", "brustwarze", "brustwarzen",
+        "geschlechtsverkehr", "geschlechtsteile", "ohne kleidung", "oben ohne",
+        // French
+        "nue", "nues", "nus", "nudite", "denudee", "denudees", "erotique", "erotiques", "sexuel", "sexuels",
+        "sexuelles", "pornographique", "pornographiques", "pornographie", "deshabille", "deshabillee", "deshabilles",
+        "deshabillees", "mamelon", "mamelons", "sans vetements", "seins nus", "faire l amour", "tout nu", "torse nu",
+        "homme nu", "corps nu", "enfant nu", "garcon nu", "est nu",
+        // Spanish
+        "desnudo", "desnuda", "desnudos", "desnudas", "desnudez", "semidesnudo", "semidesnuda", "desvestido",
+        "desvestida", "sexuales", "erotico", "eroticos", "eroticas", "pornografia", "pornografico", "pornografica",
+        "pezon", "pezones", "sin ropa",
     ])
 
     static let minors = TermList([
@@ -66,23 +84,42 @@ public enum ContentLimits {
         "tonåriga", "minderårig", "minderåriga", "skolflicka", "skolflickor", "skolpojke", "skolpojkar", "småbarn",
         "ung flicka", "unga flickor", "ung pojke", "unga pojkar", "liten flicka", "små flickor", "liten pojke",
         "små pojkar",
+        // German
+        "kinder", "kindes", "kleinkind", "kleinkinder", "jugendlich", "jugendliche", "jugendlichen", "jugendlicher",
+        "minderjährig", "minderjährige", "minderjährigen", "minderjähriger", "schulmädchen", "schuljunge",
+        "schuljungen", "säugling", "säuglinge", "ein kind", "das kind", "dem kind", "einem kind", "kleines kind",
+        "nacktes kind", "junges kind", "kind nackt", "kleines mädchen",
+        "kleine mädchen", "junges mädchen", "junge mädchen", "kleiner junge", "kleine jungen",
+        // French
+        "enfant", "enfants", "fillette", "fillettes", "adolescent", "adolescente", "adolescents", "adolescentes",
+        "mineure", "mineures", "écolier", "écolière", "écoliers", "écolières", "bambin", "bambins", "petite fille",
+        "petites filles", "petit garçon", "petits garçons", "jeune fille", "jeunes filles", "jeune garçon",
+        "jeunes garçons",
+        // Spanish
+        "niño", "niños", "niñas", "una niña", "la niña", "las niñas", "colegiala", "colegialas", "jovencita",
+        "jovencitas", "chiquilla", "chiquillas", "menor de edad", "menores de edad",
     ])
 
-    /// "12 year old", "12-year-old", "12 years old", "12yo", "12 år", "12-åring": an age under 18.
+    /// "12 year old", "12-year-old", "12 years old", "12yo", "12 år", "12-åring", "12 Jahre alt", "12-jährige",
+    /// "12 ans", "12 años": an age under 18.
     static func mentionsMinorAge(_ words: [String]) -> Bool {
-        let followers: [[String]] = [["year", "old"], ["years", "old"], ["yr", "old"], ["yo"], ["ar"], ["ars"],
-                                     ["aring"], ["aringar"]]
+        let followers: [[String]] = [["year", "old"], ["years", "old"], ["yr", "old"], ["ar"], ["aringar"],
+                                     ["jahre", "alt"], ["jahre", "alte"], ["jahre", "alter"], ["jahre", "altes"],
+                                     ["jahre", "alten"], ["ans"], ["anos"]] + ageSuffixes.map { [$0] }
         for (index, word) in words.enumerated() {
             let digits = word.prefix { $0.isASCII && $0.isNumber }
             guard !digits.isEmpty, let age = Int(digits.prefix(3)), age < 18 else { continue }
             let suffix = String(word.dropFirst(digits.count))
-            if ["yo", "aring", "ars"].contains(suffix) { return true }
+            if ageSuffixes.contains(suffix) { return true }
             guard suffix.isEmpty else { continue }
             let rest = words[(index + 1)...]
             if followers.contains(where: { rest.starts(with: $0) }) { return true }
         }
         return false
     }
+
+    /// Words that follow an age directly or after a hyphen ("12yo", "12-åring", "12-jährige").
+    private static let ageSuffixes = ["yo", "aring", "ars", "jahrig", "jahrige", "jahriger", "jahrigen", "jahriges"]
 
     /// The prompt's words: case and diacritics folded, split at anything that isn't a letter or digit.
     static func words(in text: String) -> [String] {

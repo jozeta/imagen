@@ -14,7 +14,16 @@ All notable changes to imagen are listed here, newest first.
   improvement puts it back. An image made from an untouched improvement keeps your own text in the history too.
   Settings → Models lists Improve prompt among each model's features, and the button is greyed out without one.
 - With a face in a reference image or in the image opened in Edit, descriptions asking for nudity or sexual content
-  are refused before anything runs; anything sexualising minors is always refused.
+  are refused before anything runs; anything sexualising minors is always refused. Descriptions are checked in
+  English, Swedish, German, French and Spanish.
+- Generate and Improve prompt wait while files are still opening as reference images.
+- Reference images on a Mac whose recommended model isn't installed (for example only the 8-bit model on a 16 GB
+  Mac) no longer stop with "size unavailable"; when a model has no larger measured size for reference work, the note
+  says "Made at 1024 × 1024, the largest size for this model" instead of "Made smaller to fit free memory".
+- A model file that goes missing while an image or Improve prompt starts says to download the model again, instead
+  of an engine error.
+- The banner over the canvas offers **Check models** whenever model files on this Mac are unchecked, and with a Tier
+  chosen in Settings it says "recommended for the chosen tier", as Settings → Models does.
 - After a cancelled model check, the banner over the canvas offers **Check models**, and Settings → Models a
   **Check** button, for a model whose files are already on this Mac, instead of a download (not while a model
   downloads). A model whose check fails while an image starts gives way to another installed model. The banner

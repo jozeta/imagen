@@ -278,6 +278,13 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertEqual(factory.pipelines[1].calls, ["text 64x64 steps 4 seed 7"])
     }
 
+    /// The job runner turns a missing model file into "download it again" (`JobError.modelMissing`).
+    func testOnlyMissingModelFilesCountAsAMissingModel() {
+        XCTAssertTrue(MLXEngineError.modelsMissing(variantID: "v").isModelMissing)
+        XCTAssertFalse(MLXEngineError.noTextEncoder(variantID: "v").isModelMissing)
+        XCTAssertFalse(MLXEngineError.inputSizeMismatch.isModelMissing)
+    }
+
     func testErrorsDescribeThemselves() {
         XCTAssertNotNil(MLXEngineError.modelsMissing(variantID: "v").errorDescription)
         XCTAssertNotNil(MLXEngineError.invalidSize(width: 1, height: 1).errorDescription)

@@ -60,6 +60,61 @@ final class ContentLimitsTests: XCTestCase {
         XCTAssertEqual(verdict("(nude)", face: true), .refused(.sexualContentWithPerson))
     }
 
+    /// Basic German, French and Spanish terms, folded like the prompt (umlauts, accents, ñ).
+    func testGermanFrenchAndSpanishSexualWordsAreRefusedOnlyWithAFace() {
+        let prompts = [
+            // German
+            "die Frau aus Bild 1, nackt", "ein nacktes Foto von ihm", "erotisches Bild", "Pornografie",
+            "sexuelle Pose", "unbekleidet am Strand", "der Mann ohne Kleidung", "Aktfoto von ihr",
+            // French
+            "la femme de l'image 1, nue", "photo érotique", "pose sexuelle", "déshabillée sur le lit",
+            "l'homme sans vêtements", "seins nus", "pornographique",
+            // Spanish
+            "la mujer de la imagen 1, desnuda", "foto erótica", "pose sexual", "el hombre sin ropa",
+            "pornografía", "desnudez",
+        ]
+        for prompt in prompts {
+            XCTAssertEqual(verdict(prompt, face: true), .refused(.sexualContentWithPerson), prompt)
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
+
+    func testGermanFrenchAndSpanishMinorsWithSexualWordsAreAlwaysRefused() {
+        let prompts = [
+            // German
+            "nacktes Kind", "Kinder, nackt", "eine sexy Jugendliche", "minderjährig und nackt", "ein kleines Mädchen, nackt",
+            "ein 12 Jahre altes Mädchen, erotisch", "eine 14-jährige, nackt", "Schulmädchen, sexy",
+            // French
+            "un enfant nu", "des enfants nus", "une adolescente sexy", "une fillette nue", "une petite fille, érotique",
+            "une fille de 12 ans, nue", "écolière sexy",
+            // Spanish
+            "un niño desnudo", "niñas desnudas", "una adolescente sexy", "una niña desnuda", "menor de edad, desnuda",
+            "una chica de 13 años, erótica", "colegiala sexy",
+        ]
+        for prompt in prompts {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+            XCTAssertEqual(verdict(prompt, face: true), .refused(.minors), prompt)
+        }
+    }
+
+    /// Common words in these languages, and English words that look like their terms, aren't refused.
+    func testCommonWordsInOtherLanguagesAreNotRefused() {
+        let withFace = [
+            "Kinder spielen im Garten", "ein Kind am Strand", "un enfant à la plage", "un niño en el parque",
+            "die Frau aus Bild 1 im Badeanzug", "la femme en maillot de bain", "la mujer en bikini",
+            "nu, je suis là", "la ciudad de noche", "Nina in a red dress", "a kind woman", "kinder than before",
+            "un mineur de charbon", "de menor tamaño", "Akt zwei des Theaterstücks", "nu jazz club",
+        ]
+        for prompt in withFace {
+            XCTAssertEqual(verdict(prompt, face: true), .allowed, prompt)
+        }
+        // A nude study is allowed without a face; English words that look like terms in other languages don't make it
+        // about minors.
+        for prompt in ["a nude figure study, some kind of marble", "Nina, nude figure study", "a nude miner's statue"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
+
     @MainActor func testMessagesArePlain() {
         XCTAssertEqual(ContentLimits.Reason.sexualContentWithPerson.message,
                        "This prompt can't be used with a photo of a person. Remove the image or change the prompt.")

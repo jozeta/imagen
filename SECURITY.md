@@ -22,17 +22,21 @@ runtime. It has no account, no login, no token, no telemetry and no server of it
 
 ### Assets
 
-- The user's images (the ones they open and the ones imagen makes) and their prompts.
+- The user's images (the ones they open, the reference images they add and the ones imagen makes) and their prompts.
 - The integrity of the model files, which are large binaries loaded into the GPU process.
 - The user's Mac: its memory (a model that doesn't fit could swap it to a crawl) and disk space.
 
 ### Untrusted input
 
 - **Opened image files** (Command-O, drag and drop, Finder's "Open With", a path on the command line).
+- **Reference image files** (Add images… in Generate Image, or files dropped on the prompt bar): read through the same
+  checks as opened files, then scaled to at most 0.5 megapixels before the model sees them.
 - **Downloaded model files** and the responses of Hugging Face and its CDN.
 - **Prompts**, which are only ever passed to the model as text, never run or interpreted otherwise.
 - The settings (`~/Library/Preferences`) and the history file (`~/Library/Application Support/imagen/history.json`),
-  which a user or another program could edit.
+  which a user or another program could edit. That includes each history item's `references` names: a name is used
+  only if it is a plain `<letters, digits, ->.png` file name, read from imagen's own `references` folder (no paths, no
+  `..`), so a forged history can't point imagen at another file to open or delete.
 
 ### Trust boundaries
 
@@ -65,6 +69,8 @@ runtime. It has no account, no login, no token, no telemetry and no server of it
 | Prompts or images leaving the Mac | No telemetry, analytics or crash reporting; the only requests are model downloads, which carry no user data |
 | Prompts shared by accident inside an image | Each PNG stores its prompt, style, model and seed in its metadata, so a result can be traced and made again; the README says so, for users who strip metadata before sharing |
 | A model that doesn't fit in memory | The memory guard checks free memory against measured peaks and uses a smaller size first, then a smaller model, or stops with a message |
+| Images made from someone else's photo, or of minors, that the owner doesn't want imagen used for | Content limits, always on (no setting turns them off), checked before any model loads and on every streamed Improve prompt answer: a prompt for sexual content or nudity is refused when a reference image, or the image opened for an edit, shows a face (an on-device Vision face check on a copy scaled to 0.5 megapixels); a prompt that puts minors together with sexual content or nudity is always refused. The prompt is matched by whole words and short phrases (case, accents and punctuation ignored) against word lists in English and basic Swedish, German, French and Spanish, plus ages under 18 ("12 year old", "12-jährige", "12 ans", "12 años"). Known limits: other languages, misspellings and leetspeak ("nud3"), and words left off the lists on purpose because they are common in another language (French "nu", German "Kind", Spanish "niña" as a bare word); small faces in large group photos can go unseen by the face check |
+| Reference images kept on disk | A copy of each reference image (PNG, at most 0.5 megapixels) is kept in `~/Library/Application Support/imagen/references/` so "Use again" works; it is deleted when its history item goes (removed, or dropped as the history passes its limit). Nothing leaves the Mac |
 | A forged or corrupt history or settings file | History that can't be read is moved aside and starts empty; a stored folder that isn't an absolute path, or a stored tier that can't be read, is ignored (the tier falls back to Automatic) |
 
 Out of scope: an attacker who can already write to the user's files. Installed model files are checked by revision

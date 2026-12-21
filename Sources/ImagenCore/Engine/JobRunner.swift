@@ -55,6 +55,9 @@ public enum JobEvent: Sendable, Equatable {
     /// The memory guard chose a smaller size or variant. Both plans are written `<variant id>@<side>`, e.g.
     /// `flux2-klein-4b-q8@1024`; `from` is what the tier would have used.
     case steppedDown(to: String, from: String) // swiftlint:disable:this identifier_name
+    /// The model works at most at `side` for this work (no larger size is measured), below the tier's size; not a
+    /// step-down for memory.
+    case largestSize(side: Int)
     case generating(Double)
     case finished(URL)
 }
@@ -229,6 +232,9 @@ public actor JobRunner {
         switch await guarded(selection) {
         case let .load(plan):
             return plan
+        case let .largestMeasured(plan):
+            events(.largestSize(side: plan.side))
+            return plan
         case let .steppedDown(plan, from):
             events(.steppedDown(to: Self.label(plan), from: Self.label(from)))
             return plan
@@ -248,7 +254,10 @@ public actor JobRunner {
     /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again.
     private func guarded(_ selection: Selection) async -> MemoryDecision {
         let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()))
-        if case .load = decision { return decision }
+        switch decision {
+        case .load, .largestMeasured: return decision // it fits; nothing to free
+        case .steppedDown, .refuse, .unmeasured: break
+        }
         await engine.releaseMemory()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()))
     }
@@ -270,6 +279,7 @@ public actor JobRunner {
             return try await engine.run(request) { events(.generating($0)) }
         } catch {
             if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
+            if (error as? EngineFailure)?.isModelMissing == true { throw JobError.modelMissing }
             throw JobError.engine(Self.message(error))
         }
     }

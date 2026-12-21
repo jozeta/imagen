@@ -87,8 +87,12 @@ actor Gate {
     }
 }
 
-enum FakeEngineError: Error, Equatable {
+enum FakeEngineError: Error, Equatable, EngineFailure {
     case boom
+    /// Like `MLXEngineError.modelsMissing`: a model file went missing after the job's check.
+    case modelFilesMissing
+
+    var isModelMissing: Bool { self == .modelFilesMissing }
 }
 
 struct FakeProbe: MemoryProbe {
@@ -203,8 +207,9 @@ extension XCTestCase {
     }
 
     /// `instructExtra` is added to every instruct peak, so instruct work needs more memory than a Replace of the same side;
-    /// `referenceExtra` likewise to every reference peak.
-    func makeFixture(peaks: Bool = true, instructExtra: Int64 = 0, referenceExtra: Int64 = 0) throws -> Fixture {
+    /// `referenceExtra` likewise to every reference peak. `referenceSides` are the sides with a reference peak.
+    func makeFixture(peaks: Bool = true, instructExtra: Int64 = 0, referenceExtra: Int64 = 0,
+                     referenceSides: Set<Int> = [512, 768, 1024, 1536, 2048]) throws -> Fixture {
         let root = try DownloadFixtures.temporaryRoot(self)
         var components: [ModelComponent] = []
         var variants: [ModelVariant] = []
@@ -219,7 +224,7 @@ extension XCTestCase {
             // Improve has no image, so its one peak is at side 0.
             let improve = PeakMemory(kind: .improve, side: 0, bytes: factor * 1000)
             let measured = peaks ? [improve] + WorkKind.allCases.filter { $0 != .improve }.flatMap { kind in
-                [512, 768, 1024, 1536, 2048].map {
+                [512, 768, 1024, 1536, 2048].filter { kind != .reference || referenceSides.contains($0) }.map {
                     PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0)
                                + (kind == .reference ? referenceExtra : 0))
                 }

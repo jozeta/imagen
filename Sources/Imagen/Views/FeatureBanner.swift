@@ -2,8 +2,9 @@ import ImagenCore
 import SwiftUI
 
 /// Above the canvas when the feature the window is set to has no model: why it is greyed out, with Download (the
-/// model this Mac's tier uses, with progress and Cancel) — or Check models when its files are in place but a check
-/// was cancelled — and Open Settings (Settings → Models).
+/// model this Mac's tier, or the chosen tier, uses, with progress and Cancel) — or Check models when model files are
+/// in place but a check was cancelled — and Open Settings (Settings → Models). What it says and offers comes from
+/// `AppServices.banner(for:reason:)`.
 struct FeatureBanner: View {
     let services: AppServices
     let feature: AppFeature
@@ -13,17 +14,18 @@ struct FeatureBanner: View {
     @State private var refusal: String?
 
     var body: some View {
+        let content = services.banner(for: feature, reason: reason)
         HStack(alignment: .center, spacing: LadaGlass.Spacing.m) {
             Image(systemName: reason == .unsupportedMac ? "exclamationmark.triangle" : "arrow.down.circle")
                 .font(LadaGlass.Typography.title)
                 .foregroundStyle(reason == .unsupportedMac ? LadaGlass.Colors.badText : LadaGlass.accent.color)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: LadaGlass.Spacing.xs) {
-                Text(message)
+                Text(content.message)
                     .font(LadaGlass.Typography.body)
                     .foregroundStyle(LadaGlass.Colors.text)
                     .fixedSize(horizontal: false, vertical: true)
-                if let fraction = downloading {
+                if let fraction = content.downloadFraction {
                     ProgressView(value: min(max(fraction, 0), 1))
                         .frame(maxWidth: 320)
                         .accessibilityLabel("Downloading \(recommended?.displayName ?? "the model")")
@@ -37,7 +39,7 @@ struct FeatureBanner: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            buttons
+            buttons(content.action)
         }
         .padding(.horizontal, LadaGlass.Spacing.m)
         .padding(.vertical, LadaGlass.Spacing.s)
@@ -48,24 +50,27 @@ struct FeatureBanner: View {
         .onChange(of: recommended?.id) { refusal = nil }
     }
 
-    @ViewBuilder private var buttons: some View {
-        if let recommended {
-            if downloading != nil {
-                Button("Cancel") { services.cancelDownload(recommended) }
-                    .buttonStyle(.lg(.secondary))
-                    .accessibilityHint("Stops the download. It resumes from where it stopped next time.")
-            } else if services.needsCheck(recommended) {
-                Button("Check models") { services.checkModels() }
-                    .buttonStyle(.lg(.primary))
-                    .disabled(services.isBusy)
-                    .accessibilityHint("Checks the model files already on this Mac, then turns \(feature.displayName) on")
-            } else {
-                Button("Download") { download(recommended) }
-                    .buttonStyle(.lg(.primary))
-                    .disabled(services.isJobRunning)
-                    .accessibilityLabel("Download \(recommended.displayName)")
-                    .accessibilityHint("Downloads the model from Hugging Face, then turns \(feature.displayName) on")
-            }
+    @ViewBuilder private func buttons(_ action: FeatureBannerContent.Action) -> some View {
+        switch action {
+        case let .cancelDownload(variant):
+            Button("Cancel") { services.cancelDownload(variant) }
+                .buttonStyle(.lg(.secondary))
+                .accessibilityHint("Stops the download. It resumes from where it stopped next time.")
+        case .checkModels:
+            Button("Check models") { services.checkModels() }
+                .buttonStyle(.lg(.primary))
+                .disabled(services.isBusy)
+                .accessibilityHint("Checks the model files already on this Mac; \(feature.displayName) may turn on")
+        case let .download(variant):
+            Button("Download") { download(variant) }
+                .buttonStyle(.lg(.primary))
+                .disabled(services.isJobRunning)
+                .accessibilityLabel("Download \(variant.displayName)")
+                .accessibilityHint("Downloads the model from Hugging Face, then turns \(feature.displayName) on")
+        case .none:
+            EmptyView()
+        }
+        if recommended != nil {
             Button("Open Settings", action: openModels)
                 .buttonStyle(.lg(.ghost))
                 .accessibilityHint("Shows every model in Settings → Models")
@@ -88,23 +93,8 @@ struct FeatureBanner: View {
         return nil
     }
 
-    private var downloading: Double? {
-        recommended.flatMap { services.downloads[$0.id] }
-    }
-
     private var failure: String? {
         refusal ?? recommended.flatMap(services.downloadFailure(for:))
-    }
-
-    private var message: String {
-        if let recommended, downloading != nil {
-            return "Downloading \(recommended.displayName). \(feature.displayName) turns on when it's done."
-        }
-        if let recommended, services.needsCheck(recommended) {
-            return StudioState.uncheckedMessage(feature, model: recommended)
-        }
-        let bytes = recommended.map(services.bytesToDownload) ?? 0
-        return StudioState.unavailableMessage(feature, reason: reason, downloadBytes: bytes)
     }
 }
 

@@ -128,8 +128,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   decides again. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
   Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
-  in the catalog): 768 / 1024 / 1024 / 1536 by tier, each reference scaled to ≤ 0.5 MP (`ReferenceScaling`)
-  by the job, which keeps its own copies.
+  in the catalog; q8/bf16 at 768 and 512 reuse their 1024 peak, a conservative unmeasured value): 768 / 1024 / 1024 /
+  1536 by tier, each reference scaled to ≤ 0.5 MP (`ReferenceScaling`) by the job, which keeps its own copies. A size
+  with no peak for a variant is skipped; when only that lowers the size, the guard says `.largestMeasured` and the
+  studio notes "Made at N × N, the largest size for this model", not "made smaller to fit free memory".
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.

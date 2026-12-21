@@ -7,7 +7,11 @@ public struct LoadPlan: Equatable, Sendable {
 public enum MemoryDecision: Equatable, Sendable {
     /// The preferred variant fits at the largest side.
     case load(LoadPlan)
-    /// A smaller size or variant was needed; `from` is the preferred variant at the largest side.
+    /// The preferred variant fits at its largest measured side, which is below the tier's: the model's own limit (no
+    /// peak was measured for the larger sizes), not a shortage of memory.
+    case largestMeasured(LoadPlan)
+    /// Free memory was short, so a smaller size or variant was needed; `from` is the preferred variant at the largest
+    /// side.
     case steppedDown(to: LoadPlan, from: LoadPlan) // swiftlint:disable:this identifier_name
     /// Nothing fits: the cheapest measured option's need (peak + headroom), which is more than what is free.
     case refuse(neededBytes: Int64, availableBytes: Int64)
@@ -27,6 +31,9 @@ public enum MemoryGuard {
                               headroomBytes: Int64 = Int64(3) << 30) -> MemoryDecision {
         let candidateSides = [selection.maxSide] + sides.filter { $0 < selection.maxSide }
         let first = LoadPlan(variant: selection.preferred, side: selection.maxSide)
+        // The preferred variant's largest measured side: stepping down to it is not for memory.
+        let largest = candidateSides.first { selection.preferred.peak(kind: selection.kind, side: $0) != nil }
+            .map { LoadPlan(variant: selection.preferred, side: $0) }
         var cheapest: Int64?
         for variant in [selection.preferred] + selection.fallbacks {
             for side in candidateSides {
@@ -35,7 +42,8 @@ public enum MemoryGuard {
                 cheapest = min(cheapest ?? needed, needed)
                 if needed <= availableBytes {
                     let plan = LoadPlan(variant: variant, side: side)
-                    return plan == first ? .load(plan) : .steppedDown(to: plan, from: first)
+                    if plan == first { return .load(plan) }
+                    return plan == largest ? .largestMeasured(plan) : .steppedDown(to: plan, from: first)
                 }
             }
         }

@@ -269,6 +269,11 @@ public enum SettingsError: Error, Equatable, Sendable {
         store.isPresent(variant, in: catalog) && !store.isInstalled(variant, in: catalog)
     }
 
+    /// Some model files are in place but unchecked (a cancelled check): `checkModels` may turn features on.
+    public var hasUncheckedModels: Bool {
+        !store.uncheckedComponents(in: catalog).isEmpty
+    }
+
     /// Hashes the models folder's files that have no matching verified stamp (a folder adopted in Settings or at
     /// launch, an earlier version's markers, a file changed since its check), through the studio so the window shows
     /// "Checking models…" with Cancel. Nothing starts when every file is stamped, or while a job or check runs. Runs at

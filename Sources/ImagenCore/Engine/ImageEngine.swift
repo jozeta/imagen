@@ -62,6 +62,12 @@ public struct ImproveRequest: Sendable, Equatable {
     }
 }
 
+/// An engine's error that may mean the model's files aren't all in place (missing, or changed since their check). The
+/// job runner reports such a failure as `JobError.modelMissing`, so the studio says to download the model again.
+public protocol EngineFailure: Error {
+    var isModelMissing: Bool { get }
+}
+
 /// Runs a model. Implementations report progress from 0 to 1, honour Task cancellation (throwing
 /// `CancellationError`), and return an image of `width` × `height`. They never download anything.
 public protocol ImageEngine: Sendable {

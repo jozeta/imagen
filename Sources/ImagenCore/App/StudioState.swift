@@ -36,6 +36,8 @@ import os
     public private(set) var availability: [AppFeature: FeatureAvailability] = [:]
     /// The memory guard made the running (or last) job smaller than this Mac's usual size.
     public private(set) var steppedDown = false
+    /// The running (or last) job worked at the model's largest measured size for it, below this Mac's usual size.
+    public private(set) var largestSide: Int?
     /// The last job's image was saved but isn't in the history: where it is, and why (see `historyNote(_:savedIn:)`).
     public private(set) var historyNote: String?
     /// The description of the image on the canvas (for its accessibility label).
@@ -117,8 +119,9 @@ import os
 
     public var isRunning: Bool { jobID != nil }
 
+    /// Generate is enabled; it waits while files are still opening as references.
     public var canGenerate: Bool {
-        mode == .create && !isRunning && !isImproving && isAvailable(.generate)
+        mode == .create && !isRunning && !isImproving && !isAddingReferences && isAvailable(.generate)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -162,6 +165,7 @@ import os
         guard isRunning else { return }
         job?.cancel()
         steppedDown = false
+        largestSide = nil
         phase = .idle
         endJob()
     }
@@ -172,6 +176,7 @@ import os
         mode = .create
         shownPrompt = item.prompt
         steppedDown = false
+        largestSide = nil
         historyNote = nil
         phase = .done(item.file)
     }
@@ -265,6 +270,7 @@ import os
         let id = UUID()
         jobID = id
         steppedDown = false
+        largestSide = nil
         historyNote = nil
         self.phase = phase
         onJobStart?()
@@ -308,6 +314,8 @@ import os
             phase = .generating(fraction)
         case .steppedDown:
             steppedDown = true
+        case let .largestSize(side):
+            largestSide = side
         case .finished:
             break // the result comes through `run`'s return
         }

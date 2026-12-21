@@ -61,6 +61,7 @@ extension JobRunner {
         } catch {
             if let reason = refusal.withLock({ $0 }) { throw JobError.contentRefused(reason) }
             if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
+            if (error as? EngineFailure)?.isModelMissing == true { throw JobError.modelMissing }
             throw JobError.engine(Self.message(error))
         }
         if let reason = refusal.withLock({ $0 }) { throw JobError.contentRefused(reason) }

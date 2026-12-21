@@ -18,8 +18,8 @@ struct EditToolbar: View {
             if case let .failed(message) = state.phase {
                 MessageBanner(message: message) { state.dismissMessage() }
             }
-            if state.steppedDown {
-                LGChip("Made smaller to fit free memory")
+            if let note = state.sizeNote {
+                LGChip(note)
             }
             HStack(spacing: LadaGlass.Spacing.s) {
                 Picker("Edit", selection: $state.editTask) {

@@ -277,6 +277,16 @@ final class JobRunnerTests: XCTestCase {
         let items = await history.all()
         XCTAssertEqual(items, [])
     }
+
+    /// The engine found a model file missing (deleted after the job's check): the studio's "download it again" message.
+    func testMissingModelFilesInTheEngineAreAMissingModel() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let (runner, _) = makeRunner(fixture, engine: FakeEngine(.fail(.modelFilesMissing)))
+        await assertJobError(.modelMissing) {
+            try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
+        }
+    }
 }
 
 /// Remove by name, and the studio asking each job's own download question.

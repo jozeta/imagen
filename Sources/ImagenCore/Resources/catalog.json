@@ -359,6 +359,16 @@
         },
         {
           "kind": "reference",
+          "side": 512,
+          "bytes": 17557686216
+        },
+        {
+          "kind": "reference",
+          "side": 768,
+          "bytes": 17557686216
+        },
+        {
+          "kind": "reference",
           "side": 1024,
           "bytes": 17557686216
         }
@@ -462,6 +472,16 @@
           "kind": "instruct",
           "side": 2048,
           "bytes": 47247022800
+        },
+        {
+          "kind": "reference",
+          "side": 512,
+          "bytes": 20536990272
+        },
+        {
+          "kind": "reference",
+          "side": 768,
+          "bytes": 20536990272
         },
         {
           "kind": "reference",

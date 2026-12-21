@@ -53,11 +53,11 @@ struct PromptBar: View {
         .background { undoShortcut }
     }
 
-    /// Notes over the field: a smaller size, why Improve or the references didn't work, and the way back to the
+    /// Notes over the field: the size made, why Improve or the references didn't work, and the way back to the
     /// user's own text.
     @ViewBuilder private var notes: some View {
-        if state.steppedDown {
-            LGChip("Made smaller to fit free memory")
+        if let note = state.sizeNote {
+            LGChip(note)
         }
         if let message = state.improveMessage ?? state.referenceMessage {
             Text(message)

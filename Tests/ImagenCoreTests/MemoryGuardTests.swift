@@ -60,8 +60,15 @@ final class MemoryGuardTests: XCTestCase {
     func testMissingPeakIsSkipped() throws {
         let bf16 = try variant("flux2-klein-4b-bf16", [1536: 31])
         let decision = MemoryGuard.decide(selection(bf16, maxSide: 2048), availableBytes: gib(100))
-        XCTAssertEqual(decision, .steppedDown(to: LoadPlan(variant: bf16, side: 1536),
-                                              from: LoadPlan(variant: bf16, side: 2048)))
+        XCTAssertEqual(decision, .largestMeasured(LoadPlan(variant: bf16, side: 1536)))
+    }
+
+    /// The preferred variant's largest measured size doesn't fit either: that is a memory step-down, from the tier's size.
+    func testBelowTheLargestMeasuredSizeIsAStepDown() throws {
+        let quant8 = try variant("flux2-klein-4b-q8", [1024: 20, 768: 12])
+        let decision = MemoryGuard.decide(selection(quant8, maxSide: 1536), availableBytes: gib(16))
+        XCTAssertEqual(decision, .steppedDown(to: LoadPlan(variant: quant8, side: 768),
+                                              from: LoadPlan(variant: quant8, side: 1536)))
     }
 
     func testNoMeasuredPeaksIsUnmeasured() throws {
@@ -77,8 +84,7 @@ final class MemoryGuardTests: XCTestCase {
     func testLoadWhenPreferredMissingAtMaxSideButPresentBelow() throws {
         let bf16 = try variant("flux2-klein-4b-bf16", [1024: 20])
         let decision = MemoryGuard.decide(selection(bf16, maxSide: 1536), availableBytes: gib(40))
-        XCTAssertEqual(decision, .steppedDown(to: LoadPlan(variant: bf16, side: 1024),
-                                              from: LoadPlan(variant: bf16, side: 1536)))
+        XCTAssertEqual(decision, .largestMeasured(LoadPlan(variant: bf16, side: 1024)))
     }
 
     func testFallbackWithGapsSkipsMissingSides() throws {

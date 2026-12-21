@@ -79,7 +79,7 @@ struct PipelineSetup: Equatable, Sendable {
 
 typealias PipelineFactory = @Sendable (PipelineSetup) throws -> PipelineDriving
 
-public enum MLXEngineError: Error, Equatable, LocalizedError {
+public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
     /// A file of the variant is missing, or changed since its SHA-256 was checked; the package is never asked, so it
     /// can't download.
     case modelsMissing(variantID: String)
@@ -93,6 +93,11 @@ public enum MLXEngineError: Error, Equatable, LocalizedError {
     case unexpectedOutputSize(width: Int, height: Int)
     /// The package takes 1 to 3 reference images (the count given).
     case referenceCount(Int)
+
+    public var isModelMissing: Bool {
+        if case .modelsMissing = self { return true }
+        return false
+    }
 
     public var errorDescription: String? {
         switch self {

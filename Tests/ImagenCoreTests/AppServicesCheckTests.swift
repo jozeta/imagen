@@ -62,6 +62,53 @@ extension AppServicesTests {
         XCTAssertTrue(services.studio.isAvailable(.generate))
     }
 
+    /// Another model's files are unchecked (not the recommended one): the banner still offers Check models, which may
+    /// turn the feature on without a download.
+    func testTheBannerOffersACheckForAnyUncheckedModel() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q4", in: fixture, unchecked: true)
+        let services = makeServices(fixture, memory: 36 * (1 << 30))
+        let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
+        services.studio.cancel()
+        try await waitFor({ !services.isJobRunning }, timeout: .seconds(5))
+        XCTAssertFalse(services.needsCheck(eightBit), "the recommended model isn't on this Mac")
+        XCTAssertTrue(services.hasUncheckedModels)
+
+        let banner = services.banner(for: .generate, reason: .noModel(recommended: eightBit))
+
+        XCTAssertEqual(banner.action, .checkModels)
+        XCTAssertEqual(banner.message, "Model files on this Mac haven't been checked yet. Check them first: Generate Image "
+                           + "may turn on without a download.")
+
+        services.checkModels()
+        try await waitFor({ !services.isJobRunning }, timeout: .seconds(10))
+        XCTAssertFalse(services.hasUncheckedModels)
+    }
+
+    func testTheBannerOffersADownloadWhenEverythingIsChecked() throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture, memory: 36 * (1 << 30))
+        let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
+
+        XCTAssertEqual(services.banner(for: .generate, reason: .noModel(recommended: eightBit)).action,
+                       .download(eightBit))
+        XCTAssertEqual(services.banner(for: .generate, reason: .unsupportedMac).action, .none)
+    }
+
+    /// With a tier chosen in Settings, the banner's model is the one recommended for that tier, as in Settings → Models.
+    func testTheBannerNamesTheChosenTier() throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture, memory: 36 * (1 << 30))
+        let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
+        XCTAssertTrue(services.banner(for: .generate, reason: .noModel(recommended: eightBit)).message
+            .contains("recommended for this Mac"))
+
+        services.setChosenTier(.small)
+
+        let message = services.banner(for: .generate, reason: .noModel(recommended: eightBit)).message
+        XCTAssertTrue(message.contains("recommended for the chosen tier"), message)
+    }
+
     /// A check can't start while a model downloads (the downloader writes into the folder being hashed).
     func testCheckModelsWaitsForDownloads() async throws {
         let fixture = try makeFixture()

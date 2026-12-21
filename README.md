@@ -163,14 +163,15 @@ Settings (Command-comma) has two tabs.
 |---|---|---|
 | This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
-| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
 
 Other places and switches:
 
 - **History** is kept in `~/Library/Application Support/imagen/history.json` (the images themselves stay in the
-  output folder). A history file that can't be read is moved aside as `history.corrupt-<date>.json`, never deleted.
+  output folder). Copies of the reference images an image was made with are kept in
+  `~/Library/Application Support/imagen/references/` and deleted when their history item goes. A history file that can't be read is moved aside as `history.corrupt-<date>.json`, never deleted.
   If the history can't be written, the image is still saved and a note under it says where.
 - **`IMAGEN_MODELS_ROOT`** (an environment variable, for testing and development) names the models folder and wins
   over the setting.
@@ -226,7 +227,9 @@ pick its look in the **Style** menu between the text field and the Create button
 (see below). A progress bar shows while the image is made; **Cancel** (Esc) stops it. The finished
 image shows on the canvas with **Show in Finder** and **Edit this**, is saved in the output folder and appears in the
 history. If your Mac is short of free memory, a "Made smaller to fit free memory" note says the image was made at a
-smaller size or with a smaller model.
+smaller size or with a smaller model. A note like "Made at 1024 × 1024, the largest size for this model" says the
+model was used at the largest size imagen has measured for that work, below your Mac's usual size (for example with
+reference images and only the 8-bit model installed on a 64 GB Mac).
 
 **Use your own images.** In Generate Image, press **Add images…** (the photo button left of the text field) or drop
 image files on the prompt bar. Up to three images show as numbered thumbnails above the prompt; refer to them by
@@ -237,7 +240,9 @@ References are scaled to about half a megapixel each, and an image with referenc
 (1536 on Macs with 64 GB or more). Comic and Manga / anime styles leave out speech bubbles and captions when you use
 references. **Hard limit:** when a reference (or, in Edit, the opened image) shows a face, descriptions asking for
 nudity or sexual content are refused before anything runs, and anything sexualising minors is always refused; no
-setting turns this off. The references are kept with the history item, so **Use again** brings them back.
+setting turns this off. Descriptions are checked in English, Swedish, German, French and Spanish. The references are
+kept with the history item (as copies in `~/Library/Application Support/imagen/references/`, deleted when the item
+goes), so **Use again** brings them back.
 
 **Improve a prompt.** Type a short description and press **✨** at the right end of the text field (Command-I). The
 description is rewritten in place for the chosen style (lighting, composition, detail), keeping your subject, count,
@@ -257,8 +262,10 @@ Settings → Models also shows each model's licence (with a link). imagen never 
 
 **Why is a feature greyed out?** Each feature needs a model that supports it. When none of the installed models does,
 the feature's buttons and controls are greyed out (their tooltips say "… needs a model. Download one in Settings →
-Models."), and the banner names the model recommended for this Mac and its download size. On a Mac with less than
-16 GB of memory every feature stays off, and the banner says so.
+Models."), and the banner names the model recommended for this Mac (or for the tier chosen in Settings) and its
+download size. When model files are on this Mac but a check of them was cancelled, the banner offers **Check models**
+instead, which may turn the feature on without a download. On a Mac with less than 16 GB of memory every feature
+stays off, and the banner says so.
 
 **Open an image to edit.** Choose **Edit** in the sidebar and **Open an image…**, press Command-O, drop an image on
 the canvas, choose **Edit this** on a finished image
@@ -302,8 +309,10 @@ Nothing leaves your Mac. The only network traffic is downloading models from hug
 Download (in Settings → Models or the studio's banner), from revisions pinned in the app. Every model file is checked against its SHA-256 hash when downloaded and when a models
 folder is first used; re-checked if a file changes. There is no
 telemetry, no account and no token. Each saved PNG stores its prompt, style, model and seed in its metadata, so you
-can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. The threat model is
-in [SECURITY.md](SECURITY.md).
+can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. Reference images
+you use are kept as small copies (about half a megapixel) in `~/Library/Application Support/imagen/references/` so
+**Use again** works, and deleted when their history item goes. The threat model, including the content limits and
+what they don't catch, is in [SECURITY.md](SECURITY.md).
 
 ## Licence of the images
 
@@ -318,7 +327,6 @@ Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commerc
   character"), kept with the history item for **Use again**.
 - ✨ Improve prompt (Command-I) rewrites a short description for the chosen style, streaming in; Esc or Command-Z
   gives your own text back.
-
 - Settings → Models: a table of every model with what it's for, its features, size and recommended memory, and
   Download or Remove; this Mac's memory and the Tier menu sit above it. Features without a model are greyed out
   with a message saying which model turns them on, and a one-click Download.
@@ -340,9 +348,6 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Next, in no fixed order and without dates:
 
-- **Reference images:** add one or more pictures for the model to use, such as a face to put in a new scene.
-- **Prompt helper:** a small local model that turns a short idea into a detailed prompt and a negative prompt.
-- **An optional, less filtered text encoder**, downloaded only if you choose it.
 - **Milestone 2:** extend the canvas past the image edges, upscale, click an object to select it, and the
   Qwen-Image models for better lettering and instruction edits.
 

@@ -10,6 +10,26 @@ extension JobRunnerTests {
         (0..<count).map { JobRunnerTests.solid(width, height, red: 0, green: CGFloat($0) / 3, blue: 1) }
     }
 
+    /// Extra large tier, reference work: with no peak at 1536 the job makes 1024 and says it is the model's largest size,
+    /// not that memory was short.
+    func testAnUnmeasuredSizeIsTheLargestSizeNotAStepDown() async throws {
+        let fixture = try makeFixture(referenceSides: [512, 768, 1024])
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let recorder = Recorder()
+        let (runner, _) = makeRunner(fixture, engine: engine)
+
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "the cat from image 1",
+                                            references: references(1))) { recorder.record($0) }
+
+        XCTAssertTrue(recorder.events.contains(.largestSize(side: 1024)), "\(recorder.events)")
+        XCTAssertFalse(recorder.events.contains { if case .steppedDown = $0 { return true } else { return false } })
+        let sent = await engine.requests
+        XCTAssertEqual(sent.map { [$0.width, $0.height] }, [[1024, 1024]])
+        let releases = await engine.releases
+        XCTAssertEqual(releases, 0, "not a memory shortage, so the loaded model stays")
+    }
+
     func testReferencesReachTheEngineScaledAndAsTheirOwnWorkKind() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
