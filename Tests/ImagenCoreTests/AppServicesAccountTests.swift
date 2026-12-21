@@ -154,7 +154,7 @@ extension AppServicesTests {
         try services.download(gated)
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
         XCTAssertEqual(services.downloadFailure(for: gated),
-                       "imagen couldn't read your Hugging Face token. Sign in again in Settings → General.")
+                       "Hugging Face didn't accept your token, or imagen couldn't read it. Sign in again in Settings → General.")
         try await waitFor({ services.account.status == .signedOut }, timeout: .seconds(5))
         XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
         XCTAssertEqual(services.banner(for: .generate, reason: .noModel(recommended: gated)).action, .signIn)
@@ -170,5 +170,29 @@ extension AppServicesTests {
         XCTAssertTrue(services.banner(for: .generate, reason: .noModel(recommended: fixture.catalog.variants[0]))
             .offersModelsSettings)
         XCTAssertFalse(services.banner(for: .generate, reason: .unsupportedMac).offersModelsSettings)
+    }
+
+    /// A token Hugging Face no longer accepts (revoked): the download asks to sign in again, and the account shows
+    /// signed out until a new token is saved, even though the old one is still stored.
+    func testARejectedTokenTurnsTheAccountToSignIn() async throws {
+        let (fixture, gated) = try gatedFixture()
+        StubProtocol.reset { _ in .body(status: 401, data: Data()) }
+        let account = try await signedInAccount()
+        let services = makeServices(fixture, account: account)
+        try services.download(gated)
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertEqual(services.downloadFailure(for: gated),
+                       "Hugging Face didn't accept your token, or imagen couldn't read it. Sign in again in Settings → "
+                           + "General.")
+        try await waitFor({ account.status == .signedOut }, timeout: .seconds(5))
+        await account.refresh()
+        XCTAssertEqual(account.status, .signedOut, "a refused token stays refused until a new one is saved")
+        XCTAssertEqual(account.statusText, "Hugging Face didn't accept the saved token. Paste a new one and press Save.")
+        XCTAssertEqual(services.modelRows.first { $0.id == gated.id }?.action, .needsAccount)
+        XCTAssertEqual(services.banner(for: .generate, reason: .noModel(recommended: gated)).action, .signIn)
+
+        let message = await account.save(Self.accountToken)
+        XCTAssertEqual(message, "Couldn't check the token now.")
+        XCTAssertEqual(account.status, .signedIn(name: nil))
     }
 }

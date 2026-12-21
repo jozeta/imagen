@@ -11,8 +11,8 @@ public enum DownloadError: Error, Equatable {
     /// Hugging Face refused a model marked "Needs account" (401/403): the user isn't signed in, or hasn't accepted
     /// the model's terms on its page. Never carries the token.
     case needsAccess(repo: String)
-    /// Hugging Face refused a model marked "Needs account" and no token could be read for it (signed out meanwhile, or
-    /// an unreadable Keychain): the user should sign in again.
+    /// Hugging Face refused a model marked "Needs account" because no token could be read for it (signed out meanwhile,
+    /// an unreadable Keychain) or it didn't accept the token sent (401: revoked or expired): sign in again.
     case needsSignIn
 }
 
@@ -243,11 +243,12 @@ public actor ModelDownloader {
         }
     }
 
-    /// What a 401/403 means: for a model marked "Needs account", answered by huggingface.co itself, either its terms
-    /// aren't accepted (a token was sent) or no token could be read (sign in again); anything else is a bad status.
+    /// What a 401/403 means for a model marked "Needs account", answered by huggingface.co itself: no token could be
+    /// read, or a 401 to the token sent (Hugging Face didn't accept it), means sign in again; a 403 to a token means its
+    /// terms aren't accepted. Anything else is a bad status.
     private static func error(for refusal: HTTPRefusal, access: Access, repo: String) -> DownloadError {
         guard access.gated, refusal.fromHuggingFace else { return .badStatus(refusal.status) }
-        return access.token == nil ? .needsSignIn : .needsAccess(repo: repo)
+        return access.token == nil || refusal.status == 401 ? .needsSignIn : .needsAccess(repo: repo)
     }
 
     /// The file's pinned request: no cookies, a `Range` when resuming from `offset`, and the token only for a model

@@ -86,9 +86,11 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
     `https://huggingface.co` itself on the default port. A redirect keeps it only when it stays there (a cache path, a
     renamed repository) and strips it, and any cookie, for every other host, including the `*.hf.co` file CDN. Remove stops every download of such a model that is running (public models'
     downloads go on, they never carried the token). Ungated
-    downloads never carry it. A 401/403 from huggingface.co on such a download says to accept the model's terms (with a
-    button that opens `https://huggingface.co/<repo>`, the repo name checked to be `<owner>/<name>` of letters, digits,
-    `-`, `_` and `.`, only when the user clicks it), or, when no token could be read, to sign in again; a 401/403 from
+    downloads never carry it. On such a download, a 403 from huggingface.co to the token says to accept the model's
+    terms (with a button that opens `https://huggingface.co/<repo>`, the repo name checked to be `<owner>/<name>` of
+    letters, digits, `-`, `_` and `.`, only when the user clicks it); a 401 to the token (revoked or expired), or any
+    refusal when no token could be read, says to sign in again, and the account then shows signed out until a new
+    token is saved (the refused one stays stored until then, and is not sent anywhere else); a 401/403 from
     the CDN is an ordinary failed download.
   - It is never written to the settings, history, files, logs or error messages, and no description of the types
     holding it shows it.

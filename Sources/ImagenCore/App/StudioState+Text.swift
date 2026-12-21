@@ -64,7 +64,8 @@ public extension StudioState {
             // Disk sizes in GB as Finder counts them (decimal).
             return "Not enough disk space: the model needs \(gigabytes(needed, unit: gigabyte)) GB."
         case .needsSignIn:
-            return "imagen couldn't read your Hugging Face token. Sign in again in Settings → General."
+            return "Hugging Face didn't accept your token, or imagen couldn't read it. Sign in again in Settings → "
+                + "General."
         case .needsAccess:
             return "This model needs you to accept its terms on Hugging Face. Open the model page, accept, then try "
                 + "again."

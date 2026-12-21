@@ -274,8 +274,8 @@ public enum SettingsError: Error, Equatable, Sendable {
             downloadFailures[variant.id] = StudioState.message(for: error)
         case let error as DownloadError:
             downloadFailures[variant.id] = StudioState.message(for: error)
-            // No token could be read: read the store again so Settings and the banner offer signing in.
-            if error == .needsSignIn { Task { await account.refresh() } }
+            // The token couldn't be read or wasn't accepted: Settings and the banner offer signing in again.
+            if error == .needsSignIn { account.tokenRefused() }
             if case let .needsAccess(repo) = error { modelPages[variant.id] = ModelDownloader.modelPage(repo: repo) }
         default:
             downloadFailures[variant.id] = StudioState.message(for: .network(""))

@@ -37,6 +37,9 @@ import Observation
     @ObservationIgnored private let check: Check
     /// Bumped by every Save and Remove; a check or read from an older generation is dropped.
     @ObservationIgnored private var generation = 0
+    /// A download found the stored token unusable (Hugging Face refused it, or it couldn't be read): signed out until
+    /// the next Save or Remove, whatever the store holds.
+    @ObservationIgnored private var refused = false
     /// Bumped after every write to the store; a read that started before one is dropped.
     @ObservationIgnored private var writes = 0
     @ObservationIgnored private let queue = DispatchQueue(label: "io.github.jozeta.imagen.token-store", qos: .userInitiated)
@@ -66,6 +69,7 @@ import Observation
     public var statusText: String {
         switch status {
         case .unknown: return "Looking for a saved token…"
+        case .signedOut where refused: return "Hugging Face didn't accept the saved token. Paste a new one and press Save."
         case .signedOut: return "Not signed in. Only needed for models marked 'Needs account'."
         case let .signedIn(name?): return "Signed in as \(name)"
         case .signedIn(nil): return "Signed in"
@@ -77,11 +81,18 @@ import Observation
         let started = (generation, writes)
         let stored = await isStored()
         guard started == (generation, writes) else { return }
-        if !stored {
+        if !stored || refused {
             status = .signedOut
         } else if !isSignedIn {
             status = .signedIn(name: nil)
         }
+    }
+
+    /// A download of a model marked "Needs account" was refused for the token (`DownloadError.needsSignIn`): shows
+    /// signed out, so Settings and the banner ask for a new token, until the next Save or Remove.
+    public func tokenRefused() {
+        refused = true
+        status = .signedOut
     }
 
     /// Validates the text, checks it with Hugging Face and saves it. Returns the message to show, nil when it worked
@@ -90,6 +101,7 @@ import Observation
     public func save(_ text: String) async -> String? {
         guard let token = try? HuggingFaceToken(validating: text) else { return Self.malformedMessage }
         generation += 1
+        refused = false
         let mine = generation
         isChecking = true
         let result = await check(token)
@@ -109,6 +121,7 @@ import Observation
     /// Deletes the stored token, and drops a check still running. Returns the message to show, nil when it worked.
     public func remove() async -> String? {
         generation += 1
+        refused = false
         let mine = generation
         isChecking = false
         let store = store

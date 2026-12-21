@@ -169,6 +169,15 @@ private struct ModelRowView: View {
     private typealias Column = ModelTableView.Column
 
     var body: some View {
+        VStack(alignment: .leading, spacing: LadaGlass.Spacing.xs) {
+            cells
+            failureLine
+        }
+        .padding(.vertical, LadaGlass.Spacing.s)
+    }
+
+    /// The row's cells (one VoiceOver element) and its action button.
+    private var cells: some View {
         HStack(alignment: .top, spacing: LadaGlass.Spacing.m) {
             HStack(alignment: .top, spacing: LadaGlass.Spacing.m) {
                 nameCell
@@ -191,7 +200,31 @@ private struct ModelRowView: View {
             action
                 .frame(width: Column.action, alignment: .leading)
         }
-        .padding(.vertical, LadaGlass.Spacing.s)
+    }
+
+    /// Why the last download failed, with Open model page when the model's terms need accepting: under the cells and
+    /// outside their combined VoiceOver element, so VoiceOver reads the text and reaches the button.
+    @ViewBuilder private var failureLine: some View {
+        let failure = services.downloadFailure(for: row.variant)
+        let page = services.modelPage(for: row.variant)
+        if failure != nil || page != nil {
+            HStack(alignment: .center, spacing: LadaGlass.Spacing.m) {
+                if let failure {
+                    Text(failure)
+                        .font(LadaGlass.Typography.label)
+                        .foregroundStyle(LadaGlass.Colors.badText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("\(row.variant.displayName): \(failure)")
+                }
+                if let page {
+                    Button("Open model page") { NSWorkspace.shared.open(page) }
+                        .buttonStyle(.lg(.secondary))
+                        .help(page.absoluteString)
+                        .accessibilityLabel("Open the Hugging Face page of \(row.variant.displayName)")
+                        .accessibilityHint("Accept the model's terms there, then download it again")
+                }
+            }
+        }
     }
 
     private var nameCell: some View {
@@ -214,19 +247,6 @@ private struct ModelRowView: View {
                 Link("\(row.variant.licence) licence", destination: row.variant.licenceURL)
                     .font(LadaGlass.Typography.label)
                     .help(row.variant.licenceURL.absoluteString)
-            }
-            if let failure = services.downloadFailure(for: row.variant) {
-                Text(failure)
-                    .font(LadaGlass.Typography.label)
-                    .foregroundStyle(LadaGlass.Colors.badText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let page = services.modelPage(for: row.variant) {
-                Button("Open model page") { NSWorkspace.shared.open(page) }
-                    .buttonStyle(.lg(.secondary))
-                    .help(page.absoluteString)
-                    .accessibilityLabel("Open the Hugging Face page of \(row.variant.displayName)")
-                    .accessibilityHint("Accept the model's terms there, then download it again")
             }
         }
     }
@@ -291,6 +311,7 @@ private struct ModelRowView: View {
         parts.append("\(row.variant.licence) licence")
         if case .remove = row.action { parts.append("Installed") }
         if case .check = row.action { parts.append("On this Mac, not checked yet") }
+        if let failure = services.downloadFailure(for: row.variant) { parts.append("Download failed: \(failure)") }
         return parts.joined(separator: ". ")
     }
 }

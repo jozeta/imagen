@@ -90,7 +90,7 @@ extension ModelDownloaderTests {
 
     @MainActor func testTheSignInAgainMessage() {
         XCTAssertEqual(StudioState.message(for: DownloadError.needsSignIn),
-                       "imagen couldn't read your Hugging Face token. Sign in again in Settings → General.")
+                       "Hugging Face didn't accept your token, or imagen couldn't read it. Sign in again in Settings → General.")
     }
 
     func testTheDefaultSessionKeepsNothing() {
@@ -166,6 +166,23 @@ extension ModelDownloaderTests {
         for url in ["https://cdn.hf.co/x", "https://cdn-lfs.huggingface.co/x", "http://huggingface.co/x",
                     "https://huggingface.co.evil.example/x", "https://huggingface.co:8443/x"] {
             XCTAssertFalse(ModelDownloader.mayCarryToken(URL(string: url)!), url)
+        }
+    }
+
+    func testARejectedTokenAsksToSignInAgainAndMissingTermsAskToAccept() async throws {
+        StubProtocol.reset { _ in .body(status: 401, data: Data()) }
+        do {
+            try await downloadWithToken("gated", token: Self.fakeToken)
+            XCTFail("expected needsSignIn")
+        } catch {
+            XCTAssertEqual(error as? DownloadError, .needsSignIn, "401 with a token: Hugging Face didn't accept it")
+        }
+        StubProtocol.reset { _ in .body(status: 403, data: Data()) }
+        do {
+            try await downloadWithToken("gated", token: Self.fakeToken)
+            XCTFail("expected needsAccess")
+        } catch {
+            XCTAssertEqual(error as? DownloadError, .needsAccess(repo: "org/repo"), "403 with a token: terms not accepted")
         }
     }
 }
