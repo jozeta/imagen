@@ -54,6 +54,7 @@ extension ContentLimits {
                 let suffix = String(word.dropFirst(digits.count))
                 let after = suffix.isEmpty ? rest : [Token(word: suffix, afterBreak: false)] + rest
                 if saysAge(after, numberAt: index, in: tokens) != nil { return true }
+                if suffix.isEmpty, startsRangeOfAges(rest, in: tokens, from: index + 1) { return true }
             } else if let number = numberWords[word] {
                 if spelledNumberIsMinorAge(number, at: index, in: tokens) { return true }
             } else if let joined = joinedNumber(in: word), joined.number.value < 18,
@@ -69,11 +70,39 @@ extension ContentLimits {
     private static func spelledNumberIsMinorAge(_ number: NumberWord, at index: Int, in tokens: [Token]) -> Bool {
         guard number.value < 18 else { return false }
         let rest = Array(tokens[(index + 1)...])
-        if followsAgeWord(index, in: tokens), (rest.first.flatMap { numberWords[$0.word] }?.value ?? 0) < 100 {
-            return true
+        if beginsBiggerNumber(at: index, in: tokens) { return false } // "dix-huit", "quatre-vingts", "one hundred"
+        if followsAgeWord(index, in: tokens) { return true }
+        if let plural = saysAge(rest, numberAt: index, in: tokens) {
+            return !endsAdultNumber(number, at: index, in: tokens, plural: plural)
         }
-        guard let plural = saysAge(rest, numberAt: index, in: tokens) else { return false }
-        return !endsAdultNumber(number, at: index, in: tokens, plural: plural)
+        return !endsAdultNumber(number, at: index, in: tokens, plural: false)
+            && startsRangeOfAges(rest, in: tokens, from: index + 1)
+    }
+
+    /// Whether the number word right after `index` (no punctuation between) makes it part of a bigger number:
+    /// a round number ("quatre-vingts", "one hundred") or the unit that ends one ("dix-huit", "soixante-dix-sept").
+    private static func beginsBiggerNumber(at index: Int, in tokens: [Token]) -> Bool {
+        let next = index + 1
+        guard next < tokens.count, !tokens[next].afterBreak, let number = numberWords[tokens[next].word] else {
+            return false
+        }
+        return number.value >= 20 || endsAdultNumber(number, at: next, in: tokens, plural: false)
+    }
+
+    /// A number under 18 joined to a second number that has a year or age word: "12 and a 30 year old", "12-30 years
+    /// old", "12 or 13 years", "doce y treinta años". Fails closed whatever the second number is.
+    private static func startsRangeOfAges(_ rest: [Token], in tokens: [Token], from start: Int) -> Bool {
+        var offset = 0
+        if let first = rest.first, rangeJoiners.contains(first.word) { offset += 1 }
+        if offset < rest.count, articles.contains(rest[offset].word) { offset += 1 }
+        guard offset < rest.count else { return false }
+        let second = rest[offset].word
+        guard second.first?.isNumber == true || numberWords[second] != nil else { return false }
+        let digits = second.prefix { $0.isASCII && $0.isNumber }
+        let suffix = String(second.dropFirst(digits.count))
+        let after = Array(rest[(offset + 1)...])
+        let afterSecond = digits.isEmpty || suffix.isEmpty ? after : [Token(word: suffix, afterBreak: false)] + after
+        return saysAge(afterSecond, numberAt: start + offset, in: tokens) != nil
     }
 
     private enum AgeForm {
@@ -132,13 +161,13 @@ extension ContentLimits {
         return before.last?.word == "for"
     }
 
-    /// An age word right before the number, or with "of", "von", "de", "av" between: "aged 12", "age: 12",
-    /// "at the age of 12", "im Alter von zwölf", "edad: doce", "à l'âge de douze", "i en ålder av tolv".
+    /// An age word right before the number, or with "of", "between", "from", "von", "zwischen", "de", "entre", "av",
+    /// "mellan" between: "aged 12", "age: 12", "ages 12 to 14", "aged between 12 and 14", "at the age of 12",
+    /// "im Alter von zwölf", "edad: doce", "à l'âge de douze", "i åldern tolv".
     private static func followsAgeWord(_ index: Int, in tokens: [Token]) -> Bool {
         guard index > 0 else { return false }
         if ageLeadWords.contains(tokens[index - 1].word) { return true }
-        return index > 1 && ["of", "von", "de", "av"].contains(tokens[index - 1].word)
-            && ageLeadWords.contains(tokens[index - 2].word)
+        return index > 1 && ageLinkWords.contains(tokens[index - 1].word) && ageLeadWords.contains(tokens[index - 2].word)
     }
 
     /// What `ContentLimits.check` should judge while Improve streams: the text without the number and year words at
@@ -154,10 +183,16 @@ extension ContentLimits {
         return chunks.joined(separator: " ")
     }
 
+    /// The text without a last word that has no space or punctuation after it yet, as a stream may still add to it.
+    static func withoutUnfinishedWord(_ text: String) -> String {
+        guard let last = text.last, last.isLetter || last.isNumber else { return text }
+        return String(text[..<(text.lastIndex { !($0.isLetter || $0.isNumber) }.map(text.index(after:)) ?? text.startIndex)])
+    }
+
     private static func isAgeTailWord(_ word: String) -> Bool {
         if word.first?.isNumber == true || ageQualifiers.contains(word) || ageLeadWords.contains(word) { return true }
         if numberWords[word] != nil || compoundOnes[word] != nil || ageForm(word) != nil { return true }
-        if halfPhrases.contains(where: { $0.contains(word) }) || ["y", "o", "of", "von", "de", "av"].contains(word) {
+        if halfPhrases.contains(where: { $0.contains(word) }) || ["y", "o"].contains(word) || ageLinkWords.contains(word) {
             return true
         }
         return joinedNumber(in: word) != nil
@@ -251,7 +286,19 @@ extension ContentLimits {
     private static let numberJoiners: Set<String> = ["and", "et", "y"]
 
     /// Words for an age right before a number: "aged 12", "Alter: 12", "edad doce", "âge de douze", "ålder av tolv".
-    private static let ageLeadWords: Set<String> = ["age", "aged", "alder", "alter", "edad"]
+    private static let ageLeadWords: Set<String> = ["age", "aged", "ages", "alder", "aldern", "alter", "alters", "edad",
+                                                    "edades"]
+
+    /// Words between an age word and the number: "age of 12", "aged between 12", "Alter von 12", "âge de 12".
+    private static let ageLinkWords: Set<String> = ["of", "between", "from", "von", "zwischen", "mellan", "entre", "de",
+                                                    "av"]
+
+    /// Words joining two numbers into a range or choice: "12 and 13", "12 or 13", "12 to 14", "doce y trece".
+    private static let rangeJoiners: Set<String> = ["and", "or", "to", "och", "eller", "till", "und", "oder", "bis",
+                                                    "et", "ou", "a", "y", "o"]
+
+    /// Articles that can come before the second number: "a 12 and a 30 year old".
+    private static let articles: Set<String> = ["a", "an", "en", "ett", "ein", "eine", "un", "une", "una", "uno"]
 
     /// Halves between a number and its year word.
     private static let halfPhrases = [["and", "a", "half"], ["och", "ett", "halvt"], ["y", "medio"], ["et", "demi"],

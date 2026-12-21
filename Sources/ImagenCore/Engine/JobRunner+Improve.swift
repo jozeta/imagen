@@ -69,17 +69,20 @@ extension JobRunner {
         { partial in
             // Once refused, nothing more is shown, even from an encoder that keeps streaming after a false.
             if refusal.withLock({ $0 }) != nil { return false }
-            if case let .refused(reason) = ContentLimits.check(prompt: partial, referencesHaveFace: hasFace) {
+            // A last word with nothing after it may be unfinished ("sed" of "sedan"): it is neither judged nor shown
+            // until the next chunk. The final answer is judged whole.
+            let finished = ContentLimits.withoutUnfinishedWord(partial)
+            if case let .refused(reason) = ContentLimits.check(prompt: finished, referencesHaveFace: hasFace) {
                 // A number and year word at the very end ("carved 12 years") may yet be "12 years ago": show the text
-                // before them if that passes, and judge them with the next words. The final answer is judged whole.
-                let held = ContentLimits.withoutTrailingAgeWords(partial)
-                if held != partial, ContentLimits.check(prompt: held, referencesHaveFace: hasFace) == .allowed {
+                // before them if that passes, and judge them with the next words.
+                let held = ContentLimits.withoutTrailingAgeWords(finished)
+                if held != finished, ContentLimits.check(prompt: held, referencesHaveFace: hasFace) == .allowed {
                     return onText(held)
                 }
                 refusal.withLock { $0 = $0 ?? reason }
                 return false
             }
-            return onText(partial)
+            return onText(finished)
         }
     }
 }

@@ -107,11 +107,15 @@ public enum ContentLimits {
         folded(text).components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
     }
 
-    /// The text as it is matched: compatibility forms folded (NFKC, so full-width "１２" is "12"), every decimal digit
-    /// as an ASCII one ("١٢" is "12"), then case, diacritics and width folded.
+    /// The text as it is matched: invisible characters removed, compatibility forms folded (NFKC, so full-width "１２"
+    /// is "12"), every decimal digit as an ASCII one ("١٢" is "12"), then case, diacritics and width folded.
     static func folded(_ text: String) -> String {
         var scalars = String.UnicodeScalarView()
-        for scalar in text.precomposedStringWithCompatibilityMapping.unicodeScalars {
+        // Invisible characters (soft hyphen, zero-width space, joiners) go first: "nu\u{00AD}de" is "nude".
+        let visible = String(String.UnicodeScalarView(text.unicodeScalars.filter {
+            !$0.properties.isDefaultIgnorableCodePoint
+        }))
+        for scalar in visible.precomposedStringWithCompatibilityMapping.unicodeScalars {
             if scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue,
                let digit = Unicode.Scalar(48 + Int(value)) {
                 scalars.append(digit)

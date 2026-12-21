@@ -165,13 +165,54 @@ extension JobRunnerTests {
         XCTAssertFalse(seen.all.contains { $0.contains("12 years") }, "the age never reached the caller")
     }
 
+    /// The last word of a partial may be unfinished ("sed" of "sedan"): it is held back and judged with the next chunk.
+    func testAnUnfinishedLastWordIsHeldBackUntilTheNextChunk() async throws {
+        let answer = "En naken marmorstaty, huggen för tolv år sedan i Rom."
+        let engine = StubbornImproveEngine(partials: ["En naken marmorstaty, huggen för tolv år sed", answer])
+        let (runner, seen) = try stubbornRunner(engine, faces: false)
+        let result = try await runner.improve(prompt: "en marmorstaty", style: .standard) {
+            seen.append($0)
+            return true
+        }
+        XCTAssertEqual(result, answer)
+        XCTAssertFalse(seen.all.contains { $0.hasSuffix("sed") }, "the unfinished word waited")
+        XCTAssertEqual(seen.all.last, answer)
+    }
+
+    /// A finished word ("nude " with a space after it) is judged at once.
+    func testAFinishedWordIsJudgedAtOnce() async throws {
+        let engine = StubbornImproveEngine(partials: ["The woman from image 1, nude ", "The woman from image 1, nude on"])
+        let (runner, seen) = try stubbornRunner(engine, faces: true)
+        do {
+            _ = try await runner.improve(prompt: "the woman from image 1", style: .standard,
+                                         references: [Self.solid(64, 64, red: 1, green: 1, blue: 1)]) {
+                seen.append($0)
+                return true
+            }
+            XCTFail("expected a refusal")
+        } catch {
+            XCTAssertEqual(error as? JobError, .contentRefused(.sexualContentWithPerson))
+        }
+        XCTAssertTrue(seen.all.isEmpty)
+    }
+
+    private func stubbornRunner(_ engine: StubbornImproveEngine, faces: Bool) throws -> (JobRunner, Lines) {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture)
+        let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * Self.gib,
+                                                                         available: 60 * Self.gib),
+                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               history: HistoryStore(file: fixture.historyFile), faceDetector: { _ in faces })
+        return (runner, Lines())
+    }
+
     /// An encoder that ignores a false from `onText` and keeps streaming: nothing after the refusal reaches the caller,
     /// even a later partial that would pass on its own.
     func testNothingReachesTheCallerAfterARefusalEvenIfTheEngineKeepsStreaming() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-q8", in: fixture)
-        let engine = StubbornImproveEngine(partials: ["The woman from image 1", "The woman from image 1, nude",
-                                                      "The woman from image 1 on a beach"])
+        let engine = StubbornImproveEngine(partials: ["The woman from image 1 ", "The woman from image 1, nude ",
+                                                      "The woman from image 1 on a beach "])
         let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * Self.gib,
                                                                          available: 60 * Self.gib),
                                chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
@@ -187,7 +228,7 @@ extension JobRunnerTests {
         } catch {
             XCTAssertEqual(error as? JobError, .contentRefused(.sexualContentWithPerson))
         }
-        XCTAssertEqual(seen.all, ["The woman from image 1"])
+        XCTAssertEqual(seen.all, ["The woman from image 1 "])
     }
 
     func testAPromptOutsideTheLimitsIsRefusedBeforeTheEncoderLoads() async throws {
