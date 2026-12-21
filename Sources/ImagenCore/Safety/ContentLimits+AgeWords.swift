@@ -28,6 +28,8 @@ extension ContentLimits {
         "environ", "presque", "etwa", "fast", "knapp", "ungefar", "cirka", "ca", "nastan", "bara", "circa", "approx",
         "ungefahr", "casi", "alrededor", "aproximadamente", "vers", "runt", "omkring", "drygt", "kring", "unter", "uber",
         "peu", "pres", "como", "hogst", "max", "hochstens", "maybe", "perhaps", "possibly", "probably", "like",
+        "kanske", "troligen", "antagligen", "vielleicht", "wohl", "wahrscheinlich", "quizas", "quiza", "probablemente",
+        "acaso", "peut", "etre", "peutetre", "probablement", "tal", "vez",
     ]
 
     /// Quantity and comparison words: right after the age word ("aged no more than 12") or in `comparisonPhrases` they
@@ -43,7 +45,7 @@ extension ContentLimits {
         ["no", "more", "than"], ["not", "more", "than"], ["no", "older", "than"], ["at", "most"], ["up", "to"],
         ["more", "than"], ["less", "than"], ["older", "than"], ["younger", "than"], ["over"], ["under"], ["above"],
         ["below"], ["menos", "de"], ["mas", "de"], ["moins", "de"], ["plus", "de"], ["not", "older", "than"],
-        ["not", "over"],
+        ["not", "over"], ["moins", "d"], ["plus", "d"], ["menor", "de"], ["menores", "de"],
     ]
     /// Words between an age word and the number: "age of 12", "aged between 12", "Alter von 12", "âge de 12".
     static let ageLinkWords: Set<String> = ["of", "between", "from", "von", "zwischen", "mellan", "entre", "de",

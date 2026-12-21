@@ -192,7 +192,7 @@ extension ContentLimits {
     /// "ages 18, 16 and 12", "aged about 12", "edad de unos doce".
     private static func followsAgeWord(_ index: Int, in tokens: [Token]) -> Bool {
         var position = index - 1
-        var sawCommonWord = false
+        var commonWordAt: Int? // the earliest common word since the last number
         while position >= 0 {
             if isAgeLead(at: position, in: tokens) { return true }
             guard index - position <= 60 else {
@@ -201,9 +201,13 @@ extension ContentLimits {
             }
             let word = tokens[position].word
             if isNumber(word) {
-                // A common word after a number in the list ends it only with a comma or full stop after that number
-                // ("25 or older, 3"); without one the list goes on ("19 or maybe 13", "30 or younger than about 12").
-                if sawCommonWord, tokens[(position + 1)...index].contains(where: \.afterPause) { return false }
+                // A common word after a number in the list ends it only with a comma or full stop between that number
+                // and the word after the common word ("25 or older, 3", "32, no 2"); without one the list goes on
+                // ("19 or younger 12"). Commas further along the list don't count ("18, 19 or younger 12").
+                if let common = commonWordAt {
+                    if tokens[(position + 1)...min(common + 1, index)].contains(where: \.afterPause) { return false }
+                    commonWordAt = nil
+                }
                 position -= 1
                 continue
             }
@@ -212,7 +216,7 @@ extension ContentLimits {
                 continue
             }
             if commonApproximateWords.contains(word) {
-                sawCommonWord = true
+                commonWordAt = position
             } else if !(rangeJoiners.contains(word) || ageLinkWords.contains(word) || approximateWords.contains(word)) {
                 return false
             }
