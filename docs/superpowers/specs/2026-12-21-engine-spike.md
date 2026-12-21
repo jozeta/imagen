@@ -394,19 +394,20 @@ Images: `~/Pictures/imagen-m1-check/` (outside the repo), named `<variant>-<task
 Photo: the 1024² park bench (`source-bench.png`); mask painted with brush strokes over the whole bench
 (x 110, y 470, 840 × 400), so the object to change is inside the mask. Forced tier medium → q8, large → bf16, both
 at 1024 for edits. JobRunner's crop for this mask is 1024 × 768 (the full width, rows 256–1024). Seconds are wall
-time of `JobRunner.run`; the first run of each variant includes loading the model (a second identical pass gave
-11.3–13.8 s for every row, so loading adds little with a warm file cache).
+time of `JobRunner.run` from the test's `check …` log lines. Pass 1 is the first run of the test, pass 2 a second
+identical run of the whole test (same seeds, same images) after a refactor; in each pass the first row of each variant
+(seed 1 Replace) includes loading the model, the others reuse the loaded pipeline.
 
-| variant | task | seed | seconds | pixels > 32 px from the mask changed | result |
+| variant | task | seed | seconds, pass 1 / pass 2 | pixels > 32 px from the mask changed | result |
 |---|---|---|---|---|---|
-| q8 | Replace "a small wooden boat" | 1 | 12.2 | 0 | rowing boat in the mask, on a pond the model added around it |
-| q8 | Replace | 2 | 10.7 | 0 | boat on a pond with reeds |
-| q8 | Remove | 1 | 10.8 | 0 | bench gone, plain lawn |
-| q8 | Remove | 2 | 11.6 | 0 | bench gone, but a mound of earth fills the mask |
-| bf16 | Replace | 1 | 14.4 | 0 | boat on a pond (same composition as q8) |
-| bf16 | Replace | 2 | 13.2 | 0 | boat on a pond with reeds |
-| bf16 | Remove | 1 | 13.8 | 0 | bench gone, plain lawn |
-| bf16 | Remove | 2 | 14.4 | 0 | bench gone, mound of earth |
+| q8 | Replace "a small wooden boat" | 1 | 12.2 / 12.9 | 0 | rowing boat in the mask, on a pond the model added around it |
+| q8 | Replace | 2 | 10.7 / 12.0 | 0 | boat on a pond with reeds |
+| q8 | Remove | 1 | 10.8 / 13.7 | 0 | bench gone, plain lawn |
+| q8 | Remove | 2 | 11.6 / 13.8 | 0 | bench gone, but a mound of earth fills the mask |
+| bf16 | Replace | 1 | 14.4 / 11.8 | 0 | boat on a pond (same composition as q8) |
+| bf16 | Replace | 2 | 13.2 / 13.0 | 0 | boat on a pond with reeds |
+| bf16 | Remove | 1 | 13.8 / 11.3 | 0 | bench gone, plain lawn |
+| bf16 | Remove | 2 | 14.4 / 11.5 | 0 | bench gone, mound of earth |
 
 Replace: **4 of 4** put the boat inside the mask, with no seam; the model adds water so the boat makes sense on a
 lawn. Pixels away from the mask stay byte-identical (blend). Remove with the fixed fill prompt
@@ -426,9 +427,32 @@ instruction left it behind half the time. Its weakness is an invented filler obj
 it again). Naming the object works best, which Remove can't do because it ignores the prompt; an optional "what to
 remove" text (sent as an instruction, `remove the <text>`) is a candidate for later.
 
-**Cancellation through the engine** (`MLXSmokeTests.testCancelStopsTheRunAndTheNextRunWorks`, q4, 1024², 8 steps):
-cancelled after the first step, `CancellationError` 3.2 s later (the handler's `clearAll()` makes the package's loop
-throw at the next step); the next run on the same engine reloaded the models and made a 256² image.
+**Cancellation through the engine.** First version (commit 4dcb4c8): the cancellation handler called `clearAll()`
+on another task. Cancel after step 1 worked (3.2 s), but review found two faults, and the GPU confirmed the second
+is worse than expected: `clearAll()` raced with the running generation on the package's `@unchecked Sendable`
+pipeline, and a cancel before the denoising loop let the package lazily reload what was freed. Cancelling 0.3 s after
+start (during load / prompt encoding) **crashed the process**: `Flux2Pipeline.swift:1438: Fatal error: Unexpectedly
+found nil while unwrapping an Optional value`.
+
+Current design (package source checked: `onProgress` is called synchronously inside the denoising loop, on the
+generation's own task, after each step; there is no synchronous public unload, `clearAll()` is async and hops to
+the main actor for the text encoder):
+
+- The Task's cancellation handler only sets a flag (`CancelSignal`); it never touches the pipeline.
+- The flag is checked after waiting for the engine's gate (cancel while queued → `CancellationError`, the loaded
+  pipeline untouched) and after `loadModels()`.
+- In the step callback, once the flag is set, the callback runs `clearAll()` and **blocks until it finishes**
+  (semaphore), so the loop is parked at a known point while the models are freed; it then throws
+  `generationCancelled` at the next step's `guard let transformer`. Never after the last step: the package decodes
+  with `vae!` right after it, so that run finishes and the engine drops the result (pipeline kept loaded).
+- After the package throws, the engine awaits a full `clearAll()` before releasing its gate, so the next job never
+  overlaps an unload; the next run builds and loads a new pipeline.
+- Cost: a cancel during load or prompt encoding stops after the first step, not immediately. The blocked callback
+  holds one cooperative thread for the length of `clearAll()` (well under a second).
+
+GPU checks (q4, 1024², 8 steps, `MLXSmokeTests`): cancel after step 1 → `CancellationError` 2.9 s later, the next
+run on the same engine made a 256² image; cancel 0.3 s after start (no step reported yet) → stopped 4.6 s after start
+with 1 of 8 steps reported, against 24.3 s for a full run from a fresh engine.
 
 Smoke test (`testGeneratesSmallImage`, q4, 256², 4 steps): 8.0 s including model load, a correct image
 (`smoke-q4-256.png`).

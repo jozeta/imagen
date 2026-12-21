@@ -23,14 +23,15 @@ final class FakeFactory: @unchecked Sendable { // guarded by `lock`
     private var storedMade: [PipelineSetup] = []
     private var storedPipelines: [FakePipeline] = []
     private var storedFailure: Error?
-    private var storedWaitForUnload: Bool
     let stepDelay: Duration
+    /// Closed: every run waits in its "loading" phase (before step 1) until the test opens it.
+    let loading = Gate()
     let outputSize: (Int, Int)?
     let activity = Activity()
 
-    init(waitForUnload: Bool = false, stepDelay: Duration = .zero, outputSize: (Int, Int)? = nil,
+    init(loadingOpen: Bool = true, stepDelay: Duration = .zero, outputSize: (Int, Int)? = nil,
          failure: Error? = nil) {
-        storedWaitForUnload = waitForUnload
+        if loadingOpen { loading.open() }
         self.stepDelay = stepDelay
         self.outputSize = outputSize
         storedFailure = failure
@@ -42,10 +43,6 @@ final class FakeFactory: @unchecked Sendable { // guarded by `lock`
     var failure: Error? {
         get { lock.withLock { storedFailure } }
         set { lock.withLock { storedFailure = newValue } }
-    }
-    var waitForUnload: Bool {
-        get { lock.withLock { storedWaitForUnload } }
-        set { lock.withLock { storedWaitForUnload = newValue } }
     }
 
     func make(_ setup: PipelineSetup) throws -> PipelineDriving {
@@ -79,14 +76,16 @@ final class Activity: @unchecked Sendable { // guarded by `lock`
     func end() { lock.withLock { running -= 1 } }
 }
 
-/// Stands in for the package's pipeline: four steps, then a solid image of the requested size. With `waitForUnload`
-/// it behaves like the package after `clearAll()`: the loop throws at its next step.
+/// Stands in for the package's pipeline: a "loading" phase (`FakeFactory.loading`), then one progress call per step,
+/// then a solid image of the requested size. On a requested cancel it does what `PackagePipeline` makes the package do:
+/// unload inside the step callback (except after the last step) and throw at the next step.
 final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `lock`
     private let lock = NSLock()
     private let factory: FakeFactory
     private var storedCalls: [String] = []
     private var storedUnloads = 0
     private var storedMask: CGImage?
+    private var storedCompletedSteps = 0
 
     init(factory: FakeFactory) {
         self.factory = factory
@@ -95,6 +94,8 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
     var calls: [String] { lock.withLock { storedCalls } }
     var unloads: Int { lock.withLock { storedUnloads } }
     var lastMask: CGImage? { lock.withLock { storedMask } }
+    /// Steps of all runs that ran to their progress call.
+    var completedSteps: Int { lock.withLock { storedCompletedSteps } }
 
     func textToImage(_ generation: Generation, progress: @escaping StepProgress) async throws -> CGImage {
         try await generate("text", generation, progress)
@@ -120,17 +121,54 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
         defer { factory.activity.end() }
         lock.withLock { storedCalls.append("\(kind) \(width)x\(height) steps \(steps) seed \(generation.seed)") }
         if let failure = factory.failure { throw failure }
-        if factory.waitForUnload {
-            while unloads == 0 { try? await Task.sleep(for: .milliseconds(5)) }
-            throw FakePipelineError.boom // what the package throws after clearAll() is not CancellationError
-        }
+        await factory.loading.wait()
         for step in 1 ... steps {
             if factory.stepDelay > .zero { try? await Task.sleep(for: factory.stepDelay) }
             progress(step, steps)
+            lock.withLock { storedCompletedSteps += 1 }
+            if generation.cancel.shouldUnload(afterStep: step, of: steps) {
+                await unload()
+                throw FakePipelineError.boom // the package's generationCancelled is not CancellationError
+            }
         }
         let size = factory.outputSize ?? (width, height)
         return TestImages.solid(size.0, size.1)
     }
+}
+
+/// A one-shot latch: `wait()` suspends until `open()`.
+final class Gate: @unchecked Sendable { // guarded by `lock`
+    private let lock = NSLock()
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func open() {
+        let resumed = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            isOpen = true
+            defer { waiters = [] }
+            return waiters
+        }
+        resumed.forEach { $0.resume() }
+    }
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let ready = lock.withLock { () -> Bool in
+                if !isOpen { waiters.append(continuation) }
+                return isOpen
+            }
+            if ready { continuation.resume() }
+        }
+    }
+}
+
+/// Holds the job a callback cancels.
+final class JobBox: @unchecked Sendable { // guarded by `lock`
+    private let lock = NSLock()
+    private var job: Task<CGImage, Error>?
+
+    func set(_ task: Task<CGImage, Error>) { lock.withLock { job = task } }
+    func cancel() { lock.withLock { job }?.cancel() }
 }
 
 /// A temporary models root with a two-variant catalog whose files are (optionally) installed.

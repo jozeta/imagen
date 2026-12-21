@@ -77,6 +77,35 @@ final class MLXSmokeTests: XCTestCase {
         XCTAssertEqual(image.width, 256)
     }
 
+    /// A cancel during model load and prompt encoding (0.3 s after start, before step 1) stops after the first step,
+    /// well before a full run, instead of the package reloading what was freed and running every step.
+    func testCancelBeforeTheFirstStepStopsEarly() async throws {
+        let catalog = ModelCatalog.bundled
+        let variant = try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q4"))
+        let request = EngineRequest(variant: variant, modelDirectory: modelsRoot, input: .text,
+                                    prompt: "a lighthouse on a rocky coast at dusk", width: 1024, height: 1024,
+                                    steps: 8, seed: 1)
+
+        // A full run from a fresh engine (model load included), for comparison.
+        var started = Date()
+        _ = try await MLXImageEngine(catalog: catalog).run(request) { _ in }
+        let full = Date().timeIntervalSince(started)
+
+        let seen = Values()
+        let engine = MLXImageEngine(catalog: catalog)
+        started = Date()
+        let job = Task { try await engine.run(request) { seen.append($0) } }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(seen.all, [], "cancel must land before the first step")
+        job.cancel()
+        await XCTAssertThrowsCancellation(try await job.value)
+        let cancelled = Date().timeIntervalSince(started)
+        print(String(format: "check early cancel: full run %.1f s, cancelled run %.1f s, steps reported %d of 8",
+                     full, cancelled, seen.all.count))
+        XCTAssertLessThan(cancelled, full * 0.6)
+        XCTAssertLessThan(seen.all.count, 8)
+    }
+
     /// Replace ("a small wooden boat") and Remove over an object in a photo, through the whole `JobRunner` (crop →
     /// engine → blend back), q8 and bf16, two seeds each. Pixels away from the mask must stay byte-identical.
     func testReplaceAndRemoveThroughJobRunner() async throws {

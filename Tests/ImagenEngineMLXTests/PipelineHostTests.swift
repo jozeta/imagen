@@ -72,25 +72,59 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertEqual(factory.pipelines[1].unloads, 0)
     }
 
-    func testCancelUnloadsThrowsCancellationAndTheNextRunReloads() async throws {
+    func testCancelDuringLoadingStopsBeforeTheLastStepAndTheNextRunReloads() async throws {
         let models = try EngineTestModels(self)
-        let factory = FakeFactory(waitForUnload: true)
+        let factory = FakeFactory(loadingOpen: false)
         let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
 
         let job = Task { try await host.run(models.request(.text), progress: { _ in }) }
         try await factory.waitUntilGenerating()
         job.cancel()
-        do {
-            _ = try await job.value
-            XCTFail("expected CancellationError")
-        } catch {
-            XCTAssertTrue(error is CancellationError, "got \(error)")
-        }
-        XCTAssertEqual(factory.pipelines[0].unloads, 1)
+        let pipeline = try XCTUnwrap(factory.pipelines.first)
+        XCTAssertEqual(pipeline.unloads, 0, "the cancel handler must not touch the pipeline")
+        factory.loading.open()
+        await XCTAssertThrowsCancellation(try await job.value)
 
-        factory.waitForUnload = false
+        XCTAssertLessThan(pipeline.completedSteps, 4)
+        XCTAssertEqual(pipeline.unloads, 2, "unloaded in the step callback, then fully before the gate opens")
         _ = try await host.run(models.request(.text), progress: { _ in })
         XCTAssertEqual(factory.made.count, 2)
+    }
+
+    func testCancelWhileWaitingForAnotherRunLeavesThePipelineAlone() async throws {
+        let models = try EngineTestModels(self)
+        let factory = FakeFactory(loadingOpen: false)
+        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
+
+        let first = Task { try await host.run(models.request(.text), progress: { _ in }) }
+        try await factory.waitUntilGenerating()
+        let second = Task { try await host.run(models.request(.text), progress: { _ in }) }
+        while await host.waitingCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        second.cancel()
+        factory.loading.open()
+
+        await XCTAssertThrowsCancellation(try await second.value)
+        _ = try await first.value
+        XCTAssertEqual(factory.made.count, 1)
+        XCTAssertEqual(factory.pipelines[0].calls.count, 1)
+        XCTAssertEqual(factory.pipelines[0].unloads, 0)
+    }
+
+    /// The package finished, so its models are intact: the result is dropped but the pipeline stays loaded.
+    func testCancelAfterThePackageReturnedDropsTheResultAndKeepsThePipeline() async throws {
+        let models = try EngineTestModels(self)
+        let factory = FakeFactory()
+        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
+        let box = JobBox()
+
+        let job = Task { try await host.run(models.request(.text), progress: { if $0 >= 1 { box.cancel() } }) }
+        box.set(job)
+        await XCTAssertThrowsCancellation(try await job.value)
+
+        XCTAssertEqual(factory.pipelines[0].completedSteps, 4)
+        XCTAssertEqual(factory.pipelines[0].unloads, 0)
+        _ = try await host.run(models.request(.text), progress: { _ in })
+        XCTAssertEqual(factory.made.count, 1)
     }
 
     func testRunsNeverOverlap() async throws {
@@ -207,5 +241,16 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertNotNil(MLXEngineError.maskUnusable.errorDescription)
         XCTAssertNotNil(MLXEngineError.unexpectedOutputSize(width: 1, height: 1).errorDescription)
         XCTAssertNotNil(MLXEngineError.noTextEncoder(variantID: "v").errorDescription)
+    }
+}
+
+/// Fails unless `expression` throws `CancellationError`.
+func XCTAssertThrowsCancellation<T>(_ expression: @autoclosure () async throws -> T,
+                                    file: StaticString = #filePath, line: UInt = #line) async {
+    do {
+        _ = try await expression()
+        XCTFail("expected CancellationError", file: file, line: line)
+    } catch {
+        XCTAssertTrue(error is CancellationError, "got \(error)", file: file, line: line)
     }
 }

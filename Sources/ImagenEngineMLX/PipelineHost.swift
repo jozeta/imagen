@@ -22,39 +22,39 @@ actor PipelineHost {
         let setup = try setup(for: request)
         await acquire()
         defer { release() }
+        // Cancelled while waiting for another run: nothing has touched the loaded pipeline.
         try Task.checkCancellation()
 
         let pipeline = try await pipeline(for: setup)
         let steps: StepProgress = { step, total in progress(total > 0 ? min(1, Double(step) / Double(total)) : 0) }
+        let cancel = CancelSignal()
         let image: CGImage
         do {
             image = try await withTaskCancellationHandler {
-                try await Self.generate(request, on: pipeline, progress: steps)
+                try await Self.generate(request, on: pipeline, cancel: cancel, progress: steps)
             } onCancel: {
-                // The package has no cancel API: unloading makes its loop throw at the next step (spike: ≈ one step).
-                Task { await pipeline.unload() }
+                // Only a flag: the pipeline unloads itself from its own step callback (see `PackagePipeline`).
+                cancel.request()
             }
         } catch {
-            if Task.isCancelled { throw cancelled() }
-            throw error
+            guard cancel.isRequested || Task.isCancelled else { throw error }
+            // Finish unloading while still holding the gate, so the next run never overlaps an unload.
+            loaded = nil
+            await pipeline.unload()
+            throw CancellationError()
         }
-        if Task.isCancelled { throw cancelled() }
+        // Cancelled after the package returned: its models are intact, so the pipeline stays loaded.
+        if cancel.isRequested || Task.isCancelled { throw CancellationError() }
         guard image.width == request.width, image.height == request.height else {
             throw MLXEngineError.unexpectedOutputSize(width: image.width, height: image.height)
         }
         return image
     }
 
-    /// The cancel handler unloaded the models, so the next run builds the pipeline again.
-    private func cancelled() -> CancellationError {
-        loaded = nil
-        return CancellationError()
-    }
-
-    private static func generate(_ request: EngineRequest, on pipeline: PipelineDriving,
+    private static func generate(_ request: EngineRequest, on pipeline: PipelineDriving, cancel: CancelSignal,
                                  progress: @escaping StepProgress) async throws -> CGImage {
         let generation = Generation(prompt: request.prompt, width: request.width, height: request.height,
-                                    steps: request.steps, seed: request.seed)
+                                    steps: request.steps, seed: request.seed, cancel: cancel)
         switch request.input {
         case .text:
             return try await pipeline.textToImage(generation, progress: progress)
@@ -109,6 +109,9 @@ actor PipelineHost {
         }
     }
 
+    /// Runs waiting for the one in progress (tests).
+    var waitingCount: Int { waiting.count }
+
     private func acquire() async {
         guard busy else {
             busy = true
@@ -128,10 +131,13 @@ actor PipelineHost {
 
 /// Softens a mask's edge with a Gaussian blur, keeping it an 8-bit grey image of the same size.
 enum MaskFeather {
+    /// Creating a CIContext is costly; one is reused (CIContext is thread-safe).
+    private static let context = CIContext()
+
     static func feathered(_ mask: CGImage, sigma: Double) -> CGImage? {
         let bounds = CGRect(x: 0, y: 0, width: mask.width, height: mask.height)
         let blurred = CIImage(cgImage: mask).clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: bounds)
-        guard let rendered = CIContext().createCGImage(blurred, from: bounds),
+        guard let rendered = context.createCGImage(blurred, from: bounds),
               let grey = CGContext(data: nil, width: mask.width, height: mask.height, bitsPerComponent: 8,
                                    bytesPerRow: mask.width, space: CGColorSpaceCreateDeviceGray(),
                                    bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }

@@ -56,33 +56,35 @@ final class PackagePipeline: PipelineDriving {
     }
 
     func textToImage(_ generation: Generation, progress: @escaping StepProgress) async throws -> CGImage {
-        try await prepare()
+        try await prepare(generation)
         return try await pipeline.generateTextToImage(prompt: generation.prompt, height: generation.height,
                                                       width: generation.width, steps: generation.steps,
-                                                      guidance: Self.guidance, seed: generation.seed, onProgress: progress)
+                                                      guidance: Self.guidance, seed: generation.seed,
+                                                      onProgress: stepCallback(generation, progress))
     }
 
     /// The spike's "Replace recipe": strength 1, no reference image, `compositeOnOriginal` so pixels outside the mask
     /// stay the original's, and a pixel budget of the whole input so nothing is scaled down.
     func inpaint(_ generation: Generation, image: CGImage, mask: CGImage,
                  progress: @escaping StepProgress) async throws -> CGImage {
-        try await prepare()
+        try await prepare(generation)
         let chain = Flux2MaskedInpaintingChain(
             pipeline: pipeline, prompt: generation.prompt, image: image, mask: mask, referenceImages: nil,
             useImageAsReference: false, steps: generation.steps, guidance: Self.guidance, seed: generation.seed,
             strength: 1.0,
-            compositeOnOriginal: true, intent: .replace, maxPixels: image.width * image.height, onProgress: progress)
+            compositeOnOriginal: true, intent: .replace, maxPixels: image.width * image.height,
+            onProgress: stepCallback(generation, progress))
         return try await chain.run().image
     }
 
     func instruct(_ generation: Generation, image: CGImage, progress: @escaping StepProgress) async throws -> CGImage {
-        try await prepare()
+        try await prepare(generation)
         return try await pipeline.generateImageToImage(prompt: generation.prompt, images: [image],
                                                        height: generation.height, width: generation.width,
                                                        steps: generation.steps, guidance: Self.guidance,
                                                        seed: generation.seed,
                                                        maxReferencePixels: generation.width * generation.height,
-                                                       onProgress: progress)
+                                                       onProgress: stepCallback(generation, progress))
     }
 
     func unload() async {
@@ -93,8 +95,30 @@ final class PackagePipeline: PipelineDriving {
     private static let guidance: Float = 1.0
 
     /// `loadModels()` downloads whatever is missing, so it is only called when everything is on disk.
-    private func prepare() async throws {
+    private func prepare(_ generation: Generation) async throws {
         guard pipeline.hasRequiredModels else { throw MLXEngineError.modelsMissing(variantID: variantID) }
         try await pipeline.loadModels()
+        if generation.cancel.isRequested { throw CancellationError() }
+    }
+
+    /// How a cancel reaches the package, which has no cancel API and isn't safe to change from another task while it
+    /// generates. The package calls `onProgress` synchronously inside its denoising loop, on the generation's own
+    /// task, after each step. There, once cancel is requested, the models are unloaded while the loop waits in the
+    /// callback; the loop then throws `generationCancelled` at the next step's `guard let transformer`. A cancel during
+    /// model load or prompt encoding therefore stops after the first step. `clearAll()` is async (it hops to the main
+    /// actor), so the callback blocks until it has finished: nothing else touches the pipeline meanwhile.
+    private func stepCallback(_ generation: Generation, _ progress: @escaping StepProgress) -> StepProgress {
+        let pipeline = pipeline
+        let cancel = generation.cancel
+        return { step, total in
+            progress(step, total)
+            guard cancel.shouldUnload(afterStep: step, of: total) else { return }
+            let done = DispatchSemaphore(value: 0)
+            Task.detached {
+                await pipeline.clearAll()
+                done.signal()
+            }
+            done.wait()
+        }
     }
 }

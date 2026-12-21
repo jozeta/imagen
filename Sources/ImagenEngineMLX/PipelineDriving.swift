@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImagenCore
+import os
 
 /// `(step, total)` after each denoising step.
 typealias StepProgress = @Sendable (Int, Int) -> Void
@@ -12,6 +13,28 @@ struct Generation: Sendable {
     var height: Int
     var steps: Int
     var seed: UInt64
+    /// Set when the job is cancelled; the pipeline acts on it from inside its own step callback.
+    var cancel = CancelSignal()
+}
+
+/// A cancel request, set from the Task's cancellation handler and read on the generation's own path.
+///
+/// The handler only sets this flag: it never touches the package's pipeline, which isn't safe to change while a
+/// generation runs on another task.
+final class CancelSignal: Sendable {
+    private let requested = OSAllocatedUnfairLock(initialState: false)
+
+    var isRequested: Bool { requested.withLock { $0 } }
+
+    func request() {
+        requested.withLock { $0 = true }
+    }
+
+    /// Whether to unload the models in the callback after `step` of `total`. Never after the last step: the package
+    /// decodes with the VAE right after it (`vae!`), and an unloaded VAE would crash; that run finishes and is dropped.
+    func shouldUnload(afterStep step: Int, of total: Int) -> Bool {
+        step < total && isRequested
+    }
 }
 
 /// What the engine needs from one loaded model pipeline. `PackagePipeline` drives flux-2-swift-mlx; tests use a fake.
@@ -21,7 +44,7 @@ protocol PipelineDriving: AnyObject, Sendable {
     func inpaint(_ generation: Generation, image: CGImage, mask: CGImage,
                  progress: @escaping StepProgress) async throws -> CGImage
     func instruct(_ generation: Generation, image: CGImage, progress: @escaping StepProgress) async throws -> CGImage
-    /// Frees the models. A generation in progress stops at its next step and throws.
+    /// Frees the models. Called only when no generation is running on this pipeline.
     func unload() async
 }
 
