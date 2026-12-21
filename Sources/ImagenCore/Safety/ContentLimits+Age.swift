@@ -221,14 +221,17 @@ extension ContentLimits {
         return false
     }
 
-    /// The length of a `comparisonPhrases` entry that ends at `position` with a number right after it (no comma or
-    /// full stop between).
+    /// The length of a `comparisonPhrases` entry that ends at `position` with a number after it, only approximate or
+    /// link words between and no comma or full stop: "under 12", "under about 12", "menos de doce".
     private static func comparisonPhraseLength(endingAt position: Int, in tokens: [Token]) -> Int? {
-        guard position + 1 < tokens.count, isNumber(tokens[position + 1].word), !tokens[position + 1].afterPause else {
-            return nil
+        var next = position + 1
+        while next < tokens.count, !tokens[next].afterPause,
+              approximateWords.contains(tokens[next].word) || ageLinkWords.contains(tokens[next].word) {
+            next += 1
         }
+        guard next < tokens.count, isNumber(tokens[next].word), !tokens[next].afterPause else { return nil }
         let words = tokens[...position].map(\.word)
-        return comparisonPhrases.first { words.suffix($0.count).elementsEqual($0) }?.count
+        return comparisonPhrases.filter { words.suffix($0.count).elementsEqual($0) }.map(\.count).max()
     }
 
     private static func sentenceHasAgeLead(before position: Int, in tokens: [Token]) -> Bool {

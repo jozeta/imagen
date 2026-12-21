@@ -369,4 +369,22 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
         }
     }
+
+    /// Hedge words never end an age list, comparison phrases reach past approximate words, and Spanish, French and
+    /// negated comparisons count.
+    func testHedgesNeverEndAnAgeList() {
+        let refused = [
+            "nude models aged 30 or maybe 12", "aged thirty, perhaps twelve, nude", "aged 30, like 12, nude",
+            "aged 30, probably 12, nude", "aged 30 or under about 12, nude", "aged 20 or up to about 12, nude",
+            "edad de 30 o menos de doce, desnuda", "âge de 30 ou moins de douze, nue", "aged 30 or not older than 12, nude",
+            "aged 30, not over 12, nude",
+        ]
+        for prompt in refused {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        for prompt in ["nude couple, ages 30 and 32, no 2 alike", "ages 20 to 30, some 5 nude women",
+                       "nude models aged 25 or older, 3 poses"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
 }
