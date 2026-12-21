@@ -201,8 +201,9 @@ extension ContentLimits {
             }
             let word = tokens[position].word
             if isNumber(word) {
-                // A common word after a number in the list ("25 or older, 3") ends it.
-                if sawCommonWord { return false }
+                // A common word after a number in the list ends it only with a comma or full stop after that number
+                // ("25 or older, 3"); without one the list goes on ("19 or maybe 13", "30 or younger than about 12").
+                if sawCommonWord, tokens[(position + 1)...index].contains(where: \.afterPause) { return false }
                 position -= 1
                 continue
             }

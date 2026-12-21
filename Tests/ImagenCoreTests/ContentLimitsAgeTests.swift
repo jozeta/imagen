@@ -356,4 +356,17 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
         }
     }
+
+    /// A common word ends an age list only after a comma or full stop; without one the list goes on.
+    func testCommonWordsEndAListOnlyAfterAPause() {
+        for prompt in ["aged 19 or maybe 13, nude", "aged 30 or younger than about 12, nude", "aged 25 or older 3, nude",
+                       "aged 19 or perhaps about 13, nude"] {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        for prompt in ["nude models aged 25 or older, 3 poses", "nude couple, ages 30 and 32, no 2 alike",
+                       "ages 20 to 30, some 5 nude women", "nude models aged 30 and above, 4 poses",
+                       "aged 25 or older. 3 nude poses"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
 }
