@@ -31,7 +31,7 @@ model files, no sampler settings, no account needed.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/settings-models.png" alt="Settings, Models tab: “This Mac: 64 GB · Extra large” with the Tier menu, then a table of the three FLUX.2 Klein 4B models with what each is used for, its features, size, recommended memory and a Download or Remove button; the bf16 model is marked Recommended for this Mac"><br>Settings → Models: this Mac's memory and tier, and every model with its features, size, recommended memory and Download or Remove</td>
-    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings, General tab: the output and models folders with Choose buttons, and the Dark or Light theme"><br>Settings → General: where images and models are kept, and the theme</td>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings, General tab: the output and models folders with Choose buttons, the Dark or Light theme, and the Hugging Face account section"><br>Settings → General: where images and models are kept, the theme, and the optional Hugging Face account</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/create-references.png" alt="Generate Image with two reference images over the prompt, numbered 1 (a man's portrait) and 2 (a red armchair), the caption “Refer to them in your prompt, e.g. the person in image 1 as a manga character.” and the description “the man from image 1 sitting in the armchair from image 2”"><br>Use your own images: up to three numbered references over the prompt; refer to them as image 1, image 2…</td>
