@@ -7,7 +7,8 @@ change it, by brushing over a part and describing what goes there, or by typing 
 
 imagen sets itself up. It recommends the right model for your Mac's memory, downloads it with one click, and picks
 the model and image size for every image itself. There are no model files, samplers or settings to learn. Everything runs on
-your Mac, with no account and no cloud.
+your Mac, with no cloud and no account needed (a Hugging Face account is optional, only for models marked "Needs
+account").
 
 **Version:** 0.1.0 · **Status:** the first version's features are built and tested; no public release yet.
 Design: [docs/superpowers/specs/2026-12-21-imagen-design.md](docs/superpowers/specs/2026-12-21-imagen-design.md).
@@ -15,7 +16,7 @@ Design: [docs/superpowers/specs/2026-12-21-imagen-design.md](docs/superpowers/sp
 ## Who it's for
 
 Mac users with Apple Silicon who want local AI images without learning the tooling behind them: no Python, no
-model files, no sampler settings, no account.
+model files, no sampler settings, no account needed.
 
 ## Screenshots
 
@@ -156,6 +157,7 @@ Settings (Command-comma) has two tabs.
 | Output folder | `~/Pictures/imagen` | where finished images are saved, as PNG (made on the first save). The next image uses a newly chosen folder |
 | Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made, a model downloads or models are being checked |
 | Theme | Dark | the dark or light theme, switched at once |
+| Hugging Face account | Not signed in | optional, only for models marked "Needs account" in Settings → Models. Paste an access token (it starts with `hf_`) and press **Save**: imagen checks it once with Hugging Face and shows "Signed in as <name>" (or "Signed in" when it was saved before). **Remove** deletes it. The token is kept in this Mac's Keychain and only sent to huggingface.co: to its account check when you press Save, and with downloads of models marked "Needs account". If Hugging Face can't be reached, the token is saved anyway ("Couldn't check the token now."); one Hugging Face doesn't accept is not saved |
 
 **Models:**
 
@@ -163,7 +165,7 @@ Settings (Command-comma) has two tabs.
 |---|---|---|
 | This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
-| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
 
@@ -293,6 +295,20 @@ original** returns to the image and mask you started from. Every result is saved
 **Use the history.** Click a thumbnail in the sidebar to show that image; its context menu has **Use again** (its style,
 size, description and reference images back in Generate Image), **Edit this** and **Show in Finder**.
 
+**Use a model that needs a Hugging Face account.** Some models are only given to people who have accepted their
+terms on Hugging Face. They show "Needs account" in Settings → Models. To download one:
+
+1. Sign in on [huggingface.co](https://huggingface.co) (or make a free account) and open your **Settings → Access
+   Tokens**. Create a token: a fine-grained token with only "Read access to contents of all public gated repos you can
+   access" is enough, or a classic "Read" token. Copy it.
+2. In imagen, open Settings (Command-comma) → **General** → **Hugging Face account**, paste the token and press
+   **Save**. It says "Signed in as <your name>".
+3. Open the model's page on Hugging Face (the model's row in Settings → Models links its licence; after a refused
+   download, **Open model page** opens it) and accept its terms there.
+4. Press **Download** in Settings → Models. If Hugging Face still refuses ("This model needs you to accept its terms
+   on Hugging Face. Open the model page, accept, then try again."), press **Open model page**, accept, and download
+   again.
+
 **Manage models.** Open Settings (Command-comma) → **Models**. Each model shows what it's for, its features, size and
 recommended memory. **Download** fetches one; **Remove…** deletes one after asking (parts another installed model
 uses stay), and the features that need it turn off until you download a model again. When several models are
@@ -308,7 +324,10 @@ use, and the licence of imagen (MIT) and of each installed model, with a link to
 Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, only when you press
 Download (in Settings → Models or the studio's banner), from revisions pinned in the app. Every model file is checked against its SHA-256 hash when downloaded and when a models
 folder is first used; re-checked if a file changes. There is no
-telemetry, no account and no token. Each saved PNG stores its prompt, style, model and seed in its metadata, so you
+telemetry and no account of imagen's own. A Hugging Face token is optional (Settings → General, for models marked
+"Needs account"): it is kept in the Mac's Keychain, sent only to huggingface.co (its account check when you press Save,
+and downloads of those models; never to the file CDN a download redirects to), and never written to the settings,
+history, logs or the repo. Each saved PNG stores its prompt, style, model and seed in its metadata, so you
 can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. Reference images
 you use are kept as small copies (about half a megapixel) in `~/Library/Application Support/imagen/references/` so
 **Use again** works, and deleted when their history item goes. The threat model, including the content limits and
@@ -323,6 +342,8 @@ Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commerc
 
 ### Upcoming release (0.1.0, the first version)
 
+- Optional Hugging Face account (Settings → General): with your own token, kept in the Keychain, imagen can download
+  models marked "Needs account" once you've accepted their terms on Hugging Face.
 - Use your own images: up to three numbered reference images in Generate Image ("the woman from image 1 as a manga
   character"), kept with the history item for **Use again**.
 - ✨ Improve prompt (Command-I) rewrites a short description for the chosen style, streaming in; Esc or Command-Z

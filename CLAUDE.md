@@ -63,10 +63,11 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 - `Sources/Imagen/`: the SwiftUI app (views only, no model logic): `ImagenApp` makes the one `AppServices` and the
   studio window, the About window (replacing the standard panel) and the `Settings` scene; `--version` exits in its
   `init` before any UI. `Views/` holds `StudioView` and its parts (`FeatureBanner`: a greyed-out feature's message
-  with Download / Open Settings), `SettingsView` (General and Models tabs; `ModelsSettingsView` is the models
+  with Download / Open Settings), `SettingsView` (General and Models tabs; `AccountSettingsSection` is General's Hugging Face token; `ModelsSettingsView` is the models
   table; `SettingsNavigation` picks the tab, never saved), `AboutView`;
   `ReferenceStrip` (numbered reference thumbnails over the prompt bar, `AddImagesPanel`), `PromptBar` (Add images…, ✨ /
 Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
+- `Sources/ImagenCore/Account/`: the optional Hugging Face token (see Architecture rules)
 - `Sources/ImagenCore/App/`: `AppServices` (one of each service, kept in line with `AppSettings`: rebuilds the
   `ModelStore`/`ModelDownloader`/`JobRunner` when the models folder changes, only while no job runs; the runner when
   the output folder or chosen tier changes; each job takes the runner current when it starts; one `MLXImageEngine`
@@ -93,7 +94,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   (`AppFeature` → available(variant) / unavailable(noModel(recommended) | unsupportedMac | notAvailableYet); a new
   feature is an `AppFeature` case with its task, and a model supports it when its catalog `tasks` list that task),
   `ModelTable` (Settings → Models rows: features, sizes, recommended tier from `WorkSizes.recommendedTier`, badges,
-  action incl. `needsAccount` for a future gated model's `needsAccount` catalog flag), `StyleGroup` (a Style menu section,
+  action incl. `needsAccount` for a gated model's `needsAccount` catalog flag while no one is signed in, and its
+  "Needs account" badge), `StyleGroup` (a Style menu section,
   with its `StyleFamily`: photo / art / text) → `Style` (a new case won't compile without a section, name and preset in
   `ProfilePreset`; every Text-section style carries lettering; raw values are stored, never rename one),
   `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
@@ -117,7 +119,15 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; M1 runs only FLUX.2 Klein 4B (q4 / q8 / bf16 by tier).
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.
-- Only models that download from Hugging Face without an account or token (no gated models in M1).
+- Gated models (catalog `needsAccount`) only with the user's own Hugging Face token: `Account/` holds
+  `HuggingFaceToken` (validated `hf_` + 20–200 ASCII letters/digits, redacted descriptions), `TokenStore`
+  (`KeychainTokenStore`: data protection keychain, login keychain only on `errSecMissingEntitlement`; update in place;
+  `InMemoryTokenStore` for tests and screenshot runs), `HuggingFaceWhoAmI` (the Save check, no redirects) and
+  `HuggingFaceAccount` (`AppServices.account`; `.unknown` until `refresh()` reads the store off the main actor, never
+  at launch; each Save/Remove is a new generation, so a late check changes nothing). `ModelDownloader` sends
+  `Authorization: Bearer` only for a `needsAccount` variant and only to `https://huggingface.co`; `FileTransfer`
+  keeps it on a redirect only within huggingface.co; 401/403 there is `DownloadError.needsAccess(repo:)`. Unit tests
+  never touch the real Keychain or network; the token never goes to defaults, files, logs or error text.
   The model catalog ships with the app; it is never fetched live. Verify SHA-256 before loading: at download
   and when a models folder is first used (`ModelCheck`); the `.imagen-complete` marker stamps each verified file's size
   and modification date, and a file whose stamp no longer matches is hashed again before it counts as installed.

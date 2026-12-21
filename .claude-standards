@@ -4,4 +4,4 @@ baseline=2026-11              # held to the full security and UX baseline (rollo
 design=family
 design_decided=2026-12-21
 pwa=no                        # DES-PWA-1: a native macOS app, not a web app
-waive=SEC-3P-1: the only network requests are model downloads from huggingface.co at pinned revisions, verified by SHA-256; no other third-party loads
+waive=SEC-3P-1: the only network requests are model downloads from huggingface.co at pinned revisions, verified by SHA-256, and huggingface.co/api/whoami-v2, the only non-download request, made only when the user presses Save on an optional Hugging Face token in Settings; no other third-party loads
