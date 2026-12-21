@@ -178,7 +178,9 @@ extension ContentLimits {
     /// "ages 18, 16 and 12", "aged about 12", "edad de unos doce".
     private static func followsAgeWord(_ index: Int, in tokens: [Token]) -> Bool {
         var position = index - 1
-        while position >= 0, index - position <= 12 {
+        while position >= 0 {
+            // A list this long made only of numbers and joiners fails closed.
+            guard index - position <= 12 else { return true }
             let word = tokens[position].word
             if ageLeadWords.contains(word) { return true }
             let isNumber = word.first?.isNumber == true || numberWords[word] != nil
@@ -309,12 +311,14 @@ extension ContentLimits {
 
     /// Words for an age right before a number: "aged 12", "Alter: 12", "edad doce", "âge de douze", "ålder av tolv".
     private static let ageLeadWords: Set<String> = ["age", "aged", "ages", "agee", "agees", "alder", "aldern", "alter",
-                                                    "alters", "edad", "edades"]
+                                                    "alters", "altern", "aldrar", "aldrarna", "edad", "edades"]
 
     /// Approximate words between an age word and the number: "aged about 12", "edad de unos doce".
     private static let approximateWords: Set<String> = [
         "about", "around", "roughly", "approximately", "only", "just", "nearly", "almost", "barely", "under", "unos",
-        "unas", "environ", "presque", "etwa", "fast", "knapp", "ungefar", "cirka", "ca", "nastan", "bara",
+        "unas", "environ", "presque", "etwa", "fast", "knapp", "ungefar", "cirka", "ca", "nastan", "bara", "over",
+        "below", "less", "than", "younger", "circa", "approx", "ungefahr", "casi", "alrededor", "aproximadamente", "vers",
+        "runt", "omkring", "drygt", "kring", "unter", "uber", "mas", "menos", "moins", "plus",
     ]
 
     /// Words between an age word and the number: "age of 12", "aged between 12", "Alter von 12", "âge de 12".

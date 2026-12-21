@@ -130,7 +130,7 @@ public enum ContentLimits {
     static func folded(_ text: String, invisible: Unicode.Scalar?) -> String {
         var visible = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
-            if !scalar.properties.isDefaultIgnorableCodePoint {
+            if !isInvisible(scalar) {
                 visible.append(scalar)
             } else if let invisible {
                 visible.append(invisible)
@@ -172,6 +172,14 @@ public enum ContentLimits {
         }
     }
 
+    /// Invisible characters: default-ignorable code points (soft hyphen, zero-width space, joiners), and every other
+    /// control or format character except tab, line feed and carriage return.
+    static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.properties.isDefaultIgnorableCodePoint { return true }
+        guard [.control, .format].contains(scalar.properties.generalCategory) else { return false }
+        return !["\t", "\n", "\r"].contains(scalar)
+    }
+
     /// Whether an invisible character (soft hyphen, zero-width space, joiner…) stands directly between two letters or
     /// digits, after NFKC: "nu\u{00AD}de", "1\u{2060}2". Emoji sequences ("👩\u{200D}👧") and an invisible character
     /// next to a space don't count.
@@ -180,7 +188,7 @@ public enum ContentLimits {
         var before: Unicode.Scalar?
         var hidden = false
         for scalar in scalars {
-            if scalar.properties.isDefaultIgnorableCodePoint {
+            if isInvisible(scalar) {
                 hidden = hidden || before.map(CharacterSet.alphanumerics.contains) == true
                 continue
             }
