@@ -1,0 +1,71 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+public enum ImageExportError: Error, Equatable {
+    case cannotEncode
+}
+
+public enum ImageExporter {
+    /// `imagen-2026-12-21-14.05.30.png`: 24-hour clock, in the calendar's time zone, independent of the user's locale.
+    public static func fileName(date: Date, calendar: Calendar = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd-HH.mm.ss"
+        return "imagen-\(formatter.string(from: date)).png"
+    }
+
+    /// Writes the image as PNG into `folder` (created if missing) and returns the file's URL.
+    /// An existing file is never overwritten: `-2`, `-3`, … is appended to the name.
+    /// ImageIO only round-trips some standard PNG text keys (Description, Title, Author, Software, Copyright),
+    /// so free-form keys are dropped. Metadata is stored as:
+    /// `prompt` in `kCGImagePropertyPNGDescription`; every other pair as `key=value` lines (sorted by key) in
+    /// `kCGImagePropertyPNGTitle`. Both are read back via `kCGImagePropertyPNGDictionary`.
+    public static func savePNG(_ image: CGImage, to folder: URL, date: Date, metadata: [String: String],
+                               calendar: Calendar = .current) throws -> URL {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let temp = folder.appendingPathComponent(".imagen-\(UUID().uuidString).tmp")
+        do {
+            try encode(image, metadata: metadata, to: temp)
+            let target = try move(temp, into: folder, name: fileName(date: date, calendar: calendar))
+            return target
+        } catch {
+            try? fileManager.removeItem(at: temp)
+            throw error
+        }
+    }
+
+    private static func encode(_ image: CGImage, metadata: [String: String], to url: URL) throws {
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            throw ImageExportError.cannotEncode
+        }
+        var text: [CFString: Any] = [:]
+        if let prompt = metadata["prompt"] { text[kCGImagePropertyPNGDescription] = prompt }
+        let others = metadata.filter { $0.key != "prompt" }.sorted { $0.key < $1.key }
+        if !others.isEmpty { text[kCGImagePropertyPNGTitle] = others.map { "\($0.key)=\($0.value)" }.joined(separator: "\n") }
+        let properties: [CFString: Any] = [kCGImagePropertyPNGDictionary: text]
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw ImageExportError.cannotEncode }
+    }
+
+    /// `moveItem` fails if the target exists, so a race between two saves cannot overwrite either file.
+    private static func move(_ temp: URL, into folder: URL, name: String) throws -> URL {
+        let base = (name as NSString).deletingPathExtension
+        var counter = 1
+        while true {
+            let candidate = counter == 1 ? name : "\(base)-\(counter).png"
+            let target = folder.appendingPathComponent(candidate)
+            do {
+                try FileManager.default.moveItem(at: temp, to: target)
+                return target
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                counter += 1
+            }
+        }
+    }
+}
