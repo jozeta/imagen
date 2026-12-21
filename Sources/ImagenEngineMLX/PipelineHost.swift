@@ -119,8 +119,10 @@ actor PipelineHost {
         case let .reference(images):
             return try await pipeline.reference(generation, images: images, maxReferencePixels: ReferenceScaling.maxPixels,
                                                 progress: progress)
-        case .extend:
-            throw MLXEngineError.unsupportedInput
+        case let .extend(canvas, mask, reference):
+            // The mask already carries Extend's ramp (`ExtendCanvas.mask`): no feathering on top.
+            return try await pipeline.extend(generation, canvas: canvas, mask: mask, reference: reference,
+                                             progress: progress)
         }
     }
 

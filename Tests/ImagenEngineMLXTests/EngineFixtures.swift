@@ -91,6 +91,7 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
     private var storedMask: CGImage?
     private var storedCompletedSteps = 0
     private var storedReferences: (sizes: [String], maxPixels: Int)?
+    private var storedExtend: ExtendCall?
     private var storedImprovements: [Improvement] = []
     private var storedTextModelUnloads = 0
     private var storedChunksSent = 0
@@ -107,6 +108,8 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
     /// The last reference run's image sizes (`WxH`, in order) and pixel ceiling.
     var lastReferences: (sizes: [String], maxPixels: Int)? { lock.withLock { storedReferences } }
     var improvements: [Improvement] { lock.withLock { storedImprovements } }
+    /// The last extend run's canvas, mask and reference, as the pipeline got them.
+    var lastExtend: ExtendCall? { lock.withLock { storedExtend } }
     var textModelUnloads: Int { lock.withLock { storedTextModelUnloads } }
     /// Improve chunks handed to the callback before it said stop (or all of them).
     var chunksSent: Int { lock.withLock { storedChunksSent } }
@@ -129,6 +132,12 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
                    progress: @escaping StepProgress) async throws -> CGImage {
         lock.withLock { storedReferences = (images.map { "\($0.width)x\($0.height)" }, maxReferencePixels) }
         return try await generate("reference", generation, progress)
+    }
+
+    func extend(_ generation: Generation, canvas: CGImage, mask: CGImage, reference: CGImage,
+                progress: @escaping StepProgress) async throws -> CGImage {
+        lock.withLock { storedExtend = ExtendCall(canvas: canvas, mask: mask, reference: reference) }
+        return try await generate("extend", generation, progress)
     }
 
     /// Like the package: waits in "loading" (`FakeFactory.loading`), then hands chunks to `onChunk` until it returns
@@ -176,6 +185,13 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
         let size = factory.outputSize ?? (width, height)
         return TestImages.solid(size.0, size.1)
     }
+}
+
+/// What one extend run got.
+struct ExtendCall {
+    let canvas: CGImage
+    let mask: CGImage
+    let reference: CGImage
 }
 
 /// A one-shot latch: `wait()` suspends until `open()`.
@@ -286,6 +302,16 @@ enum TestImages {
         ctx?.fill(CGRect(x: 0, y: 0, width: side, height: side))
         ctx?.setFillColor(gray: 1, alpha: 1)
         ctx?.fill(CGRect(x: inset, y: inset, width: side - 2 * inset, height: side - 2 * inset))
+        guard let image = ctx?.makeImage() else { preconditionFailure("could not draw a test mask") }
+        return image
+    }
+
+    /// A white grey mask of width × height.
+    static func whiteMask(_ width: Int, _ height: Int) -> CGImage {
+        let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        ctx?.setFillColor(gray: 1, alpha: 1)
+        ctx?.fill(CGRect(x: 0, y: 0, width: width, height: height))
         guard let image = ctx?.makeImage() else { preconditionFailure("could not draw a test mask") }
         return image
     }

@@ -93,6 +93,21 @@ final class PackagePipeline: PipelineDriving {
         return try await chain.run().image
     }
 
+    /// The Extend spike's recipe: the outpainting chain's call without its placement limits. The canvas (source over
+    /// grey noise) is the image, the source the I2I reference, strength 1, `compositeOnOriginal`, and a pixel budget of
+    /// the whole canvas so nothing is scaled. No `upsamplePrompt`, no VLM.
+    func extend(_ generation: Generation, canvas: CGImage, mask: CGImage, reference: CGImage,
+                progress: @escaping StepProgress) async throws -> CGImage {
+        try await prepare(generation)
+        let chain = Flux2MaskedInpaintingChain(
+            pipeline: pipeline, prompt: generation.prompt, image: canvas, mask: mask, referenceImages: [reference],
+            useImageAsReference: false, steps: generation.steps, guidance: Self.guidance, seed: generation.seed,
+            strength: 1.0,
+            compositeOnOriginal: true, intent: .replace, maxPixels: canvas.width * canvas.height,
+            onProgress: stepCallback(generation, progress))
+        return try await chain.run().image
+    }
+
     func instruct(_ generation: Generation, image: CGImage, progress: @escaping StepProgress) async throws -> CGImage {
         try await prepare(generation)
         return try await pipeline.generateImageToImage(prompt: generation.prompt, images: [image],

@@ -48,6 +48,10 @@ protocol PipelineDriving: AnyObject, Sendable {
     /// `maxReferencePixels` down (aspect kept). The output has the generation's size.
     func reference(_ generation: Generation, images: [CGImage], maxReferencePixels: Int,
                    progress: @escaping StepProgress) async throws -> CGImage
+    /// Extend: draws new picture where `mask` is white on `canvas` (the source over grey noise; both the output size),
+    /// guided by `reference` (any size); the kept area comes back as the canvas's pixels.
+    func extend(_ generation: Generation, canvas: CGImage, mask: CGImage, reference: CGImage,
+                progress: @escaping StepProgress) async throws -> CGImage
     /// Loads the variant's text encoder on its own and answers `improvement`, handing each raw chunk of the answer to
     /// `onChunk` (which returns false to stop); returns the raw answer so far. Leaves the encoder loaded: the host
     /// always follows with `unloadTextModel()`, whatever happened.
@@ -93,8 +97,6 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
     case unexpectedOutputSize(width: Int, height: Int)
     /// The package takes 1 to 3 reference images (the count given).
     case referenceCount(Int)
-    /// An input this engine doesn't run yet (Extend, until its pipeline call is added).
-    case unsupportedInput
 
     public var isModelMissing: Bool {
         if case .modelsMissing = self { return true }
@@ -117,8 +119,6 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
             return "The model returned an image of \(width)×\(height), not the size it was asked for."
         case let .referenceCount(count):
             return "The model takes 1 to 3 reference images, not \(count)."
-        case .unsupportedInput:
-            return "This engine can't do this kind of work yet."
         }
     }
 }
