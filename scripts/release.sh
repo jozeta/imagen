@@ -57,7 +57,9 @@ else
     [[ -n "$identity" ]] || fail "missing --identity \"Developer ID Application: <Name> (<TEAMID>)\" (or use --dry-run)"
     [[ -n "$notary_profile" ]] || fail "missing --notary-profile <profile> (create it once with: xcrun notarytool store-credentials <profile>)"
     # Lists certificate names only.
-    security find-identity -v -p codesigning | grep -qF -- "$identity" \
+    # Captured first: `grep -q` exiting early would SIGPIPE the writer, which fails under pipefail.
+    identities="$(security find-identity -v -p codesigning)"
+    grep -qF -- "$identity" <<<"$identities" \
         || fail "no valid code signing identity named \"$identity\" in the keychain"
 fi
 
@@ -97,10 +99,15 @@ cp "$bin_dir/Imagen" "$binary"
 # there: ship them in Contents/Frameworks. Drop the build machine's toolchain rpaths, which don't exist elsewhere.
 mkdir -p "$app/Contents/Frameworks"
 xcrun swift-stdlib-tool --copy --scan-executable "$binary" --platform macosx --destination "$app/Contents/Frameworks"
-# The toolchain's copies are universal; keep only the binary's architecture when it has just one.
+# The toolchain's copies are universal; keep only the binary's architecture when it has just one. A library that
+# already has a single architecture is left alone.
 if [[ "$(lipo -archs "$binary")" == arm64 ]]; then
     for library in "$app"/Contents/Frameworks/*.dylib; do
-        [[ -e "$library" ]] && lipo "$library" -thin arm64 -output "$library"
+        [[ -e "$library" ]] || continue
+        read -ra archs <<<"$(lipo -archs "$library")"
+        if (( ${#archs[@]} > 1 )); then
+            lipo "$library" -thin arm64 -output "$library"
+        fi
     done
 fi
 rmdir "$app/Contents/Frameworks" 2>/dev/null || true  # nothing to ship
@@ -164,8 +171,12 @@ expect_key CFBundleDocumentTypes:0:LSHandlerRank Alternate
 while read -r library; do
     [[ -f "$app/Contents/Frameworks/${library#@rpath/}" ]] || fail "$library is linked but not in Contents/Frameworks"
 done < <(otool -L "$binary" | awk 'NR > 1 && $1 ~ /^@rpath\// { print $1 }')
-otool -l "$binary" | grep -q "path @executable_path/../Frameworks " || fail "the binary has no rpath to Contents/Frameworks"
-if otool -l "$binary" | awk '/cmd LC_RPATH/ { getline; getline; print $2 }' | grep '^/' | grep -qvx /usr/lib/swift; then
+# Captured first: `grep -q` exiting early would SIGPIPE `otool`, which fails under pipefail.
+load_commands="$(otool -l "$binary")"
+grep -q "path @executable_path/../Frameworks " <<<"$load_commands" || fail "the binary has no rpath to Contents/Frameworks"
+absolute_rpaths="$(awk '/cmd LC_RPATH/ { getline; getline; print $2 }' <<<"$load_commands" | grep '^/' || true)"
+build_rpaths="$(grep -vx /usr/lib/swift <<<"$absolute_rpaths" || true)"
+if [[ -n "$build_rpaths" ]]; then
     fail "the binary still has a build machine rpath"
 fi
 

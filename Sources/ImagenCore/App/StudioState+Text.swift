@@ -127,9 +127,10 @@ public extension StudioState {
         return choice.displayName
     }
 
-    /// The note under the Tier setting when the chosen tier is above this Mac's own; nil otherwise.
+    /// The note under the Tier setting when the chosen tier is above this Mac's own; nil otherwise, and nil when the
+    /// Mac isn't supported at all (the tier does nothing there).
     static func tierWarning(chosen: MemoryTier?, physical: MemoryTier) -> String? {
-        guard let chosen, chosen > physical else { return nil }
+        guard let chosen, physical != .unsupported, chosen > physical else { return nil }
         return "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory "
             + "runs short."
     }

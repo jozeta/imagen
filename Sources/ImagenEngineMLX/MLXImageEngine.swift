@@ -87,6 +87,8 @@ final class PackagePipeline: PipelineDriving {
                                                        onProgress: stepCallback(generation, progress))
     }
 
+    /// Frees the models between generations, from `PipelineHost` once it holds the gate. A cancelled generation frees
+    /// them itself, from its step callback (`stepCallback`); the host then calls this too, to await a full unload.
     func unload() async {
         await pipeline.clearAll()
     }
@@ -97,6 +99,8 @@ final class PackagePipeline: PipelineDriving {
     /// `loadModels()` downloads whatever is missing, so it is only called when everything is on disk.
     private func prepare(_ generation: Generation) async throws {
         guard pipeline.hasRequiredModels else { throw MLXEngineError.modelsMissing(variantID: variantID) }
+        // Cancelled before the load: don't spend seconds loading models just to free them again.
+        if generation.cancel.isRequested { throw CancellationError() }
         try await pipeline.loadModels()
         if generation.cancel.isRequested { throw CancellationError() }
     }
@@ -107,6 +111,9 @@ final class PackagePipeline: PipelineDriving {
     /// callback; the loop then throws `generationCancelled` at the next step's `guard let transformer`. A cancel during
     /// model load or prompt encoding therefore stops after the first step. `clearAll()` is async (it hops to the main
     /// actor), so the callback blocks until it has finished: nothing else touches the pipeline meanwhile.
+    ///
+    /// The package's KV-cached 9B path has no per-step callback guard like this one, so a future 9B variant can't be
+    /// cancelled this way and needs its own check.
     private func stepCallback(_ generation: Generation, _ progress: @escaping StepProgress) -> StepProgress {
         let pipeline = pipeline
         let cancel = generation.cancel
@@ -114,7 +121,7 @@ final class PackagePipeline: PipelineDriving {
             progress(step, total)
             guard cancel.shouldUnload(afterStep: step, of: total) else { return }
             let done = DispatchSemaphore(value: 0)
-            Task.detached {
+            Task.detached(priority: .userInitiated) {
                 await pipeline.clearAll()
                 done.signal()
             }

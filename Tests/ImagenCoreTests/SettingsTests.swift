@@ -55,7 +55,7 @@ final class SettingsTests: XCTestCase {
     func testUnknownStoredValuesFallBackToDefaults() {
         let store = defaults()
         store.set("purple", forKey: "appearance")
-        store.set("huge", forKey: "forcedTier")
+        store.set("huge", forKey: "tier")
         store.set("", forKey: "outputFolder")
         let settings = AppSettings(defaults: store)
         XCTAssertEqual(settings.appearance, .dark)
@@ -65,8 +65,36 @@ final class SettingsTests: XCTestCase {
 
     func testUnsupportedIsNeverAChosenTier() {
         let store = defaults()
+        store.set("unsupported", forKey: "tier")
+        XCTAssertNil(AppSettings(defaults: store).chosenTier)
+    }
+
+    func testAnEarlierForcedTierIsReadOnceAndRemoved() {
+        let store = defaults()
+        store.set("small", forKey: "forcedTier")
+        XCTAssertEqual(AppSettings(defaults: store).chosenTier, .small)
+        XCTAssertEqual(store.string(forKey: "tier"), "small")
+        XCTAssertNil(store.object(forKey: "forcedTier"), "the old key is gone")
+
+        var settings = AppSettings(defaults: store)
+        settings.chosenTier = nil
+        XCTAssertNil(AppSettings(defaults: store).chosenTier, "the old value doesn't come back")
+    }
+
+    func testTheNewKeyWinsOverAnEarlierForcedTier() {
+        let store = defaults()
+        store.set("large", forKey: "tier")
+        store.set("small", forKey: "forcedTier")
+        XCTAssertEqual(AppSettings(defaults: store).chosenTier, .large)
+        XCTAssertNil(store.object(forKey: "forcedTier"))
+    }
+
+    func testAnUnreadableForcedTierIsDroppedWithoutBecomingTheTier() {
+        let store = defaults()
         store.set("unsupported", forKey: "forcedTier")
         XCTAssertNil(AppSettings(defaults: store).chosenTier)
+        XCTAssertNil(store.object(forKey: "forcedTier"))
+        XCTAssertNil(store.object(forKey: "tier"))
     }
 
     func testTierChoicesAreAutomaticAndEveryTier() {
@@ -75,6 +103,12 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .medium), "Automatic (Medium)")
         XCTAssertEqual(StudioState.tierChoiceName(nil, physical: .unsupported), "Automatic (not supported)")
         XCTAssertEqual(StudioState.tierChoiceName(.large, physical: .xlarge), "Large")
+        for physical in MemoryTier.allCases {
+            XCTAssertEqual(StudioState.tierChoiceName(.small, physical: physical), "Small")
+            XCTAssertEqual(StudioState.tierChoiceName(.medium, physical: physical), "Medium")
+            XCTAssertEqual(StudioState.tierChoiceName(.large, physical: physical), "Large")
+            XCTAssertEqual(StudioState.tierChoiceName(.xlarge, physical: physical), "Extra large")
+        }
     }
 
     func testTheWarningShowsOnlyAboveTheDetectedTier() {
@@ -84,7 +118,8 @@ final class SettingsTests: XCTestCase {
             XCTAssertNil(StudioState.tierWarning(chosen: nil, physical: physical))
             for chosen in [MemoryTier.small, .medium, .large, .xlarge] {
                 XCTAssertEqual(StudioState.tierWarning(chosen: chosen, physical: physical),
-                               chosen > physical ? warning : nil, "\(physical) \(chosen)")
+                               physical != .unsupported && chosen > physical ? warning : nil,
+                               "\(physical) \(chosen)")
             }
         }
     }

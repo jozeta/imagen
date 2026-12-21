@@ -44,7 +44,8 @@ protocol PipelineDriving: AnyObject, Sendable {
     func inpaint(_ generation: Generation, image: CGImage, mask: CGImage,
                  progress: @escaping StepProgress) async throws -> CGImage
     func instruct(_ generation: Generation, image: CGImage, progress: @escaping StepProgress) async throws -> CGImage
-    /// Frees the models. Called only when no generation is running on this pipeline.
+    /// Frees the models. Called only when no generation is running on this pipeline (a cancelled generation frees
+    /// them itself from its step callback; the host then awaits this before the next job).
     func unload() async
 }
 

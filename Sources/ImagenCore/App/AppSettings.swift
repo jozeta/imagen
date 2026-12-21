@@ -11,8 +11,9 @@ public struct AppSettings {
         static let outputFolder = "outputFolder"
         static let modelFolder = "modelFolder"
         static let appearance = "appearance"
-        /// The name kept from when it was a hidden test setting, so an earlier choice still counts.
-        static let chosenTier = "forcedTier"
+        static let chosenTier = "tier"
+        /// The hidden test setting this one grew from; read once by `init`, then removed.
+        static let earlierTier = "forcedTier"
         static let profile = "profile"
         static func style(_ profile: Profile) -> String { "style.\(profile.rawValue)" }
     }
@@ -24,6 +25,14 @@ public struct AppSettings {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // One-time move of an earlier choice to the new key (which also stops `-forcedTier` launch arguments from
+        // counting: the old key is never read again).
+        if let old = defaults.string(forKey: Key.earlierTier) {
+            if defaults.object(forKey: Key.chosenTier) == nil, MemoryTier(rawValue: old).map({ $0 != .unsupported }) == true {
+                defaults.set(old, forKey: Key.chosenTier)
+            }
+            defaults.removeObject(forKey: Key.earlierTier)
+        }
     }
 
     /// `~/Pictures/imagen`, made on the first save.

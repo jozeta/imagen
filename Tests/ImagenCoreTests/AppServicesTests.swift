@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ImagenCore
 
-/// Settings drive the app: the next job uses the chosen output folder, models folder and forced tier.
+/// Settings drive the app: the next job uses the chosen output folder, models folder and chosen tier.
 @MainActor
 final class AppServicesTests: XCTestCase {
     private let gib: UInt64 = 1 << 30
@@ -176,6 +176,19 @@ final class AppServicesTests: XCTestCase {
         try services.delete(bf16)
         try services.setModelFolder(later)
         XCTAssertEqual(services.store.root.path, later.path)
+    }
+
+    /// A job cancelled before its task has run a single line still counts as running until that task returns.
+    func testACancelRightAfterStartingStillLocksModels() async throws {
+        let fixture = try makeFixture()
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
+        let services = makeServices(fixture)
+        services.studio.prompt = "a red square"
+        services.studio.generate()
+        services.studio.cancel() // no await in between: the job's task hasn't begun
+        XCTAssertFalse(services.studio.isRunning)
+        XCTAssertTrue(services.isBusy, "the job's task exists, so models stay locked")
+        try await waitFor({ !services.isBusy }, timeout: .seconds(5))
     }
 
     func testChoosingTheCurrentModelsFolderKeepsTheStore() throws {

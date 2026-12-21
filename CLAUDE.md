@@ -74,7 +74,8 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
 - `Sources/ImagenEngineMLX/`: `MLXImageEngine` (the `ImageEngine` on flux-2-swift-mlx; one instance
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
-  every model file is installed before the package is touched, and cancels by unloading;
+  every model file is installed before the package is touched; cancel sets a flag, the step callback unloads on
+  the generation's own path, and the host awaits a full unload before the next job;
   `PackagePipeline` is the only file that calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
   opt-in GPU tests in `MLXSmokeTests` and `StudioGPUTests`)

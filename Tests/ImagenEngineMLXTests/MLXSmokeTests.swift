@@ -87,9 +87,14 @@ final class MLXSmokeTests: XCTestCase {
                                     steps: 8, seed: 1)
 
         // A full run from a fresh engine (model load included), for comparison.
+        // The first engine is scoped so it is freed before the second exists: never two loaded pipelines.
         var started = Date()
-        _ = try await MLXImageEngine(catalog: catalog).run(request) { _ in }
-        let full = Date().timeIntervalSince(started)
+        let full: TimeInterval
+        do {
+            let first = MLXImageEngine(catalog: catalog)
+            _ = try await first.run(request) { _ in }
+            full = Date().timeIntervalSince(started)
+        }
 
         let seen = Values()
         let engine = MLXImageEngine(catalog: catalog)

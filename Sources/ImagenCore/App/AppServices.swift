@@ -57,8 +57,12 @@ public enum SettingsError: Error, Equatable, Sendable {
         let slot = RunnerSlot()
         self.slot = slot
         studio = StudioState(run: { request, events, confirm in
-            // Counted from entry to return: a cancelled job's task can still be downloading or loading.
-            guard let runner = await slot.begin() else { throw JobError.engine("No runner") }
+            // Counted from the task's creation (`onJobStart`) to this return: a cancelled job's task can still be
+            // downloading or loading.
+            guard let runner = await slot.runner else {
+                await slot.end()
+                throw JobError.engine("No runner")
+            }
             do {
                 let url = try await runner.run(request, confirmDownload: confirm, events: events)
                 await slot.end()
@@ -70,6 +74,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         }, loadHistory: { await history.all() })
         studio.restoreChoices(profile: settings.profile,
                               styles: Dictionary(uniqueKeysWithValues: Profile.allCases.map { ($0, settings.style(for: $0)) }))
+        studio.onJobStart = { slot.begin() }
         studio.onChoiceChange = { [weak self] style in
             self?.settings.profile = style.profile
             self?.settings.setStyle(style)
@@ -160,10 +165,9 @@ public enum SettingsError: Error, Equatable, Sendable {
     @ObservationIgnored var runner: JobRunner?
     private(set) var activeJobs = 0
 
-    func begin() -> JobRunner? {
-        guard let runner else { return nil }
+    /// Counts a job from the moment its task is created, so a cancel right after can't leave a gap.
+    func begin() {
         activeJobs += 1
-        return runner
     }
 
     func end() {

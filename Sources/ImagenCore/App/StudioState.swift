@@ -35,6 +35,8 @@ import Observation
     public internal(set) var chosenStyles: [Profile: Style] = [:]
     /// Told the new style (and so its profile) whenever the profile or style changes (the app saves it).
     @ObservationIgnored public var onChoiceChange: ((Style) -> Void)?
+    /// Called synchronously when a job's task is created, before it runs a line (the app counts the job as live).
+    @ObservationIgnored public var onJobStart: (() -> Void)?
     public var aspect: AspectRatio = .square
     /// Create's description.
     public var prompt = ""
@@ -252,6 +254,7 @@ import Observation
 
         let (stream, events) = AsyncStream.makeStream(of: JobEvent.self)
         let run = run
+        onJobStart?()
         job = Task {
             // One consumer keeps the events in order; it is drained before the result is applied.
             let consumer = Task { for await event in stream { self.apply(event, of: id) } }

@@ -4,6 +4,11 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- Pixel art images are finished into real square pixels.
+- Stopping an image is more robust: a cancel before the model has loaded no longer loads it first, and a job
+  cancelled right after it starts keeps the models folder locked until it has really stopped.
+- The Tier setting is stored under a new name (an earlier choice is moved over once); no tier warning is shown on a
+  Mac that isn't supported.
 - Choose the tier in Settings; Automatic picks it from this Mac's memory. A tier above this Mac's own is
   allowed, with a warning; the memory guard still checks every image. It replaces the hidden "Work as a smaller
   Mac" setting.
