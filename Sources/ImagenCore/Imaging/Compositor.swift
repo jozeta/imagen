@@ -123,7 +123,8 @@ public enum Compositor {
                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
 
-    private static func rgbaBuffer(of image: CGImage, width: Int, height: Int) -> [UInt8]? {
+    /// `image` drawn (scaled to fit) into 8-bit RGBA sRGB, rows top to bottom.
+    static func rgbaBuffer(of image: CGImage, width: Int, height: Int) -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
             guard let ctx = rgbaContext(width: width, height: height, data: buffer.baseAddress) else { return false }
@@ -134,7 +135,8 @@ public enum Compositor {
         return drawn ? bytes : nil
     }
 
-    private static func image(from bytes: [UInt8], width: Int, height: Int) -> CGImage? {
+    /// An image of 8-bit RGBA sRGB bytes, rows top to bottom.
+    static func image(from bytes: [UInt8], width: Int, height: Int) -> CGImage? {
         var copy = bytes
         return copy.withUnsafeMutableBytes { rgbaContext(width: width, height: height, data: $0.baseAddress)?.makeImage() }
     }
