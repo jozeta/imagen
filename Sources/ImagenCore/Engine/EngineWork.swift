@@ -9,9 +9,10 @@ struct EditInput {
     let instructOnCrop: Bool
     let layout: ExtendLayout?
 
-    /// Nil for Create. Checks the source and renders the mask before anything is downloaded or loaded.
+    /// Nil for Create, and for Upscale, which isn't a FLUX edit (`JobRunner+Upscale`). Checks the source and renders
+    /// the mask before anything is downloaded or loaded.
     init?(_ request: JobRequest) throws {
-        guard request.task != .create else { return nil }
+        guard request.task != .create, request.task.engine == .flux2 else { return nil }
         guard let source = request.source else { throw JobError.missingSource }
         // Too little image to edit sensibly (the model needs at least 256 px, so smaller crops are scaled up, but not from nothing).
         guard source.width >= Compositor.minimumSourceSide, source.height >= Compositor.minimumSourceSide else {
@@ -19,15 +20,15 @@ struct EditInput {
         }
         self.source = source
         instructOnCrop = request.task == .remove && request.workKind == .instruct
-        switch request.task {
-        case .extend:
+        if request.task == .extend {
             guard let layout = request.layout else { throw JobError.layoutUnavailable(nil, .alreadyThatShape) }
             self.layout = layout
             mask = nil
-        case .instruct, .upscale:
+        } else if request.task == .instruct {
             layout = nil
             mask = nil
-        case .create, .replace, .remove:
+        } else {
+            // Replace and Remove.
             layout = nil
             mask = try Mask.render(request.strokes, size: CGSize(width: source.width, height: source.height))
         }

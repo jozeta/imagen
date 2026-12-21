@@ -83,6 +83,10 @@ public extension StudioState {
             return reason.message
         case let .layoutUnavailable(layout, reason):
             return layout.map { extendUnavailableHelp($0, reason: reason) } ?? "Choose a layout first."
+        case .upscaleTooLarge:
+            return "The result would be over \(OutputLimits.maxPixels / 1_000_000) megapixels."
+        case .missingUpscaleFactor:
+            return "Choose how much larger first."
         case .engine, .composite:
             return "Something went wrong while making the image. Try again."
         case .save:

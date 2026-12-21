@@ -20,11 +20,14 @@ public struct JobRequest: Sendable {
     public var originalPrompt: String?
     /// Extend only: the shape the opened image grows to.
     public var layout: ExtendLayout?
+    /// Upscale only: how much larger.
+    public var upscaleFactor: UpscaleFactor?
     public var seed: UInt64?
 
     public init(task: ImageTask, style: Style, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
                 strokes: [BrushStroke] = [], removeTarget: String? = nil, references: [CGImage] = [],
-                originalPrompt: String? = nil, layout: ExtendLayout? = nil, seed: UInt64? = nil) {
+                originalPrompt: String? = nil, layout: ExtendLayout? = nil, upscaleFactor: UpscaleFactor? = nil,
+                seed: UInt64? = nil) {
         self.task = task
         self.style = style
         self.prompt = prompt
@@ -35,6 +38,7 @@ public struct JobRequest: Sendable {
         self.references = references
         self.originalPrompt = originalPrompt
         self.layout = layout
+        self.upscaleFactor = upscaleFactor
         self.seed = seed
     }
 
@@ -90,6 +94,10 @@ public enum JobError: Error, Equatable {
     case composite
     /// The Extend layout can't be used on this image at any size the job could work at (layout nil: none was given).
     case layoutUnavailable(ExtendLayout?, ExtendUnavailable)
+    /// Upscale: the result would be over `OutputLimits.maxPixels` at this factor.
+    case upscaleTooLarge(UpscaleFactor)
+    /// Upscale was asked for without a factor.
+    case missingUpscaleFactor
     /// The image could not be written.
     case save(String)
     case cancelled
@@ -117,7 +125,8 @@ public struct JobResult: Sendable, Equatable {
 /// Runs one job end to end: styled prompt → references scaled and the content limits checked → model selection among
 /// the installed models → memory guard → check of files changed since they were verified → engine input (crop and
 /// scale for edits, the canvas and mask for Extend) → engine (two runs for Zoom out) → blend back at full resolution →
-/// PNG → history. A job never downloads anything.
+/// PNG → history. Upscale skips the prompt and the FLUX steps and runs the upscaler on the whole image
+/// (`JobRunner+Upscale`). A job never downloads anything.
 public actor JobRunner {
     private let catalog: ModelCatalog
     private let memory: MemoryProbe
@@ -125,19 +134,21 @@ public actor JobRunner {
     private let chosenTier: MemoryTier?
     let store: ModelStore
     let engine: ImageEngine
+    let upscaler: UpscaleEngine
     private let outputFolder: URL
     private let history: HistoryStore
     let faceDetector: @Sendable (CGImage) async -> Bool
 
     /// `faceDetector` tells whether a reference shows a face (tests give a fixed answer).
     public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
-                engine: ImageEngine, outputFolder: URL, history: HistoryStore,
+                engine: ImageEngine, upscaler: UpscaleEngine, outputFolder: URL, history: HistoryStore,
                 faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) }) {
         self.catalog = catalog
         self.memory = memory
         self.chosenTier = chosenTier
         self.store = store
         self.engine = engine
+        self.upscaler = upscaler
         self.outputFolder = outputFolder
         self.history = history
         self.faceDetector = faceDetector
@@ -184,6 +195,7 @@ public actor JobRunner {
     }
 
     private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
+        if request.task == .upscale { return try await performUpscale(request, events: events) }
         let referenced = request.usedReferences
         guard referenced.count <= ReferenceScaling.maxCount else {
             throw JobError.tooManyReferences(max: ReferenceScaling.maxCount)
@@ -261,9 +273,9 @@ public actor JobRunner {
         "\(plan.variant.id)@\(plan.side)"
     }
 
-    /// The guard's decision on the memory free now. The engine may still hold the previous job's model (the peaks
-    /// are for a fresh load and already count the weights), so when the preferred plan doesn't fit, the engine
-    /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again.
+    /// The guard's decision on the memory free now. The engines may still hold the previous job's model (the peaks
+    /// are for a fresh load and already count the weights), so when the preferred plan doesn't fit, both engines
+    /// release theirs (after any run in progress, a cancelled one's unload included) and the guard decides again.
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
         let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
                                           allows: allows)
@@ -272,6 +284,7 @@ public actor JobRunner {
         case .steppedDown, .refuse, .unmeasured: break
         }
         await engine.releaseMemory()
+        await upscaler.releaseMemory()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
 
@@ -315,14 +328,20 @@ public actor JobRunner {
         }
     }
 
-    private func save(_ image: CGImage, request: JobRequest, references: [CGImage], variant: ModelVariant,
-                      seed: UInt64) async throws -> JobResult {
+    /// Saves the PNG and adds it to the history. Upscale's PNG has no prompt, style or seed (it has none), but its
+    /// factor.
+    func save(_ image: CGImage, request: JobRequest, references: [CGImage], variant: ModelVariant,
+              seed: UInt64) async throws -> JobResult {
         let date = Date()
-        var metadata = [
-            "prompt": request.prompt, "style": request.style.recordedName,
-            "task": request.task.rawValue,
-            "variant": variant.id, "seed": String(seed), "size": "\(image.width)x\(image.height)",
-        ]
+        var metadata = ["task": request.task.rawValue, "variant": variant.id, "size": "\(image.width)x\(image.height)"]
+        let factor = request.task == .upscale ? request.upscaleFactor : nil
+        if let factor {
+            metadata["factor"] = String(factor.rawValue)
+        } else {
+            metadata["prompt"] = request.prompt
+            metadata["style"] = request.style.recordedName
+            metadata["seed"] = String(seed)
+        }
         if !references.isEmpty { metadata["references"] = String(references.count) }
         if request.task == .extend, let layout = request.layout { metadata["layout"] = layout.rawValue }
         let url: URL
@@ -336,7 +355,8 @@ public actor JobRunner {
                                               prompt: request.prompt, variantID: variant.id, seed: seed,
                                               width: image.width, height: image.height,
                                               originalPrompt: request.originalPrompt,
-                                              layout: request.task == .extend ? request.layout : nil),
+                                              layout: request.task == .extend ? request.layout : nil,
+                                              upscaleFactor: factor),
                                   references: references)
         } catch HistoryError.readOnly(let file) {
             // The image is the user's work and is kept; only the history misses it.

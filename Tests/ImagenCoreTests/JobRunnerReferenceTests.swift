@@ -118,7 +118,8 @@ extension JobRunnerTests {
         let history = HistoryStore(file: fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * JobRunnerTests.gib,
                                                                          available: 60 * JobRunnerTests.gib),
-                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               chosenTier: nil, store: fixture.store, engine: engine,
+                               upscaler: FakeUpscaleEngine(), outputFolder: fixture.output,
                                history: history)
         let portrait = try ReferenceImageTests.portrait()
         do {
@@ -237,7 +238,8 @@ extension JobRunnerTests {
         let history = HistoryStore(file: fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * JobRunnerTests.gib,
                                                                          available: 60 * JobRunnerTests.gib),
-                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               chosenTier: nil, store: fixture.store, engine: engine,
+                               upscaler: FakeUpscaleEngine(), outputFolder: fixture.output,
                                history: history)
         let portrait = try ReferenceImageTests.portrait()
         do {

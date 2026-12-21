@@ -55,7 +55,7 @@ public enum ProfilePreset {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count <= maxPromptLength else { throw PromptError.tooLong(max: maxPromptLength) }
         switch task {
-        case .upscale: return ""   // Upscale takes no text and no style; jobs never style it.
+        case .upscale: throw PromptError.empty   // Upscale takes no text and no style: `JobRunner` never styles it.
         case .extend: return text.isEmpty ? extendScene : "\(text), \(extendContinuity)"
         case _ where text.isEmpty: throw PromptError.empty
         case .replace: return "\(text), \(replacePlacement), \(style)"

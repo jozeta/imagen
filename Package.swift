@@ -22,7 +22,7 @@ let package = Package(
         .target(name: "ImagenEngineCoreML", dependencies: ["ImagenCore"]),
         .executableTarget(name: "Imagen", dependencies: ["ImagenCore", "ImagenEngineMLX", "ImagenEngineCoreML"]),
         .testTarget(name: "ImagenCoreTests", dependencies: ["ImagenCore"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "ImagenEngineMLXTests", dependencies: ["ImagenEngineMLX", "ImagenCore"]),
+        .testTarget(name: "ImagenEngineMLXTests", dependencies: ["ImagenEngineMLX", "ImagenEngineCoreML", "ImagenCore"]),
         .testTarget(name: "ImagenEngineCoreMLTests", dependencies: ["ImagenEngineCoreML", "ImagenCore"]),
     ],
     swiftLanguageModes: [.v5]

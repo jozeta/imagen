@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import ImagenCore
+import ImagenEngineCoreML
 @testable import ImagenEngineMLX
 
 /// The studio's state driving the real job runner and the real engine on this Mac's GPU. Opt-in:
@@ -29,7 +30,8 @@ final class StudioGPUTests: XCTestCase {
         let store = ModelStore(root: root)
         let history = HistoryStore(file: folder.appendingPathComponent("history.json"))
         let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: tier, store: store,
-                               engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
+                               engine: MLXImageEngine(catalog: catalog),
+                               upscaler: CoreMLUpscaleEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: history)
         return (StudioState(runner: runner, history: history), history)
     }

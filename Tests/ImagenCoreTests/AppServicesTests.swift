@@ -20,6 +20,7 @@ final class AppServicesTests: XCTestCase {
         let account = account ?? HuggingFaceAccount(store: InMemoryTokenStore()) { _ in .unreachable }
         return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
                            memory: FakeProbe(physicalMemory: memory ?? 64 * gib, available: 60 * gib), engine: engine,
+                           upscaler: FakeUpscaleEngine(),
                            history: HistoryStore(file: fixture.historyFile), account: account) { store, token in
             ModelDownloader(store: store, session: StubProtocol.session(), token: token) { _ in Int64(1) << 40 }
         }

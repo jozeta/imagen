@@ -54,6 +54,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     @ObservationIgnored private let slot: RunnerSlot
     @ObservationIgnored private let memory: MemoryProbe
     @ObservationIgnored private let engine: ImageEngine
+    @ObservationIgnored private let upscaler: UpscaleEngine
     @ObservationIgnored private let history: HistoryStore
     @ObservationIgnored private var downloader: ModelDownloader
     @ObservationIgnored private let makeDownloader: (ModelStore, @escaping @Sendable () -> String?) -> ModelDownloader
@@ -69,7 +70,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// `makeDownloader` makes the downloader of a models folder with the account's token provider (tests give one
     /// without network). `account` is the Hugging Face account (tests give one with an in-memory store).
     public init(catalog: ModelCatalog, settings: AppSettings, environment: [String: String], memory: MemoryProbe,
-                engine: ImageEngine, history: HistoryStore, account: HuggingFaceAccount,
+                engine: ImageEngine, upscaler: UpscaleEngine, history: HistoryStore, account: HuggingFaceAccount,
                 makeDownloader: @escaping (ModelStore, @escaping @Sendable () -> String?) -> ModelDownloader
                     = { ModelDownloader(store: $0, token: $1) }) {
         self.catalog = catalog
@@ -78,6 +79,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         self.settings = settings
         self.memory = memory
         self.engine = engine
+        self.upscaler = upscaler
         self.history = history
         physicalMemory = memory.physicalMemory
         modelFolderFromEnvironment = !(environment[AppSettings.modelsRootVariable] ?? "").isEmpty
@@ -92,23 +94,8 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloader = makeDownloader(store, account.tokenProvider)
         let slot = RunnerSlot()
         self.slot = slot
-        studio = StudioState(run: { request, events in
-            // Counted from the task's creation (`onJobStart`) to this return: a cancelled job's task can still be
-            // checking or loading.
-            guard let runner = await slot.runner else {
-                await slot.end()
-                throw JobError.engine("No runner")
-            }
-            do {
-                let result = try await runner.run(request, events: events)
-                await slot.end()
-                return result
-            } catch {
-                await slot.end()
-                throw error
-            }
-        }, loadHistory: { await history.all() }, improve: Self.improve(through: slot),
-        referenceURL: { history.referenceURL($0) })
+        studio = StudioState(run: Self.run(through: slot), loadHistory: { await history.all() },
+                             improve: Self.improve(through: slot), referenceURL: { history.referenceURL($0) })
         studio.restoreStyle(settings.style)
         studio.onJobStart = { slot.begin() }
         account.onRemoved = { [weak self] in
@@ -356,43 +343,6 @@ public enum SettingsError: Error, Equatable, Sendable {
 
     private func rebuildRunner() {
         slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, store: store,
-                                engine: engine, outputFolder: settings.outputFolder, history: history)
-    }
-}
-
-extension AppServices {
-    /// ✨ Improve prompt on the current runner, counted like a job (`onJobStart` to its return): the encoder loads
-    /// from the models folder.
-    fileprivate static func improve(through slot: RunnerSlot) -> StudioState.Improve {
-        { prompt, style, references, onText in
-            guard let runner = await slot.runner else {
-                await slot.end()
-                throw JobError.engine("No runner")
-            }
-            do {
-                let improved = try await runner.improve(prompt: prompt, style: style, references: references,
-                                                        onText: onText)
-                await slot.end()
-                return improved
-            } catch {
-                await slot.end()
-                throw error
-            }
-        }
-    }
-}
-
-/// The runner the next job uses (jobs already running keep theirs), and how many jobs' tasks haven't returned.
-@MainActor @Observable private final class RunnerSlot {
-    @ObservationIgnored var runner: JobRunner?
-    private(set) var activeJobs = 0
-
-    /// Counts a job from the moment its task is created, so a cancel right after can't leave a gap.
-    func begin() {
-        activeJobs += 1
-    }
-
-    func end() {
-        activeJobs -= 1
+                                engine: engine, upscaler: upscaler, outputFolder: settings.outputFolder, history: history)
     }
 }

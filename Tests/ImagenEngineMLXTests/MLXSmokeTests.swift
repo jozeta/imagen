@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import XCTest
 @testable import ImagenCore
+import ImagenEngineCoreML
 @testable import ImagenEngineMLX
 
 /// Runs the real model on this Mac's GPU. Opt-in, because it needs the installed models and takes seconds to minutes:
@@ -191,6 +192,7 @@ final class MLXSmokeTests: XCTestCase {
         let outputFolder = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true)
         return JobRunner(catalog: .bundled, memory: memory, chosenTier: tier, store: store, engine: engine,
+                         upscaler: CoreMLUpscaleEngine(),
                          outputFolder: outputFolder, history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
 
