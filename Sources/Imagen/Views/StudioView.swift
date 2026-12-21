@@ -2,7 +2,7 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// The one window: the sidebar (mode, profile and style, size, history) beside the canvas and the prompt bar (Create) or the
+/// The one window: the sidebar (mode, profile, size, history) beside the canvas and the prompt bar (Create) or the
 /// edit toolbar (Edit). An image dropped on the canvas opens for editing.
 struct StudioView: View {
     let services: AppServices

@@ -25,7 +25,7 @@ model files, no sampler settings, no account.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/consent.png" alt="The download question: FLUX.2 Klein 4B (bf16), 12.2 GB, licence Apache-2.0, with Not now and Download buttons"><br>The first time a model is needed, imagen asks first and shows its size and licence</td>
-    <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Create screen with the three profiles, the Style menu under Art &amp; Cartoon, and three sizes"><br>The three profiles with the Style menu, and three sizes; the caption under the sizes gives the pixel size on this Mac</td>
+    <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Create screen with the three profiles, three sizes, and the Style menu next to the Create button"><br>The three profiles and three sizes, with the Style menu beside Create; the caption under the sizes gives the pixel size on this Mac</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings window: folders, theme, models on disk, this Mac's memory and the Tier menu set to Automatic (Extra large)"><br>Settings: folders, theme, models on disk, this Mac's memory and the tier to work at</td>
@@ -182,8 +182,9 @@ scene. Text and the Logo / icon, Sticker and Poster styles are made at up to 102
 ## How to
 
 **Create an image.** Choose **Create** at the top of the sidebar, then a profile (Photo, Art & Cartoon or Text),
-its style in the **Style** menu under it, and a size (square, landscape or portrait; the caption under the size buttons shows the pixel size on this
-Mac). Describe the image in the text field and press **Create** (Command-Return). The first time, imagen asks to
+and a size (square, landscape or portrait; the caption under the size buttons shows the pixel size on this
+Mac). Describe the image in the text field, pick its look in the **Style** menu between the text field and the Create button (Text has no
+menu), and press **Create** (Command-Return). The first time, imagen asks to
 download the model (see below). A progress bar shows while the image is made; **Cancel** (Esc) stops it. The finished
 image shows on the canvas with **Show in Finder** and **Edit this**, is saved in the output folder and appears in the
 history. If your Mac is short of free memory, a "Made smaller to fit free memory" note says the image was made at a

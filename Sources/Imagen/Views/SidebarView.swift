@@ -1,7 +1,7 @@
 import ImagenCore
 import SwiftUI
 
-/// Create or Edit, the profile and its style, the size (Create), the history, and the memory tier the app works at (this Mac's own,
+/// Create or Edit, the profile, the size (Create), the history, and the memory tier the app works at (this Mac's own,
 /// or the lower one forced in Settings).
 struct SidebarView: View {
     @Bindable var state: StudioState
@@ -23,9 +23,6 @@ struct SidebarView: View {
                         choice(profile.displayName, symbol: profile.symbolName, selected: state.profile == profile) {
                             state.profile = profile
                         }
-                        if state.profile == profile, profile.hasStyleMenu {
-                            styleMenu(profile)
-                        }
                     }
                 }
             }
@@ -45,32 +42,6 @@ struct SidebarView: View {
         .padding(LadaGlass.Spacing.m)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(LadaGlass.Colors.sidebar.opacity(0.55))
-    }
-
-    /// The chosen profile's styles, in a menu with a section per group (when it has more than one).
-    private func styleMenu(_ profile: Profile) -> some View {
-        Picker("Style", selection: $state.style) {
-            ForEach(profile.groups, id: \.self) { group in
-                if profile.groups.count > 1 {
-                    Section(group.displayName) { styleItems(group) }
-                } else {
-                    styleItems(group)
-                }
-            }
-        }
-        .pickerStyle(.menu)
-        .font(LadaGlass.Typography.body)
-        .tint(LadaGlass.accent.color)
-        .padding(.leading, LadaGlass.Spacing.l)
-        .help("The look of the image, on the same model")
-        .accessibilityLabel("Style")
-        .accessibilityValue(state.style.displayName)
-    }
-
-    private func styleItems(_ group: StyleGroup) -> some View {
-        ForEach(group.styles, id: \.self) { style in
-            Text(style.displayName).tag(style)
-        }
     }
 
     /// The shape buttons, with the chosen shape and its pixel size written under them.

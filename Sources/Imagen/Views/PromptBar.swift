@@ -1,7 +1,7 @@
 import ImagenCore
 import SwiftUI
 
-/// The description and the Create button (⌘↩).
+/// The description, the Style menu and the Create button (⌘↩).
 struct PromptBar: View {
     @Bindable var state: StudioState
 
@@ -10,7 +10,7 @@ struct PromptBar: View {
             if state.steppedDown {
                 LGChip("Made smaller to fit free memory")
             }
-            HStack(alignment: .bottom, spacing: LadaGlass.Spacing.s) {
+            HStack(alignment: .center, spacing: LadaGlass.Spacing.s) {
                 TextField("Describe the image you want", text: $state.prompt, axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.plain)
@@ -20,6 +20,7 @@ struct PromptBar: View {
                     .lgSurface(cornerRadius: LadaGlass.Radius.control)
                     .accessibilityLabel("Description")
                     .onSubmit { state.generate() }
+                StyleMenu(state: state)
                 Button("Create") { state.generate() }
                     .buttonStyle(.lg(.primary))
                     .keyboardShortcut(.return, modifiers: .command)

@@ -39,7 +39,7 @@ struct EditToolbar: View {
             if state.editTask != .instruct {
                 brushControls
             }
-            HStack(alignment: .bottom, spacing: LadaGlass.Spacing.s) {
+            HStack(alignment: .center, spacing: LadaGlass.Spacing.s) {
                 TextField(placeholder, text: text, axis: .vertical)
                     .lineLimit(1...3)
                     .textFieldStyle(.plain)
@@ -50,6 +50,9 @@ struct EditToolbar: View {
                     .focused(focus, equals: .field)
                     .accessibilityLabel(fieldLabel)
                     .onSubmit { state.edit() }
+                if state.editTask != .remove {
+                    StyleMenu(state: state)
+                }
                 Button(actionTitle) { state.edit() }
                     .buttonStyle(.lg(.primary))
                     .keyboardShortcut(.return, modifiers: .command)
