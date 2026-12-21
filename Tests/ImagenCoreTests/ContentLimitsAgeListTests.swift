@@ -286,4 +286,19 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
         }
     }
+
+    /// Bound tails come from every joiner and bound word in each language.
+    func testBoundTailsFromJoinersAndBoundWords() {
+        let refused = [
+            "naken, 12 eller uppåt år", "nackt, 12 oder aufwärts Jahre", "naken, 12 eller däröver år",
+            "nude, 12 and upwards years old", "nude, 12 or thereabove years old", "naken, 12 och yngre år gammal",
+            "nackt, 12 oder drunter Jahre", "desnuda, 12 y más años", "nue, 12 et plus ans",
+        ]
+        for prompt in refused {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        for prompt in ["2 or more 30-year-olds, nude", "aged 30 or more years, nude"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
 }
