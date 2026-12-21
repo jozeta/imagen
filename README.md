@@ -5,80 +5,72 @@ want (photo, cartoon, manga, art or text), type a prompt, and get an image. Or o
 change it, by brushing over a part and describing what goes there, or by typing an instruction.
 
 imagen sets itself up. It picks the right model for what you're making, sizes it to your Mac's
-memory, and downloads it. There are no model files, samplers or settings to learn. Everything runs on
+memory, and downloads it after asking. There are no model files, samplers or settings to learn. Everything runs on
 your Mac, with no account and no cloud.
 
-**Version:** 0.1.0 · **Status:** early development, nothing usable yet. Started 2026-12-21.
+**Version:** 0.1.0 · **Status:** the first version's features are built and tested; no public release yet.
 Design: [docs/superpowers/specs/2026-12-21-imagen-design.md](docs/superpowers/specs/2026-12-21-imagen-design.md).
 
 ## Who it's for
 
-Mac users with Apple Silicon who want local AI images without learning the tooling behind them.
-
-## Features (planned)
-
-**Milestone 1**
-
-- **Create:** text to image with five profiles: Photo, Cartoon, Manga/Anime, Art, Text.
-- **Replace:** brush over part of an image and type what should be there instead.
-- **Remove:** brush over an object and it's erased, with the background filled in.
-- **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
-- **Automatic setup:** detects your Mac's memory, chooses and downloads the right model, and shows
-  its size and licence first.
-- Edits keep your photo's full resolution. History, settings, and an About page with the version.
-
-**Milestone 2:** extend the canvas past the image edges, upscale, click an object to select it, and
-the Qwen-Image models for better text in images and instruction edits.
-
-**Later:** a dedicated anime/manga model, more profiles.
-
-## Requirements
-
-- A Mac with Apple Silicon (M1 or newer) and **16 GB of memory or more**. 8 GB Macs aren't supported.
-  16 GB Macs are supported but not yet tested on real hardware, and work at up to 768×768.
-- macOS 15 or newer. Building from source needs Xcode 16 or newer (Swift 6.0 or newer).
-- Disk space for models: about 8–12 GB, depending on your Mac's memory tier.
-
-| Your Mac's memory | What imagen uses |
-|---|---|
-| 16 GB | FLUX.2 Klein 4B at 4-bit, images and edits up to 768×768 |
-| 24–32 GB | FLUX.2 Klein 4B at 8-bit, up to 1024×1024 |
-| 48–63 GB | FLUX.2 Klein 4B at full precision, images up to 1536×1536, edits up to 1024×1024 |
-| 64 GB or more | FLUX.2 Klein 4B at full precision, images up to 2048×2048, edits up to 1536×1536 |
-
-Images with lettering (the Text profile) are made at up to 1024×1024 on every Mac, because larger sizes garble
-the letters.
-
-Edits by brush (Replace, Remove) are blended back into your photo at its full resolution.
-
-## Licence of the images
-
-The imagen code is MIT-licensed. Each model has its own licence, which imagen shows before downloading
-it. imagen is meant for **non-commercial use** of the images you make.
-
-## Privacy
-
-Nothing leaves your Mac. The only network traffic is downloading models from Hugging Face, from
-pinned versions whose checksums are verified. No telemetry, no account.
-
-## What's new
-
-### 0.1.0
-
-- Project created. Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
+Mac users with Apple Silicon who want local AI images without learning the tooling behind them: no Python, no
+model files, no sampler settings, no account.
 
 ## Screenshots
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/create.png" alt="The Create screen" width="400"><br>Create: pick a profile and a size, then describe the image</td>
-    <td><img src="docs/screenshots/edit.png" alt="The Edit screen with a photo open" width="400"><br>Edit: brush over a part to replace or remove it, or describe a change</td>
+    <td width="50%"><img src="docs/screenshots/create-result.png" alt="The Create screen showing a photo of a lighthouse at dusk made from the description “a lighthouse at dusk”"><br>Create: pick a profile and a size, describe the image, and press Create</td>
+    <td width="50%"><img src="docs/screenshots/edit.png" alt="The Edit screen with a photo of a park bench, the bench brushed over and “a small wooden boat” typed in"><br>Edit: brush over a part and describe what goes there (Replace), or erase it (Remove)</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/settings.png" alt="The Settings window" width="400"><br>Settings: folders, theme, models on disk and this Mac's memory tier</td>
-    <td><img src="docs/screenshots/about.png" alt="The About window" width="300"><br>About: the version and the licences of the app and its models</td>
+    <td width="50%"><img src="docs/screenshots/consent.png" alt="The download question: FLUX.2 Klein 4B (bf16), 12.2 GB, licence Apache-2.0, with Not now and Download buttons"><br>The first time a model is needed, imagen asks first and shows its size and licence</td>
+    <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Create screen with the five profiles and three sizes"><br>The five profiles and three sizes; the caption under the sizes gives the pixel size on this Mac</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings window: folders, theme, models on disk and this Mac's memory tier"><br>Settings: folders, theme, models on disk and this Mac's memory tier</td>
+    <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
   </tr>
 </table>
+
+## Features
+
+- **Create:** text to image with five profiles: Photo, Cartoon, Manga/Anime, Art and Text (lettering in the
+  image). Square, landscape or portrait.
+- **Replace:** brush over part of an image and type what should be there instead.
+- **Remove:** brush over an object and it's erased, with the background filled in. Naming the object is optional.
+- **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
+- **Full resolution:** Replace and Remove change only the brushed area and blend it back into your photo at its
+  full size; a 24-megapixel photo stays 24 megapixels.
+- **Automatic setup:** detects your Mac's memory, chooses the model and image size that fit, and downloads the
+  model the first time it's needed, after showing its size and licence.
+- **Memory guard:** checks free memory before every job. If the usual size won't fit, it uses a smaller model or
+  size (and says so), or stops with a message, instead of slowing your Mac to a crawl.
+- **History** of the images you made, **Settings**, and an **About** window with the version and licences.
+- Dark (default) or light theme, keyboard shortcuts for everything, VoiceOver labels.
+
+## Requirements
+
+- A Mac with Apple Silicon (M1 or newer) and **16 GB of memory or more**. 8 GB Macs aren't supported.
+  16 GB Macs are supported but not yet tested on real hardware.
+- macOS 15 or newer. Building from source needs Xcode 16 or newer (Swift 6.0 or newer).
+- Disk space for the model: 8.3 to 12.2 GB, depending on your Mac's memory (see the table), plus 1 GB free while
+  it downloads.
+
+imagen uses FLUX.2 Klein 4B (Apache-2.0) from Black Forest Labs in one of three variants, picked from your Mac's
+memory:
+
+| Your Mac's memory | Tier | Model | Download | Create up to | Replace, Remove, Instruct up to |
+|---|---|---|---|---|---|
+| 16 GB | Small | FLUX.2 Klein 4B (4-bit) | 10.2 GB | 768×768 | 768×768 |
+| 24–47 GB | Medium | FLUX.2 Klein 4B (8-bit) | 8.3 GB | 1024×1024 | 1024×1024 |
+| 48–63 GB | Large | FLUX.2 Klein 4B (bf16) | 12.2 GB | 1536×1536 | 1024×1024 |
+| 64 GB or more | Extra large | FLUX.2 Klein 4B (bf16) | 12.2 GB | 2048×2048 | 1536×1536 |
+
+The sizes are for square images; landscape and portrait (about 19:13) have about the same number of pixels.
+Images with lettering (the Text profile) are made at up to 1024×1024 on every Mac, because larger sizes garble
+the letters. Replace and Remove work on the brushed area at these sizes and blend the result into the full-size
+photo. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
 
 ## Installation
 
@@ -89,14 +81,15 @@ first public release):
 
 1. Download `imagen-<version>.dmg` and open it.
 2. Drag **imagen** onto **Applications**.
-3. Open imagen from Applications. It sets up its models itself the first time you make an image.
+3. Open imagen from Applications. It sets up its model itself the first time you make an image.
 
 Once installed, imagen is listed under **Open With** for images in Finder.
 
 ### Build from source
 
 ```sh
-swift run           # opens the app window (or: claude-update)
+git clone <this repository> imagen && cd imagen
+swift run           # builds and opens the app window
 swift build
 ```
 
@@ -135,52 +128,123 @@ Settings (Command-comma):
 
 | Setting | Default | What it does |
 |---|---|---|
-| Output folder | `~/Pictures/imagen` | where finished images are saved (the next image uses a new folder) |
+| Output folder | `~/Pictures/imagen` | where finished images are saved, as PNG (made on the first save). The next image uses a newly chosen folder |
 | Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used; nothing is moved. Can't change while an image is being made |
-| Appearance | Dark | the dark or light theme, switched at once |
-| Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete removes one after asking (parts another model uses stay). Not while an image is being made or a cancelled one is still stopping |
+| Theme | Dark | the dark or light theme, switched at once |
+| Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete… removes one after asking (parts another model uses stay). Not while an image is being made or a cancelled one is still stopping |
 | This Mac | | "Mac memory: 64 GB (Extra large tier)": the memory tier decides the model and image sizes |
 | Work as a smaller Mac | Off | hidden: shows when Option is held as Settings opens, or while it is on. Uses a lower tier's model and sizes, for testing |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
-`IMAGEN_MODELS_ROOT` (an environment variable, for testing and development) names the models folder and wins over the
-setting.
 
-`imagen --version` (or `swift run Imagen --version`) prints the version and quits.
+Other places and switches:
+
+- **History** is kept in `~/Library/Application Support/imagen/history.json` (the images themselves stay in the
+  output folder). A history file that can't be read is moved aside as `history.corrupt-<date>.json`, never deleted.
+- **`IMAGEN_MODELS_ROOT`** (an environment variable, for testing and development) names the models folder and wins
+  over the setting.
+- **`imagen --version`** (or `swift run Imagen --version`) prints the version and quits.
+- **A path on the command line** opens that image in Edit: `swift run Imagen ~/Pictures/photo.jpg`.
+
+### Keyboard shortcuts
+
+| Keys | What they do |
+|---|---|
+| Command-Return | Create, Replace, Remove or Instruct (the button next to the text field) |
+| Esc | cancel the image being made or downloaded; "Not now" in the download question |
+| Command-O | open an image to edit |
+| `[` and `]` | smaller and larger brush (typed as your keyboard types them; on many non-US layouts with Option, e.g. Option-8 and Option-9 on a Swedish one) |
+| E | switch between brush and eraser |
+| Command-Z | undo the last brush stroke (while you type in a text field, it undoes typing; brushing on the image brings it back) |
+| Command-comma | Settings |
 
 ## How to
 
-**Create an image.** Choose Create, a profile and a size (the caption under the size buttons shows the pixel size on
-this Mac), describe the image and press Create (Command-Return).
+**Create an image.** Choose **Create** at the top of the sidebar, then a profile (Photo, Cartoon, Manga/Anime, Art
+or Text) and a size (square, landscape or portrait; the caption under the size buttons shows the pixel size on this
+Mac). Describe the image in the text field and press **Create** (Command-Return). The first time, imagen asks to
+download the model (see below). A progress bar shows while the image is made; **Cancel** (Esc) stops it. The finished
+image shows on the canvas with **Show in Finder** and **Edit this**, is saved in the output folder and appears in the
+history. If your Mac is short of free memory, a "Made smaller to fit free memory" note says the image was made at a
+smaller size or with a smaller model.
 
-**Open an image to edit.** Press Command-O, drop an image on the canvas, choose "Edit this" on a finished image (or
-in a history thumbnail's context menu), use Finder's "Open With", or start the app with a path:
-`swift run Imagen ~/Pictures/photo.jpg`. Images up to 100 megapixels and 300 MB open.
+**Allow the model download.** The first image needs the model. imagen shows a sheet with the model's name, its
+download size and its licence (with a link). **Download** fetches it once from Hugging Face, with progress and
+Cancel; it resumes if interrupted. **Not now** cancels the image and downloads nothing.
 
-**Replace or remove something.** In Edit, choose Replace or Remove and brush over the part to change. Brush keys:
-`[` and `]` make the brush smaller and larger (typed as your keyboard types them, e.g. ⌥8 and ⌥9 on a Swedish one), `E` switches between brush and eraser, Command-Z undoes the last
-stroke (while you type in a text field, the keys type and ⌘Z undoes typing; brushing on the image brings them back). For Replace, describe what goes there. For Remove, you can
-name what you are removing ("bench"), which often removes it more cleanly; leave it empty to fill the area with
-background. Press Replace or Remove (Command-Return). Only the brushed area changes, and the result keeps the photo's
-full size.
+**Open an image to edit.** Press Command-O, drop an image on the canvas, choose **Edit this** on a finished image
+(or in a history thumbnail's context menu), use Finder's **Open With**, or start the app with a path. Images up to
+100 megapixels and 300 MB open.
 
-**Edit by instruction.** Choose Instruct and describe the change ("make it night"); no brush is needed. The whole
-image is changed at the size the note under the text says (about 1 to 2.4 megapixels, depending on the Mac's memory).
+**Replace something.** In Edit, choose **Replace** and brush over the part to change (the mask shows as a light
+tint). Use `[` and `]` or the slider for the brush size, **E** or the Brush button for the eraser, Command-Z or
+**Undo** to take back a stroke, and **Clear** to start over. Describe what goes there ("a small wooden boat") and
+press **Replace** (Command-Return). Only the brushed area changes, and the result keeps the photo's full size.
 
-**Manage models.** Open Settings (Command-comma). Models on disk lists each downloaded model with its size; Delete
-removes it after asking. It downloads again, after asking, the next time it's needed.
+**Remove something.** Choose **Remove** and brush over the object, a little beyond its edges. The text field ("What
+are you removing? (optional)") takes a name ("bench"), which often removes it more cleanly; leave it empty to fill the
+area with background. Press **Remove** (Command-Return).
 
-**See the version and licences.** Choose imagen > About imagen: the version, that images are for non-commercial use,
-and the licence of imagen (MIT) and of each installed model, with a link to it.
+**Edit by instruction.** Choose **Instruct** and describe the change ("make it night", "turn it into a
+watercolour"); no brush is needed. The whole image is changed at the size the note under the text field gives (about
+0.6 to 2.4 megapixels, depending on your Mac's memory), so the result is smaller than a large photo.
 
-**After an edit.** "Keep editing this" makes the result the image to edit, with a fresh mask; "Back to the
-original" returns to the image and mask you started from. Every result is saved in `~/Pictures/imagen`.
+**After an edit.** **Keep editing this** makes the result the image to edit, with a fresh mask; **Back to the
+original** returns to the image and mask you started from. Every result is saved in the output folder.
+
+**Use the history.** Click a thumbnail in the sidebar to show that image; its context menu has **Edit this** and
+**Show in Finder**.
+
+**Manage models.** Open Settings (Command-comma). **Models on disk** lists each downloaded model with its size;
+**Delete…** removes it after asking. It downloads again, after asking, the next time it's needed. To keep models
+elsewhere (an external disk), choose another **Models folder**; move the files yourself if you want to keep them.
+
+**See the version and licences.** Choose **imagen > About imagen**: the version, that images are for non-commercial
+use, and the licence of imagen (MIT) and of each installed model, with a link to it.
+
+## Privacy and security
+
+Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, after you agree, from
+revisions pinned in the app, with every file checked against its SHA-256 hash before it is used. There is no
+telemetry, no account and no token. Each saved PNG stores its prompt, profile, model and seed in its metadata, so you
+can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. The threat model is
+in [SECURITY.md](SECURITY.md).
+
+## Licence of the images
+
+The imagen code is MIT-licensed. Each model has its own licence, which imagen shows before downloading it
+(FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commercial use** of the images you make.
+
+## What's new
+
+### Upcoming release (0.2.0, the first version)
+
+- Create images from a description with five profiles: Photo, Cartoon, Manga/Anime, Art and Text.
+- Edit an opened image: Replace and Remove with a brush, Edit by instruction without one; brushed edits keep the
+  photo's full resolution.
+- Automatic model setup: the model and sizes are picked from your Mac's memory and downloaded after asking, with
+  the size and licence shown first.
+- Memory guard, history, Settings (folders, theme, models on disk), About, `--version`.
+- Packaged as a signed, notarized DMG.
+
+Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Roadmap
+
+Next, in no fixed order and without dates:
+
+- **Reference images:** add one or more pictures for the model to use, such as a face to put in a new scene.
+- **Prompt helper:** a small local model that turns a short idea into a detailed prompt and a negative prompt.
+- **More styles:** more profiles on the same model, such as photo, painting, 3D and comic styles.
+- **An optional, less filtered text encoder**, downloaded only if you choose it.
+- **Milestone 2:** extend the canvas past the image edges, upscale, click an object to select it, and the
+  Qwen-Image models for better lettering and instruction edits.
 
 ## Tests
 
 ```sh
 swift test
-swiftlint           # if installed (brew install swiftlint)
+swiftlint --strict  # if installed (brew install swiftlint)
 ```
 
 The GPU tests run the real model and are skipped unless asked for. They need the models installed (by the app,
@@ -195,6 +259,27 @@ IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests
 `StudioGPUTests.testEditsAPhotoThroughTheStudio` runs Replace, Remove (with and without a name) and Edit by
 instruction through the Edit screen's state; it needs `IMAGEN_CHECK_SOURCE` and takes `IMAGEN_CHECK_MASK` and
 `IMAGEN_CHECK_OUTPUT` the same way.
+
+### Screenshots
+
+Debug builds open in a fixed state when `IMAGEN_SCREENSHOT_STATE` is set, so the README screenshots can be taken
+without using the window by hand (release builds ignore it). No state starts a job or a download, and the history
+shows only the state's own image:
+
+| `IMAGEN_SCREENSHOT_STATE` | Shows |
+|---|---|
+| `edit-mask` | Edit, Replace: the image `IMAGEN_SCREENSHOT_IMAGE` names, brushed over its lower middle, with a description |
+| `consent` | Create with a description, and the download question for the model this Mac would download (use an empty `IMAGEN_MODELS_ROOT` to see the full size) |
+| `done` | Create showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
+
+`IMAGEN_SCREENSHOT_PROMPT` sets the description. For example:
+
+```sh
+swift build
+IMAGEN_MODELS_ROOT="$(mktemp -d)" IMAGEN_SCREENSHOT_STATE=consent .build/debug/Imagen
+```
+
+Then capture only the app's window (`screencapture -o -l <window id>`).
 
 ## License
 

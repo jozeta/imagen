@@ -16,18 +16,52 @@ Only the latest version on the `main` branch receives security fixes.
 
 ## Threat model
 
+imagen is a native macOS app that makes and edits images on the Mac with local AI models. It is **not sandboxed**:
+it ships outside the App Store as a DMG, signed with a Developer ID, notarized by Apple and built with the hardened
+runtime. It has no account, no login, no token, no telemetry and no server of its own.
+
 ### Assets
 
-The user's data and settings, and anything kept in the Keychain.
+- The user's images (the ones they open and the ones imagen makes) and their prompts.
+- The integrity of the model files, which are large binaries loaded into the GPU process.
+- The user's Mac: its memory (a model that doesn't fit could swap it to a crawl) and disk space.
 
 ### Untrusted input
 
-Files the user opens or drops, pasted text and network responses.
+- **Opened image files** (Command-O, drag and drop, Finder's "Open With", a path on the command line).
+- **Downloaded model files** and the responses of Hugging Face and its CDN.
+- **Prompts**, which are only ever passed to the model as text, never run or interpreted otherwise.
+- The settings (`~/Library/Preferences`) and the history file (`~/Library/Application Support/imagen/history.json`),
+  which a user or another program could edit.
 
 ### Trust boundaries
 
-Sandboxed app ↔ user-chosen files and the network.
+- **imagen ↔ huggingface.co.** The only network traffic. Every request goes to
+  `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`, with a revision pinned in the model catalog that
+  ships inside the app (it is never fetched live). No credentials or cookies are sent. Redirects are followed only to
+  `https` Hugging Face hosts (`huggingface.co` and `*.hf.co`, its file CDN). Each file is hashed with SHA-256 while it
+  downloads and only moves into place when its size and hash match the catalog. Nothing is downloaded before the user
+  agrees in a sheet that shows the model, its size and its licence.
+- **imagen ↔ the image engine package** (`flux-2-swift-mlx`, pinned to an exact version). The package can download
+  models itself; imagen never lets it. It is only given a model after imagen has checked that every file of it is
+  installed (each component's pinned revision recorded, every file the catalog's size), and it is pointed at
+  imagen's own models folder and text encoder.
+- **imagen ↔ user-chosen files.** Opened files are checked before they are decoded: symlinks are resolved, only
+  regular files are read, and files over 300 MB or images over 100 megapixels are refused. Decoding is left to macOS
+  (ImageIO). Results are written as new PNG files in the output folder; an existing file is never overwritten, the
+  image the user opened included.
 
 ### Top risks
 
-A crafted file crashing the parser or reading outside what the user picked: parse defensively.
+| Risk | Mitigation |
+|---|---|
+| A tampered or swapped model file (a compromised mirror, CDN or network path) | Pinned revisions and SHA-256 for every file, checked before the file is installed; host allowlist for redirects; HTTPS only |
+| A crafted image exploiting the image decoder | Size limits before decoding (300 MB, 100 MP), regular files only, the OS decoder (ImageIO) rather than our own parser |
+| Prompts or images leaving the Mac | No telemetry, analytics or crash reporting; the only requests are model downloads, which carry no user data |
+| Prompts shared by accident inside an image | Each PNG stores its prompt, profile, model and seed in its metadata, so a result can be traced and made again; the README says so, for users who strip metadata before sharing |
+| A model that doesn't fit in memory | The memory guard checks free memory against measured peaks and steps down the model, then the size, or stops with a message |
+| A forged or corrupt history or settings file | History that can't be read is moved aside and starts empty; a stored folder that isn't an absolute path, or a forced tier that isn't below this Mac's own, is ignored |
+
+Out of scope: an attacker who can already write to the user's files. Installed model files are checked by revision
+and size when they are loaded, not hashed again, so someone with write access to the models folder could replace a
+file with one of the same size. Such an attacker could change the app itself as well.

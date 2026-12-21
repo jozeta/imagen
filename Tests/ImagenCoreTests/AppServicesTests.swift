@@ -224,4 +224,18 @@ final class AppServicesTests: XCTestCase {
         services.setAppearance(.light)
         XCTAssertEqual(services.settings.appearance, .light)
     }
+
+    #if DEBUG
+    func testTheConsentScreenshotAsksForThisMacsModel() async throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture)
+        try services.setForcedTier(.medium)
+
+        try await services.stageScreenshot(.consent(prompt: "a lighthouse at dusk"))
+
+        XCTAssertEqual(services.studio.pendingConsent?.id, "flux2-klein-4b-q8")
+        XCTAssertFalse(services.studio.isRunning)
+        XCTAssertFalse(services.isBusy)
+    }
+    #endif
 }

@@ -46,7 +46,12 @@ struct StudioView: View {
         .sheet(item: consent) { variant in
             DownloadConsentSheet(variant: variant, bytes: bytesToDownload(variant)) { state.answerConsent($0) }
         }
-        .task { await state.refreshHistory() }
+        .task {
+            await state.refreshHistory()
+            #if DEBUG
+            await stageScreenshot()
+            #endif
+        }
         // A finished job may have downloaded a model: Settings and About list it.
         .onChange(of: state.isRunning) { _, running in if !running { services.refreshInstalled() } }
     }
@@ -60,6 +65,18 @@ struct StudioView: View {
     private func bytesToDownload(_ variant: ModelVariant) -> Int64 {
         max(0, services.catalog.downloadSize(of: variant) - services.store.installedSize(variant, in: services.catalog))
     }
+
+    #if DEBUG
+    /// Debug builds only: opens in the README screenshot state `IMAGEN_SCREENSHOT_STATE` asks for (`ScreenshotScene`).
+    private func stageScreenshot() async {
+        guard let scene = ScreenshotScene.from(environment: ProcessInfo.processInfo.environment) else { return }
+        do {
+            try await services.stageScreenshot(scene)
+        } catch {
+            FileHandle.standardError.write(Data("screenshot state: \(error)\n".utf8))
+        }
+    }
+    #endif
 }
 
 /// The image, the work in progress, or what to do next.

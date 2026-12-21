@@ -329,3 +329,46 @@ public extension StudioState {
         }, loadHistory: { await history.all() })
     }
 }
+
+#if DEBUG
+public extension StudioState {
+    /// Debug builds only (`ScreenshotScene`): shows `scene` without starting a job or a download. The consent sheet
+    /// shown this way has no job behind it; either answer just closes it. The history shows only the scene's own
+    /// finished image, never the user's.
+    func stage(_ scene: ScreenshotScene, consentVariant: ModelVariant?) async throws {
+        history = []
+        switch scene {
+        case let .editMask(url, prompt):
+            let load = loadImage
+            let image = try await Task.detached(priority: .userInitiated) { try load(url) }.value
+            mode = .edit
+            editTask = .replace
+            editPrompt = prompt
+            source = image
+            sourceName = url.lastPathComponent
+            strokes = Self.screenshotStrokes(width: CGFloat(image.width), height: CGFloat(image.height))
+            brushRadius = strokes.first?.radius ?? brushRadius
+        case let .consent(prompt):
+            mode = .create
+            self.prompt = prompt
+            pendingConsent = consentVariant
+        case let .done(url, prompt):
+            mode = .create
+            self.prompt = prompt
+            shownPrompt = prompt
+            phase = .done(url)
+            history = [HistoryItem(file: url, date: Date(), task: .create, profile: profile, prompt: prompt,
+                                   variantID: "", seed: 0, width: 0, height: 0)]
+        }
+    }
+
+    /// Five horizontal strokes over the lower middle of the image.
+    private static func screenshotStrokes(width: CGFloat, height: CGFloat) -> [BrushStroke] {
+        let radius = min(max(height * 0.045, brushRadii.lowerBound), brushRadii.upperBound)
+        return [0.50, 0.57, 0.64, 0.71, 0.78].map { row in
+            BrushStroke(points: stride(from: 0.15, through: 0.89, by: 0.02).map { CGPoint(x: width * $0, y: height * row) },
+                        radius: radius, erases: false)
+        }
+    }
+}
+#endif

@@ -4,6 +4,10 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- README: how-tos for every task, every setting with its default, the keyboard shortcuts, the model and image sizes
+  for each memory tier with their download sizes, a roadmap, and new screenshots (a finished image, a brushed mask
+  and the download question).
+- SECURITY.md: the threat model (what is protected, untrusted input, trust boundaries, top risks).
 - Packaged as a signed, notarized DMG for macOS 15 or later on Apple Silicon.
 - Settings (Command-comma): output folder, models folder, dark or light theme, and this Mac's memory and tier.
   Changes apply to the next image.
@@ -18,8 +22,7 @@ All notable changes to imagen are listed here, newest first.
 - Open images with Command-O, by dropping them on the canvas, from the history ("Edit this"), from Finder
   ("Open With") or from the command line (`swift run Imagen <path>`).
 - Design for the first version: profiles, automatic model setup, text to image, Replace, Remove
-  and Edit by instruction (docs/superpowers/specs/2026-12-21-imagen-design.md). README describes the
-  planned features, requirements and settings.
+  and Edit by instruction (docs/superpowers/specs/2026-12-21-imagen-design.md).
 
 ## 0.1.0 (2026-12-21)
 

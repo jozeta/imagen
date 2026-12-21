@@ -40,6 +40,10 @@ IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need install
 IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end through StudioState
 ```
 
+README screenshots (debug builds only; release builds don't contain it): `IMAGEN_SCREENSHOT_STATE` = `edit-mask`,
+`consent` or `done` opens the window in that state without starting a job (`ScreenshotScene`), with
+`IMAGEN_SCREENSHOT_IMAGE` and `IMAGEN_SCREENSHOT_PROMPT`; capture only the app window (`screencapture -o -l <id>`).
+
 Swift tools 6.0 (Xcode 16+); all targets build in Swift 5 language mode. `swift build` compiles MLX's
 Metal shaders too (`.build/out/Products/<Config>/mlx-swift_Cmlx.bundle`, which a packaged `.app` must
 ship); no `xcodebuild` needed. GPU tests: `IMAGEN_MODELS_ROOT` overrides the models folder; the
