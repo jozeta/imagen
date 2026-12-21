@@ -281,6 +281,10 @@ private struct LoggingEngine: ImageEngine {
         print("two-jobs: releaseMemory()")
         await engine.releaseMemory()
     }
+
+    func heldModel() async -> HeldModel? {
+        await engine.heldModel()
+    }
 }
 
 /// Thread-safe list of a job's events.

@@ -22,11 +22,14 @@ actor FakeEngine: ImageEngine {
     private(set) var requests: [EngineRequest] = []
     private(set) var improveRequests: [ImproveRequest] = []
     private(set) var releases = 0
+    /// The variant the engine keeps loaded: the last run's, until released.
+    private var heldVariantID: String?
 
-    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil,
+    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil, held: String? = nil,
          improved: String = "A black dog in a sunlit park, golden light.", improveFailure: Error? = nil) {
         self.mode = mode
         self.memory = memory
+        heldVariantID = held
         self.improved = improved
         self.improveFailure = improveFailure
     }
@@ -48,11 +51,17 @@ actor FakeEngine: ImageEngine {
     func releaseMemory() async {
         releases += 1
         memory?.unload()
+        heldVariantID = nil
+    }
+
+    func heldModel() async -> HeldModel? {
+        heldVariantID.map { HeldModel(variantID: $0, bytes: Int64(memory?.residentBytes ?? 0)) }
     }
 
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
         requests.append(request)
         memory?.load()
+        heldVariantID = request.variant.id
         progress(0.5)
         switch mode {
         case let .solid(red, green, blue):
@@ -164,6 +173,8 @@ final class ResidentMemory: MemoryProbe, @unchecked Sendable { // guarded by `lo
     func availableMemory() -> UInt64 { lock.withLock { loaded ? free - resident : free } }
     func load() { lock.withLock { loaded = true } }
     func unload() { lock.withLock { loaded = false } }
+    /// What the loaded model takes up; 0 when none is loaded.
+    var residentBytes: UInt64 { lock.withLock { loaded ? resident : 0 } }
 }
 
 /// A `JobRunner` whose `run` returns the saved file's URL.

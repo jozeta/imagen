@@ -5,6 +5,14 @@ public struct LoadPlan: Equatable, Sendable {
 }
 
 public enum MemoryDecision: Equatable, Sendable {
+    /// The plan the decision loads; nil for a refusal or an unmeasured size.
+    public var plan: LoadPlan? {
+        switch self {
+        case let .load(plan), let .largestMeasured(plan), let .steppedDown(plan, _): return plan
+        case .refuse, .unmeasured: return nil
+        }
+    }
+
     /// The preferred variant fits at the largest side.
     case load(LoadPlan)
     /// The preferred variant fits at its largest measured side, which is below the tier's: the model's own limit (no

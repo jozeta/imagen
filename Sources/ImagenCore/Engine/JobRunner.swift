@@ -262,19 +262,29 @@ public actor JobRunner {
     }
 
     /// The guard's decision on the memory free now. The engine may still hold the previous job's model (the peaks
-    /// are for a fresh load and already count the weights), so when the preferred plan doesn't fit, the engine
-    /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again. A load of
-    /// another model than the preferred one (a full-size-only 9B passed over for 4B) counts as not fitting, too.
+    /// are for a fresh load and already count the weights), so when freeing it is worth it (`worthReleasing`) the engine
+    /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again.
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
-        let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
-                                          allows: allows)
-        switch decision {
-        case let .load(plan) where plan.variant == selection.preferred: return decision // it fits; nothing to free
-        case .largestMeasured: return decision // the preferred model's own limit, not memory
-        case .load, .steppedDown, .refuse, .unmeasured: break
-        }
+        let available = Int64(clamping: memory.availableMemory())
+        let decision = MemoryGuard.decide(selection, availableBytes: available, allows: allows)
+        guard let held = await engine.heldModel(),
+              Self.worthReleasing(held, decision: decision, selection: selection, available: available, allows: allows)
+        else { return decision }
         await engine.releaseMemory()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
+    }
+
+    /// Freeing the held model is worth a reload only when the decision isn't the preferred full-size plan, and the held
+    /// model isn't the one the decision loads or freeing it could let the preferred full-size plan fit. So a held model
+    /// the decision would load anyway stays, unless giving its memory back gets the better plan.
+    static func worthReleasing(_ held: HeldModel, decision: MemoryDecision, selection: Selection, available: Int64,
+                               allows: (Int) -> Bool) -> Bool {
+        let full = LoadPlan(variant: selection.preferred, side: selection.maxSide)
+        if case let .load(plan) = decision, plan == full { return false }
+        if held.variantID != decision.plan?.variant.id { return true }
+        guard allows(selection.maxSide), let peak = selection.preferred.peak(kind: selection.kind, side: selection.maxSide)
+        else { return false }
+        return available + held.bytes >= peak + MemoryGuard.defaultHeadroomBytes
     }
 
     /// Hashes the variant's files that are in place but unchecked (changed since they were verified, or from an

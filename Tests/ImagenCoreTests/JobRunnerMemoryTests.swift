@@ -43,7 +43,8 @@ extension JobRunnerTests {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
         let recorder = Recorder()
-        let engine = FakeEngine()
+        // Another model is held from an earlier job, so freeing it is worth a try.
+        let engine = FakeEngine(held: "flux2-klein-4b-q4")
         let probe = QueueProbe(physicalMemory: 64 * Self.gib, available: [20 * Self.gib, 24 * Self.gib])
         let (runner, _) = makeRunner(fixture, engine: engine, probe: probe)
 

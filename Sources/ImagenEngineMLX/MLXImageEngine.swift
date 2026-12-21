@@ -33,6 +33,10 @@ public struct MLXImageEngine: ImageEngine {
     public func releaseMemory() async {
         await host.releaseMemory()
     }
+
+    public func heldModel() async -> HeldModel? {
+        await host.heldModel()
+    }
 }
 
 /// Drives one `Flux2Pipeline`, set up as the engine spike's "How the app feeds the package" section says.
@@ -189,6 +193,11 @@ final class PackagePipeline: PipelineDriving {
     /// them itself, from its step callback (`stepCallback`); the host then calls this too, to await a full unload.
     func unload() async {
         await pipeline.clearAll()
+    }
+
+    /// MLX's live and cached GPU memory: what unloading would give back (the package frees both).
+    var residentBytes: Int64 {
+        Int64(Memory.activeMemory + Memory.cacheMemory)
     }
 
     /// Klein 4B and 9B are step-distilled: guidance 1.0.

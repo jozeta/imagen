@@ -47,7 +47,7 @@ extension JobRunnerTests {
     func testImproveRefusesWhenNoEncoderFits() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-q4", in: fixture)
-        let engine = FakeEngine()
+        let engine = FakeEngine(held: "flux2-klein-4b-q4") // kept from an earlier job
         let (runner, _) = makeRunner(fixture, engine: engine, probe: FakeProbe(physicalMemory: 24 * Self.gib, available: 1))
 
         do {

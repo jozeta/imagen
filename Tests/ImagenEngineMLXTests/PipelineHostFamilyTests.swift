@@ -37,3 +37,21 @@ final class PipelineHostFamilyTests: XCTestCase {
         XCTAssertEqual(PackagePipeline.quantization(.bf16).transformer.rawValue, "bf16")
     }
 }
+
+/// What the engine reports holding between runs: the loaded pipeline's variant, until released.
+final class PipelineHostHeldModelTests: XCTestCase {
+    func testHeldModelFollowsTheLoadedPipeline() async throws {
+        let models = try EngineTestModels(self)
+        let host = PipelineHost(catalog: models.catalog, factory: { [factory = FakeFactory()] in try factory.make($0) })
+        let before = await host.heldModel()
+        XCTAssertNil(before)
+
+        _ = try await host.run(models.request(.text), progress: { _ in })
+        let held = await host.heldModel()
+        XCTAssertEqual(held, HeldModel(variantID: models.variant.id, bytes: 1 << 30))
+
+        await host.releaseMemory()
+        let after = await host.heldModel()
+        XCTAssertNil(after)
+    }
+}

@@ -61,6 +61,8 @@ protocol PipelineDriving: AnyObject, Sendable {
     /// Frees the models. Called only when no generation is running on this pipeline (a cancelled generation frees
     /// them itself from its step callback; the host then awaits this before the next job).
     func unload() async
+    /// The memory the loaded models hold, which `unload` would give back.
+    var residentBytes: Int64 { get }
 }
 
 /// What the text encoder is asked for one ✨ Improve.
