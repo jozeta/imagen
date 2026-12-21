@@ -92,9 +92,14 @@ actor PipelineHost {
         return PromptImprovement.cleaned(raw)
     }
 
-    /// The variant whose pipeline is loaded and the memory it holds; nil when none is.
-    func heldModel() -> HeldModel? {
-        loaded.map { HeldModel(variantID: $0.setup.variantID, bytes: $0.pipeline.residentBytes) }
+    /// The variant whose pipeline is loaded, its models folder and the memory it holds; nil when none is. Waits for the
+    /// run in progress (and a cancelled run's unload) to finish first, as `releaseMemory` does.
+    func heldModel() async -> HeldModel? {
+        await acquire()
+        defer { release() }
+        return loaded.map {
+            HeldModel(variantID: $0.setup.variantID, modelsRoot: $0.setup.modelsRoot, bytes: $0.pipeline.residentBytes)
+        }
     }
 
     /// Unloads the loaded pipeline, if any, once the run in progress (and a cancelled run's unload) has finished.

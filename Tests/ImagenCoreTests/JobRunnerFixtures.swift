@@ -22,14 +22,16 @@ actor FakeEngine: ImageEngine {
     private(set) var requests: [EngineRequest] = []
     private(set) var improveRequests: [ImproveRequest] = []
     private(set) var releases = 0
-    /// The variant the engine keeps loaded: the last run's, until released.
-    private var heldVariantID: String?
+    /// The variant the engine keeps loaded and its models folder: the last run's, until released.
+    private var held: (variantID: String, root: URL)?
 
+    /// `held` starts the engine holding that variant from `heldRoot` (by default a folder no job uses).
     init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil, held: String? = nil,
+         heldRoot: URL = URL(fileURLWithPath: "/nonexistent/earlier-models"),
          improved: String = "A black dog in a sunlit park, golden light.", improveFailure: Error? = nil) {
         self.mode = mode
         self.memory = memory
-        heldVariantID = held
+        self.held = held.map { ($0, heldRoot) }
         self.improved = improved
         self.improveFailure = improveFailure
     }
@@ -51,17 +53,17 @@ actor FakeEngine: ImageEngine {
     func releaseMemory() async {
         releases += 1
         memory?.unload()
-        heldVariantID = nil
+        held = nil
     }
 
     func heldModel() async -> HeldModel? {
-        heldVariantID.map { HeldModel(variantID: $0, bytes: Int64(memory?.residentBytes ?? 0)) }
+        held.map { HeldModel(variantID: $0.variantID, modelsRoot: $0.root, bytes: Int64(memory?.residentBytes ?? 0)) }
     }
 
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
         requests.append(request)
         memory?.load()
-        heldVariantID = request.variant.id
+        held = (request.variant.id, request.modelDirectory)
         progress(0.5)
         switch mode {
         case let .solid(red, green, blue):

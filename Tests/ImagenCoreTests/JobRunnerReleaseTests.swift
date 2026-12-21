@@ -2,9 +2,9 @@ import Foundation
 import XCTest
 @testable import ImagenCore
 
-/// When a job frees the model the engine keeps from the previous job: only when the decision isn't the preferred
-/// full-size plan and the held model isn't the one the decision loads, or freeing it could let the preferred full-size
-/// plan fit. Releasing for nothing costs a reload of the same model.
+/// When a job frees the model the engine keeps from the previous job: when the decision doesn't reuse it (another
+/// variant or models folder: it would be unloaded before the load anyway), or when the guard would make a better plan
+/// with its memory given back. Releasing a model the job reuses for nothing costs a reload.
 extension JobRunnerTests {
     static let nineB = "flux2-klein-9b-q8", fourB = "flux2-klein-4b-bf16"
 
@@ -30,7 +30,7 @@ extension JobRunnerTests {
         -> (TestRunner, FakeEngine) {
         let memory = ResidentMemory(physicalMemory: 48 * Self.gib, free: free * Self.gib, resident: resident * Self.gib)
         memory.load()
-        let engine = FakeEngine(memory: memory, held: held)
+        let engine = FakeEngine(memory: memory, held: held, heldRoot: fixture.store.root)
         let (runner, _) = makeRunner(fixture, engine: engine, probe: memory)
         return (runner, engine)
     }
@@ -91,7 +91,7 @@ extension JobRunnerTests {
             let recorder = Recorder()
             let memory = ResidentMemory(physicalMemory: 64 * Self.gib, free: 60 * Self.gib, resident: 10 * Self.gib)
             memory.load()
-            let engine = FakeEngine(memory: memory, held: held)
+            let engine = FakeEngine(memory: memory, held: held, heldRoot: fixture.store.root)
             let (runner, _) = makeRunner(fixture, engine: engine, probe: memory)
 
             try await create(runner, recorder: recorder)
@@ -101,6 +101,41 @@ extension JobRunnerTests {
             XCTAssertTrue(recorder.events.contains(.largestSize(side: 1536)), held)
             let sent = await engine.requests
             XCTAssertEqual(sent.map(\.width), [1536], held)
+        }
+    }
+
+    /// 15 GiB free beside the held 4B (4B only at 1024), 30 with it freed (4B at 1536, 9B still never fits): the held
+    /// 4B is the one the job would load, but freeing it gets the larger size, so it is released.
+    func testAHeld4BIsReleasedWhenThatGetsItsFullSize() async throws {
+        let recorder = Recorder()
+        let (runner, engine) = heldRunner(try nineBFixture(), free: 30, held: Self.fourB, resident: 15)
+
+        try await create(runner, recorder: recorder)
+
+        let releases = await engine.releases
+        XCTAssertEqual(releases, 1)
+        let sent = await engine.requests
+        XCTAssertEqual(sent.map { "\($0.variant.id)@\($0.width)" }, ["\(Self.fourB)@1536"])
+    }
+
+    /// The same variant held from another models folder is not the model the job loads: it is released, and the job
+    /// runs at the full size. From the job's own folder it is reused.
+    func testAModelHeldFromAnotherModelsFolderIsNotReused() async throws {
+        let fixture = try makeFixture()
+        try install(Self.fourB, in: fixture)
+        let elsewhere = fixture.store.root.deletingLastPathComponent().appendingPathComponent("other-models")
+        for (root, expected) in [(elsewhere, 1), (fixture.store.root, 0)] {
+            let memory = ResidentMemory(physicalMemory: 48 * Self.gib, free: 40 * Self.gib, resident: 5 * Self.gib)
+            memory.load()
+            let engine = FakeEngine(memory: memory, held: Self.fourB, heldRoot: root)
+            let (runner, _) = makeRunner(fixture, engine: engine, probe: memory)
+
+            try await create(runner)
+
+            let releases = await engine.releases
+            XCTAssertEqual(releases, expected, root.lastPathComponent)
+            let sent = await engine.requests
+            XCTAssertEqual(sent.map(\.width), [1536], root.lastPathComponent)
         }
     }
 

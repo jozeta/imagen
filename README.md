@@ -68,9 +68,9 @@ model files, no sampler settings, no account needed.
   model is greyed out, with a message saying which model turns it on. For each image, imagen picks the model and
   image size itself.
 - **Memory guard:** checks free memory before every job. If the usual size won't fit, it first unloads the model
-  kept from the previous image when that could help (not when it's the model the job would use anyway), then uses a
-  smaller size or, after that, a smaller model (and says so), or stops
-  with a message, instead of slowing your Mac to a crawl.
+  kept from the previous image when that could help (when the job needs another model, or freeing it allows a larger
+  size or a better model), then uses a smaller size or, after that, a smaller model (and says so), or stops with a
+  message, instead of slowing your Mac to a crawl.
 - **History** of the images you made, **Settings** (General and Models), and an **About** window with the version
   and licences.
 - Dark (default) or light theme, keyboard shortcuts for everything, VoiceOver labels.

@@ -48,10 +48,32 @@ final class PipelineHostHeldModelTests: XCTestCase {
 
         _ = try await host.run(models.request(.text), progress: { _ in })
         let held = await host.heldModel()
-        XCTAssertEqual(held, HeldModel(variantID: models.variant.id, bytes: 1 << 30))
+        XCTAssertEqual(held, HeldModel(variantID: models.variant.id, modelsRoot: models.request(.text).modelDirectory,
+                                       bytes: 1 << 30))
 
         await host.releaseMemory()
         let after = await host.heldModel()
         XCTAssertNil(after)
+    }
+
+    /// Asked while a cancelled run is still unloading, it waits for the unload and reports nothing held.
+    func testHeldModelWaitsForACancelledRunsUnload() async throws {
+        let models = try EngineTestModels(self)
+        let factory = FakeFactory(loadingOpen: false)
+        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
+
+        let job = Task { try await host.run(models.request(.text), progress: { _ in }) }
+        try await factory.waitUntilGenerating()
+        let held = Task { await host.heldModel() }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await host.waitingCount == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        let waiting = await host.waitingCount
+        XCTAssertEqual(waiting, 1, "must wait for the run in progress")
+        job.cancel()
+        factory.loading.open()
+        await XCTAssertThrowsCancellation(try await job.value)
+
+        let answer = await held.value
+        XCTAssertNil(answer, "the cancelled run unloaded its pipeline before the answer")
     }
 }

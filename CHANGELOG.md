@@ -12,9 +12,9 @@ All notable changes to imagen are listed here, newest first.
   the full image size: when it doesn't fit there, an installed 4B model makes the image at the full size instead (only
   a Mac with nothing but 9B makes a smaller 9B image). Elsewhere it is a last resort. Its memory use is a safe-side
   estimate for now ("Memory use estimated"), so 4B will often be used until real peaks are measured.
-- **Memory guard:** the model kept from the previous image is unloaded only when that could help: not when it's the
-  model the job would load anyway and freeing it couldn't make room for the preferred one, so it isn't reloaded for
-  nothing.
+- **Memory guard:** the model kept from the previous image is unloaded only when that could help: when the image needs
+  another model (or the models folder changed), or when its memory would allow a larger size or a better model. A
+  model the image uses anyway at the size it can get stays loaded, so it isn't reloaded for nothing.
 
 - **Extend:** Edit has a fourth action next to Replace, Remove and Instruct. Choose **Wider 16:9**, **Taller 9:16**,
   **Square** or **Zoom out** (1.5 times on every side), optionally describe the whole scene, and press **Extend**:

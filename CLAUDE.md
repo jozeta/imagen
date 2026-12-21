@@ -156,9 +156,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `.claude-standards`). Removing the token cancels running downloads of `needsAccount` models.
 - Memory guard: never load a model that won't fit in free memory; use a smaller work size first
   (… → 1024 → 768 → 512), then a smaller variant, or stop with a message. Peaks are for a fresh load, so when the
-  decision isn't the preferred full-size plan, `ImageEngine.releaseMemory()` frees the model kept from the previous job
-  (`ImageEngine.heldModel()`) and the guard decides again, but only if that model isn't the one the decision loads or
-  its bytes could let the preferred full-size plan fit (`JobRunner.worthReleasing`): no reload for nothing. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
+  engine holds a model from the previous job (`ImageEngine.heldModel()`: variant, models folder, bytes; the host answers
+  after any run in progress and a cancelled run's unload), `ImageEngine.releaseMemory()` frees it and the guard decides
+  again when the decision doesn't reuse it (no plan, another variant or models folder) or the guard, given its bytes
+  back, would make a different plan (`JobRunner.worthReleasing`). A model the job reuses as decided stays loaded. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
   Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
   in the catalog; q8/bf16 at 768 and 512 reuse their 1024 peak, a conservative unmeasured value): 768 / 1024 / 1024 /
