@@ -67,7 +67,8 @@ final class PackagePipeline: PipelineDriving {
         switch quantization {
         case .q4: return Flux2QuantizationConfig(textEncoder: .mlx4bit, transformer: .int4)
         case .q8: return Flux2QuantizationConfig(textEncoder: .mlx8bit, transformer: .qint8)
-        case .bf16: return Flux2QuantizationConfig(textEncoder: .mlx8bit, transformer: .bf16)
+        // fp16 is the Core ML upscaler's: the catalog refuses it on a FLUX variant, so it never reaches this engine.
+        case .bf16, .fp16: return Flux2QuantizationConfig(textEncoder: .mlx8bit, transformer: .bf16)
         }
     }
 

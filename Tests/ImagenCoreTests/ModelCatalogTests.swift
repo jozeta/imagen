@@ -48,15 +48,18 @@ final class ModelCatalogTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q8"))), 8_334_214_451)
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-bf16"))), 12_207_662_733)
-        let all = catalog.components.flatMap(\.files).reduce(Int64(0)) { $0 + $1.size }
-        XCTAssertEqual(all, 18_362_618_913)
+        let flux = catalog.components.filter { $0.role != .upscaler }.flatMap(\.files).reduce(Int64(0)) { $0 + $1.size }
+        XCTAssertEqual(flux, 18_362_618_913)
+        XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "realesrgan-x4plus"))), 30_996_079)
     }
 
     func testBundledVariantsAreKleinWithEveryTask() {
         let catalog = ModelCatalog.bundled
-        XCTAssertEqual(catalog.variants.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"])
-        for variant in catalog.variants {
-            XCTAssertEqual(variant.tasks, Set(ImageTask.allCases))
+        XCTAssertEqual(catalog.variants.map(\.id),
+                       ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16", "realesrgan-x4plus"])
+        for variant in catalog.variants where variant.engine == .flux2 {
+            XCTAssertEqual(variant.tasks, Set(ImageTask.allCases.filter { $0.engine == .flux2 }))
+            XCTAssertEqual(variant.tasks, [.create, .replace, .remove, .instruct, .extend])
             XCTAssertEqual(variant.defaultSteps, 4)
             XCTAssertEqual(variant.licence, "Apache-2.0")
         }

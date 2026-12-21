@@ -45,7 +45,7 @@ struct EditToolbar: View {
             case .extend:
                 ExtendLayoutButtons(state: state)
                     .disabled(!available || state.isRunning)
-            case .instruct:
+            case .instruct, .upscale:
                 EmptyView()
             case .create, .replace, .remove:
                 brushControls
@@ -155,6 +155,7 @@ struct EditToolbar: View {
         case .remove: return "What are you removing? (optional — naming it works best)"
         case .instruct: return "Describe the change, like “make it night”"
         case .extend: return "Describe the whole scene (optional)"
+        case .upscale: return ""
         case .create, .replace: return "Describe what goes there"
         }
     }
@@ -164,6 +165,7 @@ struct EditToolbar: View {
         case .remove: return "What you're removing"
         case .instruct: return "Instruction"
         case .extend: return "Scene description"
+        case .upscale: return ""
         case .create, .replace: return "What goes there"
         }
     }
@@ -173,6 +175,7 @@ struct EditToolbar: View {
         case .remove: return "Remove"
         case .instruct: return "Apply"
         case .extend: return "Extend"
+        case .upscale: return "Upscale"
         case .create, .replace: return "Replace"
         }
     }
@@ -182,6 +185,7 @@ struct EditToolbar: View {
         case .remove: return "Removes what you brushed over. Command-Return."
         case .instruct: return "Changes the whole image as described. Command-Return."
         case .extend: return "Grows the image to the chosen layout and draws the new area. Command-Return."
+        case .upscale: return "Makes the image two or four times larger. Command-Return."
         case .create, .replace: return "Replaces what you brushed over with the description. Command-Return."
         }
     }

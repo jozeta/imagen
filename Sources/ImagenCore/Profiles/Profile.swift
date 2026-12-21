@@ -138,10 +138,16 @@ public enum Style: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// What the user wants done: a new image, a masked object replaced or removed, an edit by instruction, or the opened
-/// image extended to a larger canvas (`ExtendLayout`). Raw values are stored in the history: never rename one.
+/// What the user wants done: a new image, a masked object replaced or removed, an edit by instruction, the opened
+/// image extended to a larger canvas (`ExtendLayout`), or made two or four times larger (Upscale). Raw values are stored
+/// in the history: never rename one.
 public enum ImageTask: String, Codable, CaseIterable, Sendable {
-    case create, replace, remove, instruct, extend
+    case create, replace, remove, instruct, extend, upscale
+
+    /// The engine whose models do the task: Upscale has its own model; everything else is FLUX.
+    public var engine: ModelEngine {
+        self == .upscale ? .coreMLUpscaler : .flux2
+    }
 
     /// The kind of model work the task runs, which decides its memory peak. Remove is a Replace with a fill prompt.
     public var workKind: WorkKind {
@@ -150,6 +156,7 @@ public enum ImageTask: String, Codable, CaseIterable, Sendable {
         case .replace, .remove: return .replace
         case .instruct: return .instruct
         case .extend: return .extend
+        case .upscale: return .upscale
         }
     }
 }
@@ -158,9 +165,13 @@ public enum ImageTask: String, Codable, CaseIterable, Sendable {
 /// images (`JobRequest.references`), which needs more memory than Create alone. `improve` is ✨ Improve prompt: the
 /// text encoder alone, no image, so its one peak is recorded at side `PromptImprovement.side` (0). `extend` is the
 /// masked chain over a grown canvas with the opened image as its reference (Extend spike), judged at the work canvas's
-/// long side.
+/// long side. `upscale` is the whole Upscale job; like `improve` it has no work size, so its one peak (at side 0) is
+/// measured at the largest output the app allows.
 public enum WorkKind: String, Codable, CaseIterable, Sendable {
-    case create, replace, instruct, reference, improve, extend
+    case create, replace, instruct, reference, improve, extend, upscale
+
+    /// No work size to step down through: the one peak is at side 0.
+    public var isSizeless: Bool { self == .improve || self == .upscale }
 }
 
 /// The shape of a created image. A work size's `side` is the side of a square with the same pixel budget.

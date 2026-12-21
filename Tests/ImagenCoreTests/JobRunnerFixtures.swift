@@ -224,7 +224,7 @@ extension XCTestCase {
             let factor = Int64(4000 + 2000 * index)
             // Improve has no image, so its one peak is at side 0.
             let improve = PeakMemory(kind: .improve, side: 0, bytes: factor * 1000)
-            let measured = peaks ? [improve] + WorkKind.allCases.filter { $0 != .improve }.flatMap { kind in
+            let measured = peaks ? [improve] + WorkKind.allCases.filter { !$0.isSizeless }.flatMap { kind in
                 [512, 768, 1024, 1536, 2048].filter { kind != .reference || referenceSides.contains($0) }.map {
                     PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0)
                                + (kind == .reference ? referenceExtra : 0) + (kind == .extend ? extendExtra : 0))
@@ -232,7 +232,7 @@ extension XCTestCase {
             } : []
             variants.append(ModelVariant(id: id, displayName: id, quantization: [.q4, .q8, .bf16][index], licence: "Apache-2.0",
                                          licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: ["c-\(id)"],
-                                         peaks: measured, defaultSteps: 4, tasks: Set(ImageTask.allCases)))
+                                         peaks: measured, defaultSteps: 4, tasks: ImageTask.flux))
         }
         return Fixture(catalog: try ModelCatalog(components: components, variants: variants), contents: contents,
                        store: ModelStore(root: root.appendingPathComponent("Models")),

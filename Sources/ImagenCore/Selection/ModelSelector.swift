@@ -30,7 +30,7 @@ public enum WorkSizes {
     public static func maxSide(tier: MemoryTier, kind: WorkKind, style: Style) -> Int? {
         switch (tier, kind) {
         case (.unsupported, _): return nil
-        case (_, .improve): return PromptImprovement.side
+        case (_, .improve), (_, .upscale): return 0
         case (.small, _): return 768
         case (.medium, _): return 1024
         case (.large, .create): return style.carriesLettering ? 1024 : 1536

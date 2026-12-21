@@ -266,7 +266,7 @@ final class AppServicesTests: XCTestCase {
         try await services.stageScreenshot(.noModels(prompt: "a lighthouse at dusk"))
 
         let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
-        for feature in AppFeature.allCases {
+        for feature in AppFeature.flux {
             XCTAssertEqual(services.studio.availability[feature], .unavailable(.noModel(recommended: eightBit)))
         }
         XCTAssertEqual(services.studio.prompt, "a lighthouse at dusk")

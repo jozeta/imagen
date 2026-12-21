@@ -24,7 +24,7 @@ struct EditInput {
             guard let layout = request.layout else { throw JobError.layoutUnavailable(nil, .alreadyThatShape) }
             self.layout = layout
             mask = nil
-        case .instruct:
+        case .instruct, .upscale:
             layout = nil
             mask = nil
         case .create, .replace, .remove:
