@@ -233,4 +233,21 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
         }
     }
+
+    /// Hedges before a second number count without a joiner too, and more bounds before a year word.
+    func testHedgesBeforeASecondAgeWithoutAJoiner() {
+        let refused = [
+            "nude, 12 maybe 30 years old", "nude, 12 about 30 years old", "nude, 12 more or less 30 years old",
+            "nude, 12 and more years old", "naken, 12 och under år", "nackt, 12 und mehr Jahre alt",
+            "desnuda, 12 y menores años", "nude, 12 or fewer years old", "naken, 12 eller över år",
+            "nackt, 12 oder weniger Jahre", "desnuda, 12 o mayor años",
+        ]
+        for prompt in refused {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        for prompt in ["desnudas, dos de treinta años", "nues, 2 de 30 ans", "nude, 8 from 20 years old",
+                       "nude, 3 between 20 and 30 years old", "2 or more 30-year-olds, nude"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
 }

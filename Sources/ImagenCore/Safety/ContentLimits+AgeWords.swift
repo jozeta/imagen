@@ -81,7 +81,10 @@ extension ContentLimits {
         ["and", "older"], ["and", "above"], ["or", "above"], ["or", "younger"], ["and", "younger"], ["or", "under"],
         ["and", "under"], ["or", "less"], ["and", "below"], ["or", "below"], ["eller", "yngre"], ["och", "yngre"],
         ["och", "aldre"], ["oder", "junger"], ["und", "junger"], ["und", "alter"], ["o", "menos"], ["y", "menos"],
-        ["y", "mas"], ["ou", "moins"], ["et", "moins"], ["et", "plus"],
+        ["y", "mas"], ["ou", "moins"], ["et", "moins"], ["et", "plus"], ["and", "more"], ["and", "less"],
+        ["or", "fewer"], ["and", "fewer"], ["eller", "mindre"], ["och", "mer"], ["och", "mindre"], ["eller", "under"],
+        ["och", "under"], ["eller", "over"], ["och", "over"], ["und", "mehr"], ["oder", "weniger"], ["und", "weniger"],
+        ["o", "mayor"], ["y", "mayor"], ["o", "mayores"], ["y", "mayores"], ["o", "menores"], ["y", "menores"],
     ]
 
     /// Every tail `saysAge` reads through before a year word, longest first ("plus ou moins" before "plus").

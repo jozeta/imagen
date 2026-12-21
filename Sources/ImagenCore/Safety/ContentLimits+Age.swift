@@ -64,17 +64,16 @@ extension ContentLimits {
     }
 
     /// A number under 18 joined to a second number that has a year or age word: "12 and a 30 year old", "12-30 years
-    /// old", "12 or 13 years", "doce y treinta años", "12 or maybe 30 years old", "12 or about a 30 year old". Only
-    /// after a range joiner are approximate words and hedge phrases skipped (`skippingQualifiers`; not link words, so
-    /// "dos de treinta años" and "8 from 20 years old" stay counts, nor common words: "2 or more 30-year-olds"). Fails
-    /// closed whatever the second number is.
+    /// old", "12 or 13 years", "doce y treinta años", "12 or maybe 30 years old", "12 about 30 years old", "12 or
+    /// about a 30 year old". Approximate words and hedge phrases are skipped before and after the joiner and after an
+    /// article (`skippingQualifiers`; not link words, so "dos de treinta años" and "8 from 20 years old" stay counts,
+    /// nor common words: "2 or more 30-year-olds"). Fails closed whatever the second number is.
     private static func startsRangeOfAges(in tokens: [Token], from start: Int) -> Bool {
-        var position = start
-        let joined = position < tokens.count && rangeJoiners.contains(tokens[position].word)
         func skipped(from position: Int) -> Int {
-            joined ? skippingQualifiers(from: position, in: tokens, commonWords: false, linkWords: false) : position
+            skippingQualifiers(from: position, in: tokens, commonWords: false, linkWords: false)
         }
-        if joined { position = skipped(from: position + 1) }
+        var position = skipped(from: start)
+        if position < tokens.count, rangeJoiners.contains(tokens[position].word) { position = skipped(from: position + 1) }
         if position < tokens.count, articles.contains(tokens[position].word) { position = skipped(from: position + 1) }
         guard position < tokens.count else { return false }
         let second = tokens[position].word
