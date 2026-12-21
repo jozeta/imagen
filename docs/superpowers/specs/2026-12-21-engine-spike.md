@@ -46,7 +46,7 @@ Both work with Xcode 27.3 / Swift 6.4.4; **`swift build` is enough**:
   `-skipPackagePluginValidation`; the Debug binary also ran a 1024² generation.
 - Note: products now live under `.build/out/Products/<Config>/`, not `.build/<config>/`. The metallib is in
   the `mlx-swift_Cmlx.bundle` next to the executable, so a packaged `.app` must ship that bundle.
-- The package needs **macOS 15** (`platforms: [.macOS(.v15)]`), so the app's minimum moves from macOS 14 to 15.
+- The package needs **macOS 15** (`platforms: [.macOS(.v15)]`); whether the app adopts that is an open decision (see "Open decisions for the owner").
 
 ## Gating (no token, `curl -sI https://huggingface.co/<repo>/resolve/main/<file>`)
 
@@ -100,9 +100,10 @@ instructions into a full scene description.
 All three: licence **Apache-2.0**, licenceURL
 `https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/blob/e7b7dc27f91deacad38e78976d1f2b499d76a294/LICENSE.md`
 (the components' own licences: aydin99 int8 repo `license: apache-2.0` in its model card, derived from Klein 4B;
-Qwen3-4B MLX repos `license: apache-2.0`, link `https://huggingface.co/Qwen/Qwen3-4B/blob/main/LICENSE`).
+Qwen3-4B MLX repos `license: apache-2.0`, link `https://huggingface.co/Qwen/Qwen3-4B/blob/1cfa9a7208912126459214e8b04321603b3df60c/LICENSE`).
 defaultSteps **4**, guidance 1.0 (Klein 4B is step-distilled). `peakMemoryBytes` = the highest measured value
-over the three tasks at 1024² with default settings (all measured, none estimated).
+over the three tasks at 1024² with default settings, taken from the measurement table above (all measured, none
+estimated): q4 = Replace 17,097,130,920; q8 = Replace 17,097,524,184; bf16 = edit 20,519,426,888.
 
 Each variant spans several repos, so a catalog variant needs a list of **components** (repo + revision +
 files), not a single repo. Hashes: LFS files from the HF tree API `lfs.oid`; small non-LFS files downloaded at the
@@ -110,7 +111,7 @@ pinned revision and hashed with `shasum -a 256`. Every hash below matched the fi
 
 | id | components | peakMemoryBytes | defaultSteps |
 |---|---|---|---|
-| `flux2-klein-4b-q4` | transformer-bf16 (quantized to int4 at load), vae, text-encoder-4bit | 17097786280 | 4 |
+| `flux2-klein-4b-q4` | transformer-bf16 (quantized to int4 at load), vae, text-encoder-4bit | 17097130920 | 4 |
 | `flux2-klein-4b-q8` | transformer-int8, vae, text-encoder-8bit | 17097524184 | 4 |
 | `flux2-klein-4b-bf16` | transformer-bf16, vae, text-encoder-8bit | 20519426888 | 4 |
 
@@ -127,6 +128,10 @@ q4 and bf16 share the bf16 transformer, q8 and bf16 share the 8-bit text encoder
 | model_index.json | 446 | 51a76cb1cf3ed37423a1128c79c22faee8e6fbe7f5aaeb737f0a258930dbaac0 |
 | flux-2-klein-4b.safetensors | 7751105712 | ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343 |
 
+The VAE comes from the BFL repo for every variant, including q8: the package loads the int8 repo's root files
+only, and the q8 runs (text to image, Replace, edit) worked with the BFL VAE. The int8 repo has its own
+`vae/config.json` (933 bytes vs 821 in the BFL repo); it is not downloaded or used.
+
 **vae**: repo `black-forest-labs/FLUX.2-klein-4B`, revision `e7b7dc27f91deacad38e78976d1f2b499d76a294`
 
 | path | size | sha256 |
@@ -141,6 +146,9 @@ q4 and bf16 share the bf16 transformer, q8 and bf16 share the 8-bit text encoder
 | config.json | 523 | 8e41d76ed6ff0ff2238ee5002579359967ddda011e5a5b448e700363909c9330 |
 | quanto_qmap.json | 12269 | df61c076f376e322e7ba54805473e9d6d1aaa3f714d146f589cf2859953e3db8 |
 | diffusion_pytorch_model.safetensors | 3877645084 | fb6e95fd62f2af89151cef9f22a99da842a0968ecec35bdeaf8d58403ad14f8d |
+
+`merges.txt` is intentionally left out of both Qwen3 lists: the package's downloader fetches only `*.json` and
+`*.safetensors` (it never fetched `merges.txt`), and every run tokenized from `tokenizer.json` without it.
 
 **text-encoder-4bit**: repo `lmstudio-community/Qwen3-4B-MLX-4bit`, revision `480ec45ecf06ae3c061e4ef11345d05c7fdb02f1`
 
@@ -186,6 +194,33 @@ so the package never downloads anything:
 - Pipeline: `Flux2Pipeline(model: .klein4B, quantization: .init(textEncoder: .mlx4bit, transformer: .int4) /
   (.mlx8bit, .qint8) / (.mlx8bit, .bf16), vaeVariant: .standard, kleinEncoderPath:)`. The package default VAE is
   `.smallDecoder` (another repo); the spike used `.standard` to keep to one BFL repo.
+
+## Open decisions for the owner
+
+These are undecided. Tasks 3 and 9 must not adopt any of them (no `.macOS(.v15)`, no tier change, no change
+to the q8 choice) until the owner decides.
+
+1. **macOS 15 minimum.** flux-2-swift-mlx declares `platforms: [.macOS(.v15)]`; the spec says macOS 14+
+   (Constraints, Approaches table). Options: raise the app's minimum to macOS 15, or find/fork a way to run on
+   14 (not attempted; the package's code was not checked for macOS 15-only APIs).
+2. **q8 from a single-maintainer repo** (`aydin99/FLUX.2-klein-4B-int8`). The risk is bounded: the files are
+   pinned to a revision and SHA-256, ungated, and Apache-2.0 per the model card; the worst case is the repo
+   disappearing, which breaks new q8 downloads only. Alternative: drop q8, so Medium uses q4 or bf16.
+   Measured trade-off at 1024² (default settings): q8 t2i 14.7 s / 15,226,357,896 B (14.18 GiB), worst task
+   17,097,524,184 B, download 8,334,214,451 B; q4 13.7 s / 13,279,168,192 B (12.37 GiB), worst task
+   17,097,130,920 B, download 10,196,526,161 B; bf16 14.7 s / 18,862,873,248 B (17.57 GiB), worst task
+   20,519,426,888 B (19.11 GiB), download 12,207,662,733 B. Speed is the same; q8 is the smallest download and sits
+   between q4 and bf16 in text-to-image memory, with Replace equal to q4. Image quality between q4 and q8 was
+   not compared. (Untested third option: qint8 quantized on the fly from the bf16 files, at the bf16 download size.)
+3. **Peak memory vs the 16 GB floor.** q4 and q8 Replace peak at ≈17.1e9 B (15.92 GiB) at 1024², even with the
+   package's 16 GB settings (q4 low: 17,098,015,728 B); a real 16 GB Mac was never tested. Options and data:
+   - Raise the minimum to 24 GB: every measured q4/q8 run at 1024² stays ≤ 15.92 GiB, which leaves headroom on
+     24 GB; Small tier disappears.
+   - Keep 16 GB with smaller sizes on Small: q4 low t2i at 768² 8,461,829,896 B (7.88 GiB), at 512²
+     5,117,740,928 B (4.77 GiB); q4 low Replace at 768² still 12,200,002,472 B (11.36 GiB), so edits on Small would
+     need ≤ 512² or less (not measured) and real-device testing.
+   - Either way, a pre-quantized int4 export (avoids loading the 7.75 GB bf16 transformer first) might lower q4
+     peaks; untested.
 
 ## Moves to M2
 
