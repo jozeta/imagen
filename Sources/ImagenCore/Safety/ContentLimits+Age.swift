@@ -64,16 +64,18 @@ extension ContentLimits {
     }
 
     /// A number under 18 joined to a second number that has a year or age word: "12 and a 30 year old", "12-30 years
-    /// old", "12 or 13 years", "doce y treinta años", "12 or maybe 30 years old", "12 or about a 30 year old". Link
-    /// words, approximate words and hedge phrases after the joiner are skipped (`skippingQualifiers`, not common words:
-    /// "2 or more 30-year-olds" is a count). Fails closed whatever the second number is.
+    /// old", "12 or 13 years", "doce y treinta años", "12 or maybe 30 years old", "12 or about a 30 year old". Only
+    /// after a range joiner are approximate words and hedge phrases skipped (`skippingQualifiers`; not link words, so
+    /// "dos de treinta años" and "8 from 20 years old" stay counts, nor common words: "2 or more 30-year-olds"). Fails
+    /// closed whatever the second number is.
     private static func startsRangeOfAges(in tokens: [Token], from start: Int) -> Bool {
         var position = start
-        if position < tokens.count, rangeJoiners.contains(tokens[position].word) { position += 1 }
-        position = skippingQualifiers(from: position, in: tokens, commonWords: false)
-        if position < tokens.count, articles.contains(tokens[position].word) {
-            position = skippingQualifiers(from: position + 1, in: tokens, commonWords: false)
+        let joined = position < tokens.count && rangeJoiners.contains(tokens[position].word)
+        func skipped(from position: Int) -> Int {
+            joined ? skippingQualifiers(from: position, in: tokens, commonWords: false, linkWords: false) : position
         }
+        if joined { position = skipped(from: position + 1) }
+        if position < tokens.count, articles.contains(tokens[position].word) { position = skipped(from: position + 1) }
         guard position < tokens.count else { return false }
         let second = tokens[position].word
         if joinedNumber(in: second) != nil { return true } // "tolv- till trettioåriga", "twelve to thirtyyo"
@@ -85,11 +87,14 @@ extension ContentLimits {
         return saysAge(afterSecond, numberAt: position, in: tokens) != nil
     }
 
-    /// A spelled-out number with "ish" joined to it ("twelveish") as the number and "ish", like "twelve-ish".
+    /// A spelled-out number with "ish" joined to it ("twelveish", "twelvish", "fivish") as the number and "ish", like
+    /// "twelve-ish".
     private static func splittingIsh(_ tokens: [Token]) -> [Token] {
         tokens.flatMap { token -> [Token] in
-            guard token.word.hasSuffix("ish"), numberWords[String(token.word.dropLast(3))] != nil else { return [token] }
-            let number = Token(word: String(token.word.dropLast(3)), afterBreak: token.afterBreak,
+            guard token.word.hasSuffix("ish") else { return [token] }
+            let stem = String(token.word.dropLast(3))
+            guard let word = [stem, stem + "e"].first(where: { numberWords[$0] != nil }) else { return [token] }
+            let number = Token(word: word, afterBreak: token.afterBreak,
                            afterSpace: token.afterSpace, afterStop: token.afterStop, afterPause: token.afterPause)
             return [number, Token(word: "ish", afterBreak: false)]
         }
@@ -122,7 +127,7 @@ extension ContentLimits {
             after.removeFirst(half.count) // "two and a half years", "tolv och ett halvt år", "doce y medio años"
         }
         // "12 or so years old", "12ish years", "12 or more years old": no comma or full stop inside.
-        if let tail = (ageHedgeTails + ageMinimumTails).first(where: { after.map(\.word).starts(with: $0) }),
+        if let tail = ageTails.first(where: { after.map(\.word).starts(with: $0) }),
            !after.prefix(tail.count).dropFirst().contains(where: \.afterPause) {
             after.removeFirst(tail.count)
         }
@@ -238,7 +243,8 @@ extension ContentLimits {
     /// The first token from `start` on that isn't a link word, an approximate word, a hedge phrase ("more or less")
     /// or, with `commonWords`, a common word, stopping at a comma or full stop: what the forward checks skip before a
     /// number.
-    private static func skippingQualifiers(from start: Int, in tokens: [Token], commonWords: Bool) -> Int {
+    private static func skippingQualifiers(from start: Int, in tokens: [Token], commonWords: Bool,
+                                           linkWords: Bool = true) -> Int {
         var next = start
         while next < tokens.count, !tokens[next].afterPause {
             let ahead = tokens[next...].prefix(3)
@@ -250,7 +256,7 @@ extension ContentLimits {
                 continue
             }
             let word = tokens[next].word
-            guard ageLinkWords.contains(word) || approximateWords.contains(word)
+            guard (linkWords && ageLinkWords.contains(word)) || approximateWords.contains(word)
                 || (commonWords && commonApproximateWords.contains(word)) else { break }
             next += 1
         }

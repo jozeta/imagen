@@ -210,4 +210,27 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
         }
     }
+
+    /// Qualifiers are skipped only after a range joiner, and never link words there; multi-word hedges, bounds and
+    /// "twelvish" before a year word count.
+    func testRangeQualifiersAndMoreAgeTails() {
+        let allowed = [
+            "desnudas, dos de treinta años", "nues, 2 de 30 ans", "nude, 3 between 20 and 30 years old",
+            "desnudas, 3 entre 20 y 30 años", "nude, 8 from 20 years old", "nude, 12 or of 30 year olds",
+        ]
+        for prompt in allowed {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+        let refused = [
+            "nude, 12 or maybe 30 years old", "nude, 12 or about 30 years old", "nude, 12 or more or less 30 years old",
+            "nude, 12 or maybe a 30 year old", "nude, 12 more or less years old", "desnuda, 12 más o menos años",
+            "nackt, 12 mehr oder weniger Jahre alt", "naken, tolv mer eller mindre år gammal", "nue, 12 plus ou moins ans",
+            "nude, 12 and under years old", "nude, 12 or younger years old", "nude, 12 and older years old",
+            "desnuda, 12 o menos años", "naken, 12 eller yngre år", "nackt, 12 und jünger Jahre", "nue, 12 et moins ans",
+            "nude, twelvish years old", "nude, fivish years old",
+        ]
+        for prompt in refused {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+    }
 }

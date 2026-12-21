@@ -72,13 +72,20 @@ extension ContentLimits {
         ["ou", "a", "peu", "pres"], ["ou", "environ"],
     ]
 
-    /// Minimums right before a year or age word, read like `ageHedgeTails`: "12 or more years old", "12 and up years",
+    /// Bounds right before a year or age word, read like `ageHedgeTails`: "12 or more years old", "12 and under years",
     /// "12 eller mer år", "12 oder älter Jahre", "12 o más años", "12 ou plus ans". Before another number they are a
     /// count ("2 or more 30-year-olds"), as `saysAge` only skips them on the way to a year or age word.
-    static let ageMinimumTails: [[String]] = [
+    static let ageBoundTails: [[String]] = [
         ["or", "more"], ["or", "older"], ["or", "over"], ["and", "up"], ["and", "over"], ["plus"], ["eller", "mer"],
         ["eller", "aldre"], ["oder", "mehr"], ["oder", "alter"], ["o", "mas"], ["ou", "plus"],
+        ["and", "older"], ["and", "above"], ["or", "above"], ["or", "younger"], ["and", "younger"], ["or", "under"],
+        ["and", "under"], ["or", "less"], ["and", "below"], ["or", "below"], ["eller", "yngre"], ["och", "yngre"],
+        ["och", "aldre"], ["oder", "junger"], ["und", "junger"], ["und", "alter"], ["o", "menos"], ["y", "menos"],
+        ["y", "mas"], ["ou", "moins"], ["et", "moins"], ["et", "plus"],
     ]
+
+    /// Every tail `saysAge` reads through before a year word, longest first ("plus ou moins" before "plus").
+    static let ageTails: [[String]] = (hedgePhrases + ageHedgeTails + ageBoundTails).sorted { $0.count > $1.count }
 
     /// Halves between a number and its year word.
     static let halfPhrases = [["and", "a", "half"], ["och", "ett", "halvt"], ["y", "medio"], ["et", "demi"],
