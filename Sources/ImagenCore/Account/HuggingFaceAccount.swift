@@ -40,6 +40,12 @@ import Observation
     /// Bumped after every write to the store; a read that started before one is dropped.
     @ObservationIgnored private var writes = 0
     @ObservationIgnored private let queue = DispatchQueue(label: "io.github.jozeta.imagen.token-store", qos: .userInitiated)
+    /// Store calls asked for and not finished yet (tests wait on it instead of sleeping).
+    @ObservationIgnored private(set) var pendingStoreCalls = 0
+    /// Store calls are numbered as they are asked for and hand back their results in that order (`onStore`).
+    @ObservationIgnored private var lastTicket = 0
+    @ObservationIgnored private var returnedTicket = 0
+    @ObservationIgnored private var waitingTurn: [Int: CheckedContinuation<Void, Never>] = [:]
 
     /// Called after a Remove deleted the token (AppServices stops the downloads that were sending it).
     @ObservationIgnored public var onRemoved: (@MainActor () -> Void)?
@@ -162,10 +168,23 @@ import Observation
         return await onStore { (try? store.read()) != nil }
     }
 
-    /// Runs a store call on the serial queue, off the main actor, after every call asked for before it.
+    /// Runs a store call on the serial queue, off the main actor, after every call asked for before it, and returns
+    /// after every earlier call has returned. The queue runs them in order, but the main actor may resume their callers
+    /// in another order: without the turn, a read queued behind a Save's write could report before the Save had marked
+    /// its write (`writes`, `onSaved`), and a download would take the token change as one made after it started.
     private func onStore<T: Sendable>(_ call: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { continuation in
+        lastTicket += 1
+        let ticket = lastTicket
+        pendingStoreCalls += 1
+        defer { pendingStoreCalls -= 1 }
+        let result = await withCheckedContinuation { continuation in
             queue.async { continuation.resume(returning: call()) }
         }
+        if returnedTicket != ticket - 1 {
+            await withCheckedContinuation { waitingTurn[ticket] = $0 }
+        }
+        returnedTicket = ticket
+        waitingTurn.removeValue(forKey: ticket + 1)?.resume()
+        return result
     }
 }
