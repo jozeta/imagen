@@ -99,8 +99,7 @@ struct FeatureBanner: View {
             return "Downloading \(recommended.displayName). \(feature.displayName) turns on when it's done."
         }
         if let recommended, services.needsCheck(recommended) {
-            return "\(recommended.displayName) is on this Mac but hasn't been checked yet. \(feature.displayName) "
-                + "turns on when it's checked."
+            return StudioState.uncheckedMessage(feature, model: recommended)
         }
         let bytes = recommended.map(services.bytesToDownload) ?? 0
         return StudioState.unavailableMessage(feature, reason: reason, downloadBytes: bytes)

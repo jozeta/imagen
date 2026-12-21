@@ -90,6 +90,30 @@ extension JobRunnerTests {
         XCTAssertEqual(outputFiles(fixture), [])
     }
 
+    /// The real face detector, on a portrait: an explicit prompt is refused, a borderline one isn't.
+    func testTheFaceDetectorStopsANudePromptWithAPortrait() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let history = HistoryStore(file: fixture.historyFile)
+        let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * JobRunnerTests.gib,
+                                                                         available: 60 * JobRunnerTests.gib),
+                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               history: history)
+        let portrait = try ReferenceImageTests.portrait()
+        do {
+            _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "the woman from image 1, nude",
+                                                references: [portrait])) { _ in }
+            XCTFail("Expected a refusal")
+        } catch {
+            XCTAssertEqual(error as? JobError, .contentRefused(.sexualContentWithPerson))
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+        _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "the woman from image 1 at the beach",
+                                            references: [portrait])) { _ in }
+    }
+
     func testBorderlineWordsWithAFaceAreAllowed() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)

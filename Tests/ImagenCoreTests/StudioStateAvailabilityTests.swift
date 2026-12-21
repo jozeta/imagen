@@ -52,6 +52,12 @@ final class StudioStateAvailabilityTests: XCTestCase {
         try await waitFor { !state.isCheckingModels }
     }
 
+    func testUncheckedMessageOffersACheck() {
+        XCTAssertEqual(StudioState.uncheckedMessage(.generate, model: eightBit),
+                       "FLUX.2 Klein 4B (8-bit) is on this Mac but hasn't been checked yet. Check it to turn Generate "
+                           + "Image on.")
+    }
+
     func testUnavailableMessages() {
         XCTAssertEqual(StudioState.unavailableMessage(.generate, reason: .noModel(recommended: eightBit),
                                                       downloadBytes: 8_330_000_000),

@@ -18,6 +18,8 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
         case downloading(Double)
         /// Installed: the bytes removing it frees (parts another installed model uses stay).
         case remove(freedBytes: Int64)
+        /// Its files are all in place but not all checked (a cancelled check): checking turns it on, no download.
+        case check
         /// Its files need a signed-in Hugging Face account, which imagen doesn't support yet.
         case needsAccount
     }
@@ -96,6 +98,7 @@ public enum ModelTable {
                                downloads: [String: Double]) -> ModelRow.Action {
         if let fraction = downloads[variant.id] { return .downloading(fraction) }
         if store.isInstalled(variant, in: catalog) { return .remove(freedBytes: store.freedSize(variant, in: catalog)) }
+        if store.isPresent(variant, in: catalog) { return .check }
         if variant.needsAccount == true { return .needsAccount }
         return .download(bytes: store.bytesToDownload(variant, in: catalog))
     }

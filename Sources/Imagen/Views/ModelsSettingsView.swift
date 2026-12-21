@@ -251,6 +251,12 @@ private struct ModelRowView: View {
                 .buttonStyle(.lg(.danger))
                 .disabled(services.isBusy)
                 .accessibilityLabel("Remove \(row.variant.displayName)")
+        case .check:
+            Button("Check") { services.checkModels() }
+                .buttonStyle(.lg(row.badges.contains(.recommended) ? .primary : .secondary))
+                .disabled(services.isJobRunning)
+                .accessibilityLabel("Check \(row.variant.displayName)")
+                .accessibilityHint("Checks the model files already on this Mac, then turns its features on")
         case .needsAccount:
             Text("Needs a Hugging Face account")
                 .font(LadaGlass.Typography.label)
@@ -271,6 +277,7 @@ private struct ModelRowView: View {
         parts.append("Recommended memory \(row.recommendedMemoryText)")
         parts.append("\(row.variant.licence) licence")
         if case .remove = row.action { parts.append("Installed") }
+        if case .check = row.action { parts.append("On this Mac, not checked yet") }
         return parts.joined(separator: ". ")
     }
 }

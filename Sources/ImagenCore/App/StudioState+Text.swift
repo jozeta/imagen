@@ -105,6 +105,11 @@ public extension StudioState {
         }
     }
 
+    /// The banner's message when the model's files are on this Mac but a check was cancelled (Check models).
+    nonisolated static func uncheckedMessage(_ feature: AppFeature, model: ModelVariant) -> String {
+        "\(model.displayName) is on this Mac but hasn't been checked yet. Check it to turn \(feature.displayName) on."
+    }
+
     /// The tooltip of a greyed-out feature's control.
     nonisolated static func unavailableHelp(_ feature: AppFeature) -> String {
         "\(feature.displayName) needs a model. Download one in Settings → Models."

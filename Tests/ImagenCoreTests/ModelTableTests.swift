@@ -47,6 +47,16 @@ final class ModelTableTests: XCTestCase {
         XCTAssertEqual(rows.map(\.totalBytes), [size(0), size(1), size(2)])
     }
 
+    /// Files in place but not checked (a cancelled check): Check, not Download.
+    func testAModelWithUncheckedFilesOffersACheck() throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture, unchecked: true)
+        let rows = rows(fixture, memory: 36 * gib)
+        XCTAssertEqual(rows.map(\.action), [.download(bytes: Int64(fixture.contents["weights-0.bin"]!.count)), .check,
+                                             .download(bytes: Int64(fixture.contents["weights-2.bin"]!.count))])
+        XCTAssertNil(rows[1].sizeDetail)
+    }
+
     func testSizesCountSharedPartsOnce() throws {
         // Two models sharing one part: the second needs only its own part once the first is installed, and removing
         // the first frees only its own part.

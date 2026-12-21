@@ -244,12 +244,12 @@
         {
           "kind": "reference",
           "side": 768,
-          "bytes": 12648449920
+          "bytes": 11037837184
         },
         {
           "kind": "reference",
           "side": 1024,
-          "bytes": 16561079976
+          "bytes": 14950467240
         }
       ],
       "defaultSteps": 4,
@@ -350,7 +350,7 @@
         {
           "kind": "reference",
           "side": 1024,
-          "bytes": 19168298952
+          "bytes": 17557686216
         }
       ],
       "defaultSteps": 4,
@@ -451,12 +451,12 @@
         {
           "kind": "reference",
           "side": 1024,
-          "bytes": 22147603008
+          "bytes": 20536990272
         },
         {
           "kind": "reference",
           "side": 1536,
-          "bytes": 32764402360
+          "bytes": 31153789624
         }
       ],
       "defaultSteps": 4,

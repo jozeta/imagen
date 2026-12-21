@@ -118,7 +118,7 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   decides again. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
   Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
-  + 1.5 GiB in the catalog): 768 / 1024 / 1024 / 1536 by tier, each reference scaled to ≤ 0.5 MP (`ReferenceScaling`)
+  in the catalog): 768 / 1024 / 1024 / 1536 by tier, each reference scaled to ≤ 0.5 MP (`ReferenceScaling`)
   by the job, which keeps its own copies.
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.

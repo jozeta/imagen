@@ -4,8 +4,8 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
-- After a cancelled model check, the banner over the canvas offers **Check models** for a model whose files are
-  already on this Mac, instead of a download. A model whose check fails while an image starts gives way to another
+- After a cancelled model check, the banner over the canvas offers **Check models**, and Settings → Models a
+  **Check** button, for a model whose files are already on this Mac, instead of a download. A model whose check fails while an image starts gives way to another
   installed model. The banner shows why a download was refused (for example a model that needs a Hugging Face
   account), and a failed download's message stays with its model when another model starts downloading.
 - **Settings → Models:** Settings has General and Models tabs. Models shows this Mac's memory and tier ("This Mac:

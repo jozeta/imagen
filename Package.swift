@@ -19,7 +19,7 @@ let package = Package(
             ]
         ),
         .executableTarget(name: "Imagen", dependencies: ["ImagenCore", "ImagenEngineMLX"]),
-        .testTarget(name: "ImagenCoreTests", dependencies: ["ImagenCore"]),
+        .testTarget(name: "ImagenCoreTests", dependencies: ["ImagenCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "ImagenEngineMLXTests", dependencies: ["ImagenEngineMLX", "ImagenCore"]),
     ],
     swiftLanguageModes: [.v5]
