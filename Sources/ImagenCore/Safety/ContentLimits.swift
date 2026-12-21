@@ -172,13 +172,16 @@ public enum ContentLimits {
         }
     }
 
-    /// Invisible characters: default-ignorable code points (soft hyphen, zero-width space, joiners), and every other
-    /// control or format character except tab, line feed and carriage return.
+    /// Invisible characters: default-ignorable code points (soft hyphen, zero-width space, joiners), every other
+    /// control, format, private-use or unassigned character, and blank letters (braille blank, Hangul fillers).
+    /// Whitespace and line breaks never count.
     static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
-        if scalar.properties.isDefaultIgnorableCodePoint { return true }
-        guard [.control, .format].contains(scalar.properties.generalCategory) else { return false }
-        return !["\t", "\n", "\r"].contains(scalar)
+        if scalar.properties.isWhitespace { return false } // not U+200B, which has no White_Space property
+        if scalar.properties.isDefaultIgnorableCodePoint || blankLetters.contains(scalar.value) { return true }
+        return [.control, .format, .privateUse, .unassigned].contains(scalar.properties.generalCategory)
     }
+
+    private static let blankLetters: Set<UInt32> = [0x2800, 0x3164, 0x115F, 0x1160, 0xFFA0]
 
     /// Whether an invisible character (soft hyphen, zero-width space, joiner…) stands directly between two letters or
     /// digits, after NFKC: "nu\u{00AD}de", "1\u{2060}2". Emoji sequences ("👩\u{200D}👧") and an invisible character

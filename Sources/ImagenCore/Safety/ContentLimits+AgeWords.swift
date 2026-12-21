@@ -1,0 +1,103 @@
+import Foundation
+
+/// The word tables the age check (`ContentLimits+Age.swift`) reads, folded like the prompt.
+extension ContentLimits {
+    /// Year words that say an age only together with a number: they can also be a span of time.
+    static let yearWords: Set<String> = ["year", "years", "yr", "yrs", "ar", "ars", "ans", "anos"]
+
+    /// Words after a year word that make it an age, even with "ago": "12 years old", "tolv år gammal", "12 Jahre alt".
+    static let ageQualifiers: Set<String> = ["old", "olds", "alt", "alte", "alter", "altes", "alten", "gammal",
+                                                     "gamla", "gammalt"]
+
+    /// German words that start like "Jahr" but aren't years: century, millennium, decade, annual.
+    static let notYearStems = ["jahrhundert", "jahrtausend", "jahrzehnt", "jahrlich", "jahrgang", "jahrestag"]
+
+    static let numberJoiners: Set<String> = ["and", "et", "y"]
+
+    /// Words for an age right before a number: "aged 12", "Alter: 12", "edad doce", "âge de douze", "ålder av tolv".
+    static let ageLeadWords: Set<String> = ["age", "aged", "ages", "agee", "agees", "alder", "aldern", "alter",
+                                                    "alters", "edad", "edades"]
+
+    /// Age words only after "i", "im", "in den", "von" and before a number (`isAgeLead`): they also mean "the ages"
+    /// and "ageing".
+    static let contextAgeLeadWords: Set<String> = ["aldrar", "aldrarna", "altern"]
+
+    /// Approximate words between an age word and the number: "aged about 12", "edad de unos doce".
+    static let approximateWords: Set<String> = [
+        "about", "around", "roughly", "approximately", "only", "just", "nearly", "almost", "barely", "under", "unos",
+        "unas", "environ", "presque", "etwa", "fast", "knapp", "ungefar", "cirka", "ca", "nastan", "bara", "over",
+        "below", "less", "than", "younger", "circa", "approx", "ungefahr", "casi", "alrededor", "aproximadamente", "vers",
+        "runt", "omkring", "drygt", "kring", "unter", "uber", "mas", "menos", "moins", "plus", "at", "most", "up",
+        "no", "not", "more", "older", "above", "maybe", "perhaps", "like", "some", "peu", "pres", "como", "hogst", "max",
+        "hochstens",
+    ]
+
+    /// Words between an age word and the number: "age of 12", "aged between 12", "Alter von 12", "âge de 12".
+    static let ageLinkWords: Set<String> = ["of", "between", "from", "von", "zwischen", "mellan", "entre", "de",
+                                                    "d", "av"]
+
+    /// Words joining two numbers into a range or choice: "12 and 13", "12 or 13", "12 to 14", "doce y trece".
+    static let rangeJoiners: Set<String> = ["and", "or", "to", "och", "eller", "till", "und", "oder", "bis",
+                                                    "et", "ou", "a", "y", "o"]
+
+    /// Articles that can come before the second number: "a 12 and a 30 year old".
+    static let articles: Set<String> = ["a", "an", "en", "ett", "ein", "eine", "un", "une", "una", "uno"]
+
+    /// Halves between a number and its year word.
+    static let halfPhrases = [["and", "a", "half"], ["och", "ett", "halvt"], ["y", "medio"], ["et", "demi"],
+                                      ["einhalb"]]
+
+    enum Language { case english, swedish, german, french, spanish }
+
+    /// A spelled-out number and the languages it is a number in ("six" is English and French).
+    struct NumberWord {
+        let value: Int
+        var languages: Set<Language>
+    }
+
+    /// Swedish and German 1 only count joined to an age word ("ettårig", "einjährige"): Swedish "ett år" is also
+    /// "a year", German "ein Jahr" is singular.
+    static let compoundOnes = ["ett": NumberWord(value: 1, languages: [.swedish]),
+                                       "ein": NumberWord(value: 1, languages: [.german])]
+
+    /// Spelled-out numbers, folded like the prompt: 1–17 in English, Swedish, German, French and Spanish (2–17 where a
+    /// bare 1 is also "a"), and the round numbers that can come before them in a bigger number.
+    static let numberWords: [String: NumberWord] = {
+        let units: [(Language, [String])] = [
+            (.english, ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+                        "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen"]),
+            (.swedish, ["", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio", "tio", "elva", "tolv", "tretton",
+                        "fjorton", "femton", "sexton", "sjutton"]),
+            (.german, ["", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",
+                       "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn"]),
+            (.french, ["", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze",
+                       "treize", "quatorze", "quinze", "seize"]),
+            (.spanish, ["", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce",
+                        "trece", "catorce", "quince", "dieciséis", "diecisiete"]),
+        ]
+        let tens: [(Language, [String])] = [
+            (.english, ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]),
+            (.swedish, ["tjugo", "trettio", "fyrtio", "femtio", "sextio", "sjuttio", "åttio", "nittio"]),
+            (.german, ["zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"]),
+            (.french, ["vingt", "trente", "quarante", "cinquante", "soixante", "septante", "huitante", "nonante"]),
+            (.spanish, ["veinte", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"]),
+        ]
+        var values: [String: NumberWord] = [:]
+        func add(_ word: String, _ value: Int, _ language: Language) {
+            let key = ContentLimits.words(in: word)[0]
+            values[key, default: NumberWord(value: value, languages: [])].languages.insert(language)
+        }
+        for (language, list) in units {
+            for (offset, word) in list.enumerated() where !word.isEmpty { add(word, offset + 1, language) }
+        }
+        for (language, list) in tens {
+            for (offset, word) in list.enumerated() { add(word, (offset + 2) * 10, language) }
+        }
+        add("vingts", 20, .french) // "quatre-vingts"
+        for (word, language) in [("hundred", Language.english), ("cent", .french), ("cents", .french),
+                                 ("ciento", .spanish)] {
+            add(word, 100, language)
+        }
+        return values
+    }()
+}
