@@ -201,11 +201,10 @@ extension ContentLimits {
             }
             let word = tokens[position].word
             if isNumber(word) {
-                // A common word after a number in the list ends it only with a comma or full stop between that number
-                // and the word after the common word ("25 or older, 3", "32, no 2"); without one the list goes on
-                // ("19 or younger 12"). Commas further along the list don't count ("18, 19 or younger 12").
+                // A common word after a number in the list ends it only with a comma or full stop right before it or
+                // right after it ("25 or older, 3", "32, no 2"); without one the list goes on ("19, or younger 12").
                 if let common = commonWordAt {
-                    if tokens[(position + 1)...min(common + 1, index)].contains(where: \.afterPause) { return false }
+                    if tokens[common].afterPause || tokens[min(common + 1, index)].afterPause { return false }
                     commonWordAt = nil
                 }
                 position -= 1
@@ -213,6 +212,11 @@ extension ContentLimits {
             }
             if let length = comparisonPhraseLength(endingAt: position, in: tokens) {
                 position -= length // "no more than 12", "up to 12"
+                continue
+            }
+            let before = tokens[max(0, position - 2)...position].map(\.word) // hedge phrases are 3 words
+            if let hedge = hedgePhrases.first(where: { before.suffix($0.count).elementsEqual($0) }) {
+                position -= hedge.count // "more or less", "plus ou moins"
                 continue
             }
             if commonApproximateWords.contains(word) {

@@ -29,14 +29,21 @@ extension ContentLimits {
         "ungefahr", "casi", "alrededor", "aproximadamente", "vers", "runt", "omkring", "drygt", "kring", "unter", "uber",
         "peu", "pres", "como", "hogst", "max", "hochstens", "maybe", "perhaps", "possibly", "probably", "like",
         "kanske", "troligen", "antagligen", "vielleicht", "wohl", "wahrscheinlich", "quizas", "quiza", "probablemente",
-        "acaso", "peut", "etre", "peutetre", "probablement", "tal", "vez",
+        "acaso", "peut", "etre", "peutetre", "probablement", "tal", "vez", "vermutlich", "moglicherweise", "eventuell",
+        "mojligen", "formodligen", "troligtvis", "nog", "posiblemente", "possiblement", "younger",
+    ]
+
+    /// Hedges of several words, skipped as one ("aged 30, more or less 12"); like single hedges they never end a list.
+    static let hedgePhrases: [[String]] = [
+        ["more", "or", "less"], ["plus", "ou", "moins"], ["mas", "o", "menos"], ["mer", "eller", "mindre"],
+        ["mehr", "oder", "weniger"],
     ]
 
     /// Quantity and comparison words: right after the age word ("aged no more than 12") or in `comparisonPhrases` they
     /// are part of an age; after an earlier list number and a comma or full stop they end the list ("aged 25 or older,
     /// 3 poses", "ages 30 and 32, no 2 alike"). Hedge words ("maybe", "like") are in `approximateWords` and never do.
     static let commonApproximateWords: Set<String> = [
-        "no", "not", "more", "older", "younger", "some", "at", "up", "most", "above", "less", "than", "over", "below",
+        "no", "not", "more", "older", "some", "at", "up", "most", "above", "less", "than", "over", "below",
         "under", "plus", "mas", "menos", "moins",
     ]
 
