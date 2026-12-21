@@ -31,8 +31,8 @@ multiple images"; "a feature that helps generate a better prompt … small ai mo
   (`maxReferencePixels = 524_288`) before it reaches the engine, on every tier.
 - Output sizes with references: small **768**, medium **1024**, large **1024**, xlarge **1536**; lettering styles
   1024 max as today. Aspect buttons work as in Create.
-- Memory guard: a new work kind `.reference` with its own measured peaks (highest seen + 1.5 GB margin): q4 768
-  11.04, q4 1024 14.95, q8 1024 17.56, bf16 1024 20.54, bf16 1536 31.15 GB (plus margin). Same step-down rules.
+- Memory guard: a new work kind `.reference` with its own measured peaks (highest measured; the guard adds its 3 GiB headroom): q4 768
+  11.04, q4 1024 14.95, q8 1024 17.56, bf16 1024 20.54, bf16 1536 31.15 GB. Same step-down rules.
 - Style presets still apply (the profile style turns "the woman from image 1" into a watercolour etc.). Comic and
   Manga / anime presets get "no speech bubbles, no captions, no text" when references are present (spike: invented
   speech bubbles) — recheck with the real presets on the GPU.
