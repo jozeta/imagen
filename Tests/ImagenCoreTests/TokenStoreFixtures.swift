@@ -135,29 +135,19 @@ final class ThreadRecordingTokenStore: TokenStore, @unchecked Sendable {
     }
 }
 
-/// An in-memory store whose next read, once `armed`, blocks until `finishRead` is signalled.
-final class ArmedReadTokenStore: TokenStore, @unchecked Sendable {
+/// An in-memory store whose saves block until `finishSave` is signalled.
+final class BlockingSaveTokenStore: TokenStore, @unchecked Sendable {
     let inner = InMemoryTokenStore()
-    let readStarted = DispatchSemaphore(value: 0)
-    let finishRead = DispatchSemaphore(value: 0)
-    private let lock = NSLock()
-    private var isArmed = false
+    let saveStarted = DispatchSemaphore(value: 0)
+    let finishSave = DispatchSemaphore(value: 0)
 
-    func arm() { lock.withLock { isArmed = true } }
+    func read() throws -> HuggingFaceToken? { try inner.read() }
 
-    func read() throws -> HuggingFaceToken? {
-        let token = try inner.read()
-        let blocks = lock.withLock { () -> Bool in
-            defer { isArmed = false }
-            return isArmed
-        }
-        if blocks {
-            readStarted.signal()
-            finishRead.wait()
-        }
-        return token
+    func save(_ token: HuggingFaceToken) throws {
+        saveStarted.signal()
+        finishSave.wait()
+        try inner.save(token)
     }
 
-    func save(_ token: HuggingFaceToken) throws { try inner.save(token) }
     func delete() throws { try inner.delete() }
 }

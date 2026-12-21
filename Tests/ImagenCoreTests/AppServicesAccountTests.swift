@@ -287,32 +287,55 @@ extension AppServicesTests {
         XCTAssertEqual(services.downloadFailure(for: gated), StudioState.message(for: DownloadError.needsSignIn))
     }
 
-    /// A Save lands while the download checks whether the refused token is still the stored one: no prompt.
-    func testASaveDuringTheRefusalCheckAsksNothing() async throws {
+    /// No token could be read for the download, and a Save came while it ran: the refusal asks nothing.
+    func testARefusalWithoutATokenAfterASaveAsksNothing() async throws {
         let (fixture, gated) = try gatedFixture()
-        let store = ArmedReadTokenStore()
-        try store.inner.save(try HuggingFaceToken(validating: Self.accountToken))
-        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
-        await account.refresh()
         let asked = DispatchSemaphore(value: 0), answer = DispatchSemaphore(value: 0)
         StubProtocol.reset { _ in
             asked.signal()
             answer.wait()
             return .body(status: 401, data: Data())
         }
+        let store = InMemoryTokenStore()
+        try store.save(try HuggingFaceToken(validating: Self.accountToken))
+        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
+        await account.refresh()
+        let services = makeServices(fixture, account: account)
+        try store.delete()
+        try services.download(gated)
+        while asked.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
+        _ = await account.save("hf_" + String(repeating: "Ns5", count: 9)) // secret-scan:allow
+        answer.signal()
+        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
+        XCTAssertFalse(services.needsSignInAgain(for: gated))
+        XCTAssertNotEqual(services.downloadFailure(for: gated), StudioState.message(for: DownloadError.needsSignIn))
+    }
+
+    /// A Save stuck in the Keychain doesn't hold up recording a refusal.
+    func testABlockedSaveDoesNotDelayARefusal() async throws {
+        let (fixture, gated) = try gatedFixture()
+        let asked = DispatchSemaphore(value: 0), answer = DispatchSemaphore(value: 0)
+        StubProtocol.reset { _ in
+            asked.signal()
+            answer.wait()
+            return .body(status: 401, data: Data())
+        }
+        let store = BlockingSaveTokenStore()
+        try store.inner.save(try HuggingFaceToken(validating: Self.accountToken))
+        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
+        await account.refresh()
         let services = makeServices(fixture, account: account)
         try services.download(gated)
         while asked.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
-        store.arm() // the next read is the refusal check
+        let saving = Task { await account.save("hf_" + String(repeating: "Bk4", count: 9)) } // secret-scan:allow
+        while store.saveStarted.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
         answer.signal()
-        while store.readStarted.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
-        let saving = Task { await account.save("hf_" + String(repeating: "Dc7", count: 9)) } // secret-scan:allow
-        try await Task.sleep(for: .milliseconds(50))
-        store.finishRead.signal()
+        do {
+            try await waitFor({ services.downloadFailure(for: gated) != nil }, timeout: .seconds(1))
+        } catch {
+            XCTFail("the refusal waited for the blocked Save")
+        }
+        store.finishSave.signal()
         _ = await saving.value
-        try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertFalse(services.needsSignInAgain(for: gated))
-        XCTAssertNotEqual(services.downloadFailure(for: gated), StudioState.message(for: DownloadError.needsSignIn))
     }
 }

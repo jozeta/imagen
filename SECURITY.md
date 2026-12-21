@@ -92,8 +92,10 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
     refusal when no token could be read, says to sign in again (with a button to Settings → General), and the account
     reads the Keychain again to show what is really stored; a refused token stays stored, and is sent again (only to
     huggingface.co) until the user saves a new one or removes it. Other gated downloads running at that moment aren't
-    stopped; they fail the same way on their own. A refusal of a token older than the stored one (a new token was saved
-    while the download ran) asks nothing, and saving or removing a token clears the "sign in again" prompts. A 401/403 from
+    stopped; they fail the same way on their own. A refusal after a token was saved or removed while the download ran
+    asks nothing (judged without reading the Keychain again; the cost is that a genuine refusal of the new token then
+    shows the generic message until Download is pressed again), and saving or removing a token clears the "sign in
+    again" prompts. A 401/403 from
     the CDN is an ordinary failed download.
   - It is never written to the settings, history, files, logs or error messages, and no description of the types
     holding it shows it.

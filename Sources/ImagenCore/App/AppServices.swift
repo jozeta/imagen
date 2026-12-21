@@ -235,6 +235,10 @@ public enum SettingsError: Error, Equatable, Sendable {
         modelPages[variant.id] = nil
         signInAgain.remove(variant.id)
         let (downloader, catalog, account) = (downloader, catalog, account)
+        // Token changes so far. A sign-in refusal after a Save or Remove may be about the replaced token, so it asks
+        // nothing. Cost: a genuine refusal of a token saved during the download shows the generic message; pressing
+        // Download again asks correctly. No Keychain read is needed to judge it.
+        let changesAtStart = tokenChanges
         let task = Task { [weak self] in
             if gated, !account.isSignedIn {
                 await account.refresh()
@@ -259,12 +263,7 @@ public enum SettingsError: Error, Equatable, Sendable {
             }
             progress.finish()
             await consumer.value
-            // A refusal of a token that is no longer the stored one (saved or removed meanwhile) asks nothing.
-            var refusedStored = true
-            if case DownloadError.needsSignIn? = failure, let sent {
-                let before = self?.tokenChanges
-                refusedStored = await account.isStillStored(sent) && before == self?.tokenChanges
-            }
+            let refusedStored = self?.tokenChanges == changesAtStart
             self?.downloadEnded(variant, token: token, refusedStored: refusedStored, failure: failure)
         }
         downloadTasks[variant.id] = (token, task)
@@ -288,7 +287,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         downloads[id] = fraction
     }
 
-    /// `refusedStored`: a sign-in refusal was of the token still stored (always true when none was sent).
+    /// `refusedStored`: no Save or Remove changed the token since the download started.
     private func downloadEnded(_ variant: ModelVariant, token: UUID, refusedStored: Bool, failure: Error?) {
         guard downloadTasks[variant.id]?.token == token else { return }
         downloadTasks[variant.id] = nil

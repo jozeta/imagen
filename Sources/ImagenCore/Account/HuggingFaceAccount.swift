@@ -64,13 +64,6 @@ import Observation
     /// The store was read and holds no token (or can't be read, so no token would be sent).
     public var isSignedOut: Bool { status == .signedOut }
 
-    /// Whether `token` is the stored token now. Runs on the store queue, in order with every Save, Remove and
-    /// migration, so it sees the effect of each one asked for before it. The comparison is local; nothing is logged.
-    public func isStillStored(_ token: String) async -> Bool {
-        let store = store
-        return await onStore { (try? store.read())?.value == token }
-    }
-
     /// "Not signed in. …", "Signed in as <name>" or "Signed in".
     public var statusText: String {
         switch status {

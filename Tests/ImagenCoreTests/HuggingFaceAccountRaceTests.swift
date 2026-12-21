@@ -9,18 +9,6 @@ final class HuggingFaceAccountRaceTests: XCTestCase {
     let fake = "hf_" + String(repeating: "a1B2", count: 8) // secret-scan:allow
     let otherFake = "hf_" + String(repeating: "Zz9", count: 10) // secret-scan:allow
 
-    func testIsStillStoredComparesWithTheStoredToken() async throws {
-        let store = InMemoryTokenStore()
-        let account = HuggingFaceAccount(store: store) { _ in .unreachable }
-        let nothing = await account.isStillStored(fake)
-        XCTAssertFalse(nothing)
-        _ = await account.save(fake)
-        let same = await account.isStillStored(fake)
-        let other = await account.isStillStored(otherFake)
-        XCTAssertTrue(same)
-        XCTAssertFalse(other)
-    }
-
     /// Remove deletes and nothing else: no read before it.
     func testRemoveOnlyDeletes() async throws {
         let store = ThreadRecordingTokenStore()

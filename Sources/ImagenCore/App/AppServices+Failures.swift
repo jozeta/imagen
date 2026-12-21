@@ -20,7 +20,7 @@ public extension AppServices {
 
 extension AppServices {
     /// Records why a download ended, if it failed: the message, and what to offer (the model page for its terms,
-    /// Settings → General to sign in again). A refusal of a token that is no longer the stored one asks nothing.
+    /// Settings → General to sign in again). A refusal after the token changed during the download asks nothing.
     func record(_ failure: Error?, of variant: ModelVariant, refusedStored: Bool) {
         switch failure {
         case nil, DownloadError.cancelled?, is CancellationError:
