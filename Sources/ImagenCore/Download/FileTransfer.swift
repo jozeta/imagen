@@ -123,6 +123,12 @@ final class FileTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         }
         var next = request
         next.setValue(nil, forHTTPHeaderField: "Authorization")
+        // A gated request's token (only ever set for huggingface.co) follows a redirect that stays on huggingface.co
+        // (a cache path, a renamed repository), and never one to the file CDN or any other host.
+        if let token = task.originalRequest?.value(forHTTPHeaderField: "Authorization"),
+           ModelDownloader.mayCarryToken(url) {
+            next.setValue(token, forHTTPHeaderField: "Authorization")
+        }
         next.setValue(nil, forHTTPHeaderField: "Cookie")
         next.httpShouldHandleCookies = false
         next.setValue(task.originalRequest?.value(forHTTPHeaderField: "Range"), forHTTPHeaderField: "Range")

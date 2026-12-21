@@ -104,4 +104,40 @@ extension ModelDownloaderTests {
             XCTAssertNil(ModelDownloader.modelPage(repo: bad), bad)
         }
     }
+
+    /// Serves files under `/api/resolve-cache…`, and redirects every other request there, on huggingface.co itself.
+    func redirectWithinHuggingFace() {
+        StubProtocol.reset { [weights, config] request in
+            let path = request.url!.path
+            if path.hasPrefix("/api/resolve-cache") {
+                return Self.serve(request, files: ["transformer/w.safetensors": weights, "vae/config.json": config])
+            }
+            return .redirect("https://huggingface.co/api/resolve-cache\(path)")
+        }
+    }
+
+    func testARedirectWithinHuggingFaceKeepsTheToken() async throws {
+        redirectWithinHuggingFace()
+        try await downloadWithToken("gated", token: Self.fakeToken)
+        XCTAssertTrue(store.isInstalled(fixtureComponent))
+        let redirected = StubProtocol.requests.filter { $0.url.path.hasPrefix("/api/resolve-cache") }
+        XCTAssertEqual(redirected.count, 2)
+        for request in redirected { XCTAssertEqual(authorization(request), "Bearer \(Self.fakeToken)") }
+    }
+
+    func testARedirectWithinHuggingFaceOfAnUngatedModelCarriesNoToken() async throws {
+        redirectWithinHuggingFace()
+        try await downloadWithToken("v", token: Self.fakeToken)
+        XCTAssertTrue(store.isInstalled(fixtureComponent))
+        XCTAssertEqual(StubProtocol.requests.count, 4)
+        for request in StubProtocol.requests { XCTAssertNil(authorization(request), request.url.absoluteString) }
+    }
+
+    func testARedirectToALookalikeOrPlainHTTPHostNeverGetsTheToken() {
+        XCTAssertTrue(ModelDownloader.mayCarryToken(URL(string: "https://huggingface.co/api/resolve-cache/x")!))
+        for url in ["https://cdn.hf.co/x", "https://cdn-lfs.huggingface.co/x", "http://huggingface.co/x",
+                    "https://huggingface.co.evil.example/x", "https://huggingface.co:8443/x"] {
+            XCTAssertFalse(ModelDownloader.mayCarryToken(URL(string: url)!), url)
+        }
+    }
 }

@@ -17,8 +17,9 @@ public enum DownloadError: Error, Equatable {
 ///
 /// Every request goes to `https://huggingface.co/<repo>/resolve/<40-hex revision>/<path>`, without a cookie or any
 /// credential, except that a model marked `needsAccount` sends the user's Hugging Face token (`Authorization: Bearer`)
-/// to `https://huggingface.co` itself. Redirects are followed only to `https` Hugging Face hosts, and never carry the
-/// token or a cookie on. Each file streams into
+/// to `https://huggingface.co` itself. Redirects are followed only to `https` Hugging Face hosts and never carry a
+/// cookie on; a gated request's token goes along only when the redirect stays on `https://huggingface.co` (never to
+/// the file CDN or any other host). Each file streams into
 /// `<file>.partial` while it is hashed with SHA-256; it moves into place only when its size and hash match the
 /// catalog, and the component's marker (with each file's verified size and date) is written only after every file
 /// has. An interrupted download resumes with a `Range` request.
@@ -93,9 +94,9 @@ public actor ModelDownloader {
         return URL(string: "https://huggingface.co/\(repo)")
     }
 
-    /// Whether a request to `url` may carry the user's token: only `https` on `huggingface.co` itself.
+    /// Whether a request to `url` may carry the user's token: only `https` on `huggingface.co` itself, default port.
     static func mayCarryToken(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "https" && url.host?.lowercased() == "huggingface.co"
+        url.scheme?.lowercased() == "https" && url.host?.lowercased() == "huggingface.co" && (url.port ?? 443) == 443
     }
 
     /// Only `https` on `huggingface.co` or its subdomains, or on `hf.co` subdomains (Hugging Face's file CDN;
