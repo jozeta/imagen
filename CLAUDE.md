@@ -41,8 +41,12 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   (`ModelStore`, `ModelDownloader`, `MLXImageEngine`, `JobRunner`, `HistoryStore`; `IMAGEN_MODELS_ROOT` overrides
   the models folder), `Views/` holds `StudioView` and its parts; `DesignSystem/LadaGlass.swift` is the copied
   Låda Glass file
-- `Sources/ImagenCore/App/`: `StudioState` (the window's observable state: phases, consent, history, error
-  copy) and `ConsentRelay` (routes `JobRunner`'s download question to the running job)
+- `Sources/ImagenCore/App/`: `StudioState` (the window's observable state: phases, consent, history, the
+  opened image, its brush strokes and the edit result; each job passes its own download question to
+  `JobRunner.run`) and `StudioState+Text` (error copy, notes, captions). `Imaging/CanvasGeometry` maps view points
+  to image pixels (aspect-fit) for the brush
+- `Sources/Imagen/ImagenApp.swift`: also the `AppDelegate` that opens files from Finder and the command line
+  (AppKit's own handling of command-line files is off: it would launch with no window)
 - `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
   `HardwareProfile` (RAM → tier), `ModelCatalog` (bundled JSON, pinned revisions + SHA-256),
   `ModelSelector` (profile × task × tier → model variant: the core rule), `ProfilePreset`,
@@ -52,7 +56,7 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   every model file is installed before the package is touched, and cancels by unloading;
   `PackagePipeline` is the only file that calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
-  opt-in GPU tests in `MLXSmokeTests`)
+  opt-in GPU tests in `MLXSmokeTests` and `StudioGPUTests`)
 - `docs/superpowers/specs/`: approved designs
 
 ## Architecture rules

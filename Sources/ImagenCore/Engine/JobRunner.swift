@@ -2,7 +2,8 @@ import CoreGraphics
 import Foundation
 
 /// What the user asked for. `source` and `strokes` are for edits (Replace and Remove need both, Instruct needs
-/// `source`); `aspect` is for Create. `seed` is random unless given (tests give one to be deterministic).
+/// `source`); `aspect` is for Create. `removeTarget` names what Remove takes away (optional, see
+/// `ProfilePreset.styledPrompt`). `seed` is random unless given (tests give one to be deterministic).
 public struct JobRequest: Sendable {
     public var task: ImageTask
     public var profile: Profile
@@ -10,23 +11,25 @@ public struct JobRequest: Sendable {
     public var aspect: AspectRatio
     public var source: CGImage?
     public var strokes: [BrushStroke]
+    public var removeTarget: String?
     public var seed: UInt64?
 
     public init(task: ImageTask, profile: Profile, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
-                strokes: [BrushStroke] = [], seed: UInt64? = nil) {
+                strokes: [BrushStroke] = [], removeTarget: String? = nil, seed: UInt64? = nil) {
         self.task = task
         self.profile = profile
         self.prompt = prompt
         self.aspect = aspect
         self.source = source
         self.strokes = strokes
+        self.removeTarget = removeTarget
         self.seed = seed
     }
 }
 
 /// What a running job reports, in order.
 public enum JobEvent: Sendable, Equatable {
-    /// The chosen variant isn't installed; `confirmDownload` is asked next.
+    /// The chosen variant isn't installed; the job's `confirmDownload` is asked next.
     case needsDownload(ModelVariant)
     case downloading(Double)
     /// The memory guard chose a smaller size or variant. Both plans are written `<variant id>@<side>`, e.g.
@@ -66,11 +69,9 @@ public actor JobRunner {
     private let engine: ImageEngine
     private let outputFolder: URL
     private let history: HistoryStore
-    private let confirmDownload: @Sendable (ModelVariant) async -> Bool
 
     public init(catalog: ModelCatalog, memory: MemoryProbe, forcedTier: MemoryTier?, downloader: ModelDownloader,
-                store: ModelStore, engine: ImageEngine, outputFolder: URL, history: HistoryStore,
-                confirmDownload: @escaping @Sendable (ModelVariant) async -> Bool) {
+                store: ModelStore, engine: ImageEngine, outputFolder: URL, history: HistoryStore) {
         self.catalog = catalog
         self.memory = memory
         self.forcedTier = forcedTier
@@ -79,14 +80,15 @@ public actor JobRunner {
         self.engine = engine
         self.outputFolder = outputFolder
         self.history = history
-        self.confirmDownload = confirmDownload
     }
 
     /// Returns the saved PNG. Cancelling the calling Task throws `JobError.cancelled` and writes nothing.
-    /// Every failure is a `JobError`.
-    public func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+    /// Every failure is a `JobError`. `confirmDownload` is this job's own question before a download (so a cancelled
+    /// job's late question can never reach a newer job's user interface).
+    public func run(_ request: JobRequest, confirmDownload: @escaping @Sendable (ModelVariant) async -> Bool,
+                    events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
         do {
-            return try await perform(request, events: events)
+            return try await perform(request, confirm: confirmDownload, events: events)
         } catch let error as JobError {
             throw error
         } catch is CancellationError {
@@ -108,14 +110,16 @@ public actor JobRunner {
         (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
 
-    private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
-        let prompt = try ProfilePreset.styledPrompt(request.prompt, profile: request.profile, task: request.task)
+    private func perform(_ request: JobRequest, confirm: @escaping @Sendable (ModelVariant) async -> Bool,
+                         events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+        let prompt = try ProfilePreset.styledPrompt(request.prompt, profile: request.profile, task: request.task,
+                                                    removeTarget: request.removeTarget)
         let edit = try EditInput(request)
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), forced: forcedTier)
         let selection = try ModelSelector.select(profile: request.profile, task: request.task, tier: tier, catalog: catalog)
 
         var plan = try decide(selection, events: events)
-        if try await install(plan.variant, events: events) {
+        if try await install(plan.variant, confirm: confirm, events: events) {
             plan = try recheck(plan, of: selection, events: events)
         }
 
@@ -175,10 +179,11 @@ public actor JobRunner {
 
     /// Asks before downloading a variant that isn't installed; a "no" makes no network request.
     /// Returns whether anything was downloaded.
-    private func install(_ variant: ModelVariant, events: @escaping @Sendable (JobEvent) -> Void) async throws -> Bool {
+    private func install(_ variant: ModelVariant, confirm: @Sendable (ModelVariant) async -> Bool,
+                         events: @escaping @Sendable (JobEvent) -> Void) async throws -> Bool {
         guard !store.isInstalled(variant, in: catalog) else { return false }
         events(.needsDownload(variant))
-        guard await confirmDownload(variant) else { throw JobError.downloadDeclined }
+        guard await confirm(variant) else { throw JobError.downloadDeclined }
         try Task.checkCancellation()
         do {
             try await downloader.download(variant, catalog: catalog) { events(.downloading($0)) }
@@ -231,12 +236,15 @@ public actor JobRunner {
 private struct EditInput {
     let source: CGImage
     let mask: CGImage?
+    /// Remove with an object name: the crop is edited by instruction instead of inpainted, then blended back alike.
+    let instructOnCrop: Bool
 
     /// Nil for Create. Checks the source and renders the mask before anything is downloaded or loaded.
     init?(_ request: JobRequest) throws {
         guard request.task != .create else { return nil }
         guard let source = request.source else { throw JobError.missingSource }
         self.source = source
+        instructOnCrop = request.task == .remove && ProfilePreset.removeInstructionTarget(request.removeTarget) != nil
         mask = request.task == .instruct ? nil
             : try Mask.render(request.strokes, size: CGSize(width: source.width, height: source.height))
     }
@@ -259,7 +267,8 @@ private struct EditInput {
             throw CompositeError.failed
         }
         let feather = max(4, 0.02 * min(crop.width, crop.height))
-        return EngineWork(input: .inpaint(image: image, mask: cropMask), size: size) { [source] patch in
+        let input: EngineInput = instructOnCrop ? .instruct(image: image) : .inpaint(image: image, mask: cropMask)
+        return EngineWork(input: input, size: size) { [source] patch in
             try Compositor.blend(original: source, patch: patch, at: crop, mask: mask, featherPixels: feather)
         }
     }

@@ -1,11 +1,14 @@
+import AppKit
 import ImageIO
 import ImagenCore
 import SwiftUI
 
-/// Thumbnails of finished images, newest first; choosing one shows it on the canvas.
+/// Thumbnails of finished images, newest first; choosing one shows it on the canvas, and its context menu (or the
+/// accessibility action) opens it in Edit.
 struct HistoryStrip: View {
     let items: [HistoryItem]
     let select: (HistoryItem) -> Void
+    let edit: (HistoryItem) -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 56, maximum: 96), spacing: LadaGlass.Spacing.xs)]
 
@@ -22,6 +25,11 @@ struct HistoryStrip: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(item.prompt.isEmpty ? "Image" : item.prompt)
                             .help(item.prompt)
+                            .contextMenu {
+                                Button("Edit this") { edit(item) }
+                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
+                            }
+                            .accessibilityAction(named: "Edit this") { edit(item) }
                     }
                 }
             }
@@ -49,7 +57,10 @@ private struct Thumbnail: View {
             .clipShape(RoundedRectangle(cornerRadius: LadaGlass.Radius.small, style: .continuous))
             .task(id: url) {
                 let url = url
-                image = await Task.detached(priority: .utility) { Self.thumbnail(of: url) }.value
+                let thumbnail = await Task.detached(priority: .utility) { Self.thumbnail(of: url) }.value
+                // A newer URL's decode has started: this older one must not overwrite it.
+                guard !Task.isCancelled else { return }
+                image = thumbnail
             }
     }
 

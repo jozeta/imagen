@@ -2,11 +2,13 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// The one window: the sidebar (mode, profile, size, history) beside the canvas and the prompt bar.
+/// The one window: the sidebar (mode, profile, size, history) beside the canvas and the prompt bar (Create) or the
+/// edit toolbar (Edit). An image dropped on the canvas opens for editing.
 struct StudioView: View {
     @Bindable var state: StudioState
     let catalog: ModelCatalog
     let store: ModelStore
+    private let tier = MemoryTier.tier(forPhysicalMemory: SystemMemoryProbe().physicalMemory)
 
     var body: some View {
         HStack(spacing: 0) {
@@ -19,8 +21,16 @@ struct StudioView: View {
             VStack(spacing: LadaGlass.Spacing.m) {
                 CanvasView(state: state)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard !state.isRunning, let url = urls.first(where: \.isFileURL) else { return false }
+                        state.open(url)
+                        return true
+                    }
                 if state.mode == .create {
                     PromptBar(state: state)
+                } else if state.source != nil, state.editResult == nil {
+                    EditToolbar(state: state,
+                                instructNote: StudioState.instructNote(profile: state.profile, tier: tier, catalog: catalog))
                 }
             }
             .padding(LadaGlass.Spacing.l)
@@ -47,32 +57,64 @@ struct StudioView: View {
 
 /// The image, the work in progress, or what to do next.
 private struct CanvasView: View {
-    let state: StudioState
+    @Bindable var state: StudioState
 
     var body: some View {
         Group {
-            if state.mode == .edit {
-                LGStateView(.empty, title: "Open an image to edit it",
-                            message: "Replace, Remove and Edit by instruction work on an image you open.")
-            } else {
-                switch state.phase {
-                case .idle:
-                    LGStateView(.empty, title: "Describe an image to create it",
-                                message: "Pick a profile and a size, type a description below and press Create.")
-                case let .downloading(fraction):
-                    ProgressPanel(title: "Downloading the model", fraction: fraction) { state.cancel() }
-                case let .generating(fraction):
-                    ProgressPanel(title: "Making the image", fraction: fraction) { state.cancel() }
-                case let .failed(message):
-                    LGStateView(.error, title: "The image wasn't made", message: message,
-                                actionTitle: "Try again") { state.generate() }
-                case let .done(url):
-                    ResultView(url: url, description: state.shownPrompt)
-                }
+            switch state.phase {
+            case let .downloading(fraction):
+                ProgressPanel(title: "Downloading the model", fraction: fraction) { state.cancel() }
+            case let .generating(fraction):
+                ProgressPanel(title: state.mode == .edit ? "Changing the image" : "Making the image",
+                              fraction: fraction) { state.cancel() }
+            default:
+                if state.mode == .edit { edit } else { create }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .lgPanel()
+    }
+
+    @ViewBuilder private var create: some View {
+        switch state.phase {
+        case let .failed(message):
+            LGStateView(.error, title: "The image wasn't made", message: message,
+                        actionTitle: "Try again") { state.generate() }
+        case let .done(url):
+            ResultView(url: url, description: state.shownPrompt) {
+                Button("Edit this") { state.open(url) }
+                    .buttonStyle(.lg(.secondary))
+                    .accessibilityHint("Opens this image in Edit")
+            }
+        default:
+            LGStateView(.empty, title: "Describe an image to create it",
+                        message: "Pick a profile and a size, type a description below and press Create.")
+        }
+    }
+
+    @ViewBuilder private var edit: some View {
+        if let result = state.editResult {
+            ResultView(url: result, description: state.shownPrompt) {
+                Button("Back to the original") { state.discardEditResult() }
+                    .buttonStyle(.lg(.secondary))
+                    .accessibilityHint("Goes back to the image and mask this was made from")
+                Button("Keep editing this") { state.useResultAsSource() }
+                    .buttonStyle(.lg(.primary))
+                    .accessibilityHint("Edits the new image, with a fresh mask")
+            }
+        } else if let source = state.source {
+            EditCanvas(state: state, source: source)
+        } else if state.isOpening {
+            ProgressView().accessibilityLabel("Opening the image")
+        } else if case let .failed(message) = state.phase {
+            LGStateView(.error, title: "Open an image to edit it", message: message,
+                        actionTitle: "Open an image…") { OpenImagePanel.run(state) }
+        } else {
+            LGStateView(.empty, title: "Open an image to edit it",
+                        message: "Drop an image here or press Command-O. Then brush over something to replace or "
+                            + "remove it, or describe a change.",
+                        actionTitle: "Open an image…") { OpenImagePanel.run(state) }
+        }
     }
 }
 
@@ -101,10 +143,11 @@ private struct ProgressPanel: View {
     }
 }
 
-/// The finished image, fitted to the canvas, with a way to find the file.
-private struct ResultView: View {
+/// The finished image, fitted to the canvas, with a way to find the file and the given actions.
+private struct ResultView<Actions: View>: View {
     let url: URL
     let description: String
+    @ViewBuilder let actions: () -> Actions
     @State private var image: CGImage?
     @State private var unreadable = false
 
@@ -116,8 +159,11 @@ private struct ResultView: View {
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: LadaGlass.Radius.small, style: .continuous))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                    .buttonStyle(.lg(.ghost))
+                HStack(spacing: LadaGlass.Spacing.s) {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                        .buttonStyle(.lg(.ghost))
+                    actions()
+                }
             } else if unreadable {
                 LGStateView(.error, title: "The image can't be opened",
                             message: "It may have been moved or deleted.")
@@ -129,8 +175,11 @@ private struct ResultView: View {
             image = nil
             unreadable = false
             let url = url
-            image = await Task.detached(priority: .userInitiated) { try? ImageLoader.load(url) }.value
-            unreadable = image == nil
+            let loaded = await Task.detached(priority: .userInitiated) { try? ImageLoader.load(url) }.value
+            // A newer URL's decode has started: this older one must not overwrite it.
+            guard !Task.isCancelled else { return }
+            image = loaded
+            unreadable = loaded == nil
         }
     }
 }

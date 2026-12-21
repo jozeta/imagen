@@ -1,8 +1,10 @@
+import CoreGraphics
 import Foundation
 import Observation
 
-/// What the window shows and does: the user's choices, the running job's phase, the download question and the
-/// history. The views only read this and call its methods; jobs run off the main actor through `run`.
+/// What the window shows and does: the user's choices, the image being edited and its mask, the running job's phase,
+/// the download question and the history. The views only read this and call its methods; jobs run off the main actor
+/// through `run`, and images open off it too.
 @MainActor @Observable public final class StudioState {
     public enum Mode: String, CaseIterable, Sendable {
         case create, edit
@@ -21,9 +23,13 @@ import Observation
     public typealias Run = @Sendable (JobRequest, _ events: @escaping @Sendable (JobEvent) -> Void,
                                       _ confirm: @escaping @Sendable (ModelVariant) async -> Bool) async throws -> URL
 
+    /// The brush radius range, in image pixels.
+    public static let brushRadii: ClosedRange<CGFloat> = 5...200
+
     public var mode: Mode = .create
     public var profile: Profile = .photo
     public var aspect: AspectRatio = .square
+    /// Create's description.
     public var prompt = ""
     public private(set) var phase: Phase = .idle
     /// Newest first.
@@ -35,12 +41,39 @@ import Observation
     /// The description of the image on the canvas (for its accessibility label).
     public private(set) var shownPrompt = ""
 
+    // MARK: Edit
+
+    /// Replace, Remove or Instruct (Create is not an edit).
+    public var editTask: ImageTask = .replace
+    /// What goes in the mask (Replace) or the instruction (Instruct).
+    public var editPrompt = ""
+    /// What Remove takes away (optional).
+    public var removeTarget = ""
+    /// The image being edited, full size.
+    public private(set) var source: CGImage?
+    /// The opened file's name (for the canvas's accessibility label).
+    public private(set) var sourceName = ""
+    public private(set) var isOpening = false
+    /// The mask, in image pixels, in the order painted.
+    public private(set) var strokes: [BrushStroke] = []
+    public var erasing = false
+    /// In image pixels, held within `brushRadii`.
+    public var brushRadius: CGFloat {
+        get { radius }
+        set { radius = min(max(newValue, Self.brushRadii.lowerBound), Self.brushRadii.upperBound) }
+    }
+    /// A finished edit, shown until the user keeps it (`useResultAsSource`) or goes back (`discardEditResult`).
+    public private(set) var editResult: URL?
+
+    private var radius: CGFloat = 40
     private let run: Run
     private let loadHistory: @Sendable () async -> [HistoryItem]
     private var job: Task<Void, Never>?
     /// Identifies the current job, so a cancelled job's late events and result are ignored.
     private var jobID: UUID?
     private var consent: CheckedContinuation<Bool, Never>?
+    /// Identifies the latest open, so an older, slower open can't replace a newer image.
+    private var openID: UUID?
 
     public init(run: @escaping Run, loadHistory: @escaping @Sendable () async -> [HistoryItem] = { [] }) {
         self.run = run
@@ -53,6 +86,13 @@ import Observation
         mode == .create && !isRunning && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// The edit button is enabled: an image is open and, except for Remove, there is text. A missing mask is reported
+    /// by `edit()` instead, so the user learns what to do.
+    public var canEdit: Bool {
+        mode == .edit && !isRunning && !isOpening && source != nil
+            && (editTask == .remove || !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     public func refreshHistory() async {
         history = await loadHistory()
     }
@@ -60,11 +100,125 @@ import Observation
     /// Starts a Create job with the current profile, size and description; does nothing if `canGenerate` is false.
     public func generate() {
         guard canGenerate else { return }
+        start(JobRequest(task: .create, profile: profile, prompt: prompt, aspect: aspect), shownPrompt: prompt)
+    }
+
+    /// Starts the chosen edit on the open image; does nothing if `canEdit` is false. Replace and Remove without a painted
+    /// mask show the mask message instead of running.
+    public func edit() {
+        guard canEdit, let source else { return }
+        let task = editTask == .create ? .replace : editTask
+        if task != .instruct, !strokes.contains(where: { !$0.erases }) {
+            phase = .failed(Self.message(for: .mask(.empty)))
+            return
+        }
+        let target = task == .remove ? ProfilePreset.removeInstructionTarget(removeTarget) : nil
+        let request = JobRequest(task: task, profile: profile, prompt: task == .remove ? "" : editPrompt, source: source,
+                                 strokes: task == .instruct ? [] : strokes, removeTarget: target)
+        start(request, shownPrompt: task == .remove ? "Removed \(target ?? "an object")" : editPrompt)
+    }
+
+    /// Stops the running job and goes back to idle at once; an open download question is answered "no".
+    public func cancel() {
+        guard isRunning else { return }
+        job?.cancel()
+        job = nil
+        jobID = nil
+        resolveConsent(false)
+        steppedDown = false
+        phase = .idle
+    }
+
+    /// The answer from the download sheet; only the first answer to a question counts.
+    public func answerConsent(_ answer: Bool) {
+        resolveConsent(answer)
+    }
+
+    /// Shows a finished image from the history on the canvas (in Create mode).
+    public func show(_ item: HistoryItem) {
+        guard !isRunning else { return }
+        mode = .create
+        shownPrompt = item.prompt
+        steppedDown = false
+        phase = .done(item.file)
+    }
+
+    /// Clears a message about the last job or open.
+    public func dismissMessage() {
+        if case .failed = phase { phase = .idle }
+    }
+
+    // MARK: - Opening
+
+    /// Opens an image file to edit (from the Open panel, a drop, Finder or the command line) and switches to Edit.
+    /// Loading happens off the main actor; failures show as the phase's message and keep the current image.
+    /// Does nothing while a job runs.
+    public func open(_ url: URL) {
+        guard !isRunning else { return }
+        mode = .edit
+        dismissMessage()
         let id = UUID()
-        let request = JobRequest(task: .create, profile: profile, prompt: prompt, aspect: aspect)
+        openID = id
+        isOpening = true
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { Result { try ImageLoader.load(url) } }.value
+            guard id == self.openID else { return }
+            self.openID = nil
+            self.isOpening = false
+            switch result {
+            case let .success(image):
+                self.source = image
+                self.sourceName = url.lastPathComponent
+                self.strokes = []
+                self.editResult = nil
+                self.phase = .idle
+            case let .failure(error):
+                self.phase = .failed(Self.message(for: error as? ImageLoadError ?? .unreadable))
+            }
+        }
+    }
+
+    /// Opens a finished image from the history to edit it.
+    public func edit(_ item: HistoryItem) {
+        open(item.file)
+    }
+
+    /// Makes the finished edit the image to edit next, with a fresh mask.
+    public func useResultAsSource() {
+        guard let editResult else { return }
+        open(editResult)
+    }
+
+    /// Goes back from the finished edit to the image and mask it was made from (the result stays saved).
+    public func discardEditResult() {
+        editResult = nil
+        if case .done = phase { phase = .idle }
+    }
+
+    // MARK: - Brush
+
+    public func addStroke(_ stroke: BrushStroke) {
+        guard !stroke.points.isEmpty else { return }
+        strokes.append(stroke)
+        dismissMessage()
+    }
+
+    public func undoStroke() {
+        _ = strokes.popLast()
+    }
+
+    public func clearMask() {
+        strokes = []
+    }
+
+    // MARK: - Job
+
+    private func start(_ request: JobRequest, shownPrompt: String) {
+        let id = UUID()
         jobID = id
         steppedDown = false
-        shownPrompt = prompt
+        editResult = nil
+        self.shownPrompt = shownPrompt
         phase = .generating(0)
 
         let (stream, events) = AsyncStream.makeStream(of: JobEvent.self)
@@ -83,34 +237,9 @@ import Observation
             }
             events.finish()
             await consumer.value
-            await self.finish(result, of: id)
+            await self.finish(result, of: id, task: request.task)
         }
     }
-
-    /// Stops the running job and goes back to idle at once; an open download question is answered "no".
-    public func cancel() {
-        guard isRunning else { return }
-        job?.cancel()
-        job = nil
-        jobID = nil
-        resolveConsent(false)
-        phase = .idle
-    }
-
-    /// The answer from the download sheet; only the first answer to a question counts.
-    public func answerConsent(_ answer: Bool) {
-        resolveConsent(answer)
-    }
-
-    /// Shows a finished image from the history on the canvas (in Create mode).
-    public func show(_ item: HistoryItem) {
-        guard !isRunning else { return }
-        mode = .create
-        shownPrompt = item.prompt
-        phase = .done(item.file)
-    }
-
-    // MARK: - Job
 
     private func apply(_ event: JobEvent, of id: UUID) {
         guard id == jobID else { return }
@@ -126,13 +255,14 @@ import Observation
         }
     }
 
-    private func finish(_ result: Result<URL, Error>, of id: UUID) async {
+    private func finish(_ result: Result<URL, Error>, of id: UUID, task: ImageTask) async {
         guard id == jobID else { return }
         switch result {
         case let .success(url):
             let items = await loadHistory()
             guard id == jobID else { return }
             history = items
+            if task != .create { editResult = url }
             phase = .done(url)
         case .failure(JobError.cancelled), .failure(JobError.downloadDeclined), .failure(is CancellationError):
             phase = .idle
@@ -160,79 +290,13 @@ import Observation
         consent = nil
         continuation.resume(returning: answer)
     }
-
-    // MARK: - Text
-
-    private static let gib: Double = 1_073_741_824
-    private static let gigabyte: Double = 1_000_000_000
-
-    /// The user-facing text for a failed job. Never includes the raw error. (One flat, exhaustive case per error reads
-    /// best here, so the case count is the complexity.)
-    public static func message(for error: JobError) -> String { // swiftlint:disable:this cyclomatic_complexity
-        switch error {
-        case let .prompt(error):
-            return message(for: error)
-        case .selection(.unsupportedMac):
-            return "imagen needs a Mac with Apple Silicon and at least 16 GB of memory."
-        case .selection(.featureUnavailable):
-            return "This isn't available yet. It's planned for a later version."
-        case let .memory(needed, available):
-            // Memory in GB as macOS counts it (binary), like "16 GB of memory".
-            return "Not enough free memory: this needs about \(gigabytes(needed, unit: gib)) GB, "
-                + "\(gigabytes(available, unit: gib)) GB is free. Quit other apps and try again."
-        case .sizeUnavailable:
-            return "This size isn't available on this Mac yet."
-        case .mask(.empty):
-            return "Brush over the part you want to change first."
-        case .missingSource:
-            return "Open an image first."
-        case .downloadDeclined:
-            return "The model wasn't downloaded."
-        case let .download(error):
-            return message(for: error)
-        case .engine, .composite:
-            return "Something went wrong while making the image. Try again."
-        case .save:
-            return "The image couldn't be saved. Check that the output folder exists and has free space."
-        case .cancelled:
-            return "Cancelled."
-        }
-    }
-
-    private static func message(for error: PromptError) -> String {
-        switch error {
-        case .empty: return "Describe what you want to see."
-        case let .tooLong(max): return "The description is too long. Use at most \(max) characters."
-        }
-    }
-
-    private static func message(for error: DownloadError) -> String {
-        switch error {
-        case let .notEnoughDisk(needed, _):
-            // Disk sizes in GB as Finder counts them (decimal).
-            return "Not enough disk space: the model needs \(gigabytes(needed, unit: gigabyte)) GB."
-        case .hashMismatch, .badStatus, .disallowedHost, .cancelled, .network:
-            return "The download didn't finish. Check your connection and try again."
-        }
-    }
-
-    /// Bytes in `unit`s with one decimal and a point ("12.4"), whatever the user's locale.
-    public static func gigabytes(_ bytes: Int64, unit: Double) -> String {
-        String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(bytes) / unit)
-    }
-
-    /// The accessibility value of a progress bar: "40 percent".
-    public static func percentText(_ fraction: Double) -> String {
-        "\(Int((min(max(fraction, 0), 1) * 100).rounded())) percent"
-    }
 }
 
 public extension StudioState {
-    /// The app's wiring: jobs run on `runner` (made with `relay.ask` as its `confirmDownload`), and each job's
-    /// download question reaches this state through `relay`.
-    convenience init(runner: JobRunner, relay: ConsentRelay, history: HistoryStore) {
+    /// The app's wiring: jobs run on `runner`, each asking its own download question through this state.
+    convenience init(runner: JobRunner, history: HistoryStore) {
         self.init(run: { request, events, confirm in
-            try await relay.during(asking: confirm) { try await runner.run(request, events: events) }
+            try await runner.run(request, confirmDownload: confirm, events: events)
         }, loadHistory: { await history.all() })
     }
 }

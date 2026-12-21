@@ -250,92 +250,88 @@ final class StudioStateTests: XCTestCase {
         // One decimal with a point, whatever the locale (a Swedish Mac would otherwise write "12,4").
         XCTAssertEqual(StudioState.gigabytes(12_400_000_000, unit: 1_000_000_000), "12.4")
     }
-
-    /// Polls the main actor until `condition` holds (events reach the state asynchronously).
-    private func waitFor(_ condition: @MainActor () -> Bool, timeout: Duration = .seconds(2),
-                         file: StaticString = #filePath, line: UInt = #line) async throws {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-        while !condition() {
-            guard clock.now < deadline else {
-                XCTFail("timed out waiting", file: file, line: line)
-                return
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-    }
 }
 
-final class ConsentRelayTests: XCTestCase {
-    private var variant: ModelVariant { ModelCatalog.bundled.variants[0] }
+/// Jobs that overlap (a cancelled job still finishing while a newer one runs), and the size caption.
+extension StudioStateTests {
+    func testShowingAHistoryItemOrCancellingClearsTheSteppedDownNote() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+        fake.emit(.steppedDown(to: "flux2-klein-4b-q8@1024", from: "flux2-klein-4b-bf16@2048"))
+        try await waitFor { state.steppedDown }
 
-    func testAsksTheRunningJob() async {
-        let relay = ConsentRelay()
-        let answer = await relay.during(asking: { _ in true }, { await relay.ask(self.variant) })
-        XCTAssertTrue(answer)
+        state.cancel()
+
+        XCTAssertFalse(state.steppedDown)
+        fake.fail(JobError.cancelled)
+
+        state.generate()
+        try await waitFor { fake.count == 2 && fake.started }
+        fake.emit(.steppedDown(to: "flux2-klein-4b-q8@1024", from: "flux2-klein-4b-bf16@2048"))
+        try await waitFor { state.steppedDown }
+        fake.succeed(output)
+        try await waitFor { !state.isRunning }
+        state.show(HistoryItem(file: output, date: Date(), task: .create, profile: .art, prompt: "a fox",
+                               variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512))
+
+        XCTAssertFalse(state.steppedDown)
     }
 
-    func testNoJobMeansNo() async {
-        let relay = ConsentRelay()
-        let answer = await relay.ask(variant)
-        XCTAssertFalse(answer)
+    func testACancelledJobsLateResultAndEventsDoNotTouchANewerJob() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+        state.cancel()
+        state.generate()
+        try await waitFor { fake.count == 2 && fake.started }
+
+        fake.emit(.generating(0.9), job: 0)
+        fake.emit(.steppedDown(to: "flux2-klein-4b-q8@1024", from: "flux2-klein-4b-bf16@2048"), job: 0)
+        fake.succeed(URL(fileURLWithPath: "/tmp/imagen-tests/old.png"), job: 0)
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(state.phase, .generating(0))
+        XCTAssertFalse(state.steppedDown)
+        XCTAssertTrue(state.isRunning)
+        fake.emit(.generating(0.5), job: 1)
+        try await waitFor { state.phase == .generating(0.5) }
+        fake.succeed(output, job: 1)
+        try await waitFor { state.phase == .done(output) }
     }
 
-    func testAnEndingJobDoesNotClearANewerOne() async {
-        let relay = ConsentRelay()
-        let (older, newer) = (relay.begin { _ in false }, relay.begin { _ in true })
-        relay.end(older)
-        let answer = await relay.ask(variant)
-        XCTAssertTrue(answer)
-        relay.end(newer)
-        let after = await relay.ask(variant)
-        XCTAssertFalse(after)
-    }
-}
+    func testACancelledJobsDownloadQuestionDoesNotReachANewerJob() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+        state.cancel()
+        state.generate()
+        try await waitFor { fake.count == 2 && fake.started }
 
-/// A job the test drives by hand: it records the request, then waits for `succeed` or `fail` (or a cancel).
-@MainActor
-final class FakeJob {
-    private(set) var requests: [JobRequest] = []
-    private(set) var wasCancelled = false
-    private var events: (@Sendable (JobEvent) -> Void)?
-    private var confirm: (@Sendable (ModelVariant) async -> Bool)?
-    private var finish: CheckedContinuation<URL, Error>?
+        let late = await fake.ask(variant, job: 0)
 
-    var started: Bool { finish != nil }
-
-    nonisolated var runner: StudioState.Run {
-        { request, events, confirm in try await self.run(request, events: events, confirm: confirm) }
+        XCTAssertFalse(late, "the old job is told no")
+        XCTAssertNil(state.pendingConsent, "the old job's question never shows")
+        let answer = Task { await fake.ask(self.variant, job: 1) }
+        try await waitFor { state.pendingConsent == self.variant }
+        state.answerConsent(true)
+        let answered = await answer.value
+        XCTAssertTrue(answered)
+        fake.fail(JobError.cancelled, job: 0)
+        fake.fail(JobError.cancelled, job: 1)
     }
 
-    private func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void,
-                     confirm: @escaping @Sendable (ModelVariant) async -> Bool) async throws -> URL {
-        requests.append(request)
-        self.events = events
-        self.confirm = confirm
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { finish = $0 }
-        } onCancel: {
-            Task { @MainActor in self.wasCancelled = true }
-        }
-    }
-
-    func emit(_ event: JobEvent) {
-        events?(event)
-    }
-
-    func ask(_ variant: ModelVariant) async -> Bool {
-        guard let confirm else { return false }
-        return await confirm(variant)
-    }
-
-    func succeed(_ url: URL) {
-        finish?.resume(returning: url)
-        finish = nil
-    }
-
-    func fail(_ error: Error) {
-        finish?.resume(throwing: error)
-        finish = nil
+    func testSizeCaptionNamesTheShapeAndItsPixels() {
+        XCTAssertEqual(StudioState.sizeCaption(.square, profile: .photo, tier: .xlarge), "Square · 2048 × 2048")
+        XCTAssertEqual(StudioState.sizeCaption(.landscape, profile: .photo, tier: .medium), "Landscape · 1216 × 832")
+        XCTAssertEqual(StudioState.sizeCaption(.portrait, profile: .photo, tier: .medium), "Portrait · 832 × 1216")
+        XCTAssertEqual(StudioState.sizeCaption(.square, profile: .text, tier: .xlarge), "Square · 1024 × 1024")
+        XCTAssertEqual(StudioState.sizeCaption(.square, profile: .photo, tier: .unsupported), "Square")
     }
 }

@@ -69,6 +69,16 @@ final class QueueProbe: MemoryProbe, @unchecked Sendable {
     }
 }
 
+/// A `JobRunner` with the test's download answer, so the tests can call `run(_:events:)`.
+struct TestRunner: Sendable {
+    let runner: JobRunner
+    let confirm: @Sendable (ModelVariant) async -> Bool
+
+    func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+        try await runner.run(request, confirmDownload: confirm, events: events)
+    }
+}
+
 /// Records events and download confirmations from a job.
 final class Recorder: @unchecked Sendable {
     private let lock = NSLock()
@@ -127,15 +137,15 @@ extension JobRunnerTests {
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
                     recorder: Recorder = Recorder(), confirm: Bool = true,
-                    historyFile: URL? = nil) -> (JobRunner, HistoryStore) {
+                    historyFile: URL? = nil) -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let downloader = ModelDownloader(store: fixture.store, session: StubProtocol.session()) { _ in Int64(1) << 40 }
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, forcedTier: nil, downloader: downloader,
-                               store: fixture.store, engine: engine, outputFolder: fixture.output, history: history) {
+                               store: fixture.store, engine: engine, outputFolder: fixture.output, history: history)
+        return (TestRunner(runner: runner) {
             recorder.confirm($0)
             return confirm
-        }
-        return (runner, history)
+        }, history)
     }
 
     static func solid(_ width: Int, _ height: Int, red: CGFloat, green: CGFloat, blue: CGFloat) -> CGImage {

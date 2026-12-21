@@ -69,15 +69,12 @@ pinned versions whose checksums are verified. No telemetry, no account.
 
 ## Screenshots
 
-<!-- Once the UI exists, show the screenshots in a grid with a caption under each (claude-shots
-     --write imagen refreshes the images), e.g.:
 <table>
   <tr>
-    <td><img src="docs/main.png" alt="Main screen" width="400"><br>The main screen</td>
-    <td><img src="docs/settings.png" alt="Settings" width="400"><br>Settings</td>
+    <td><img src="docs/screenshots/create.png" alt="The Create screen" width="400"><br>Create: pick a profile and a size, then describe the image</td>
+    <td><img src="docs/screenshots/edit.png" alt="The Edit screen with a photo open" width="400"><br>Edit: brush over a part to replace or remove it, or describe a change</td>
   </tr>
 </table>
--->
 
 ## Installation
 
@@ -106,7 +103,25 @@ Planned settings (none exist yet):
 
 ## How to
 
-(A short how-to for each main task, once the app does something.)
+**Create an image.** Choose Create, a profile and a size (the caption under the size buttons shows the pixel size on
+this Mac), describe the image and press Create (Command-Return).
+
+**Open an image to edit.** Press Command-O, drop an image on the canvas, choose "Edit this" on a finished image (or
+in a history thumbnail's context menu), use Finder's "Open With", or start the app with a path:
+`swift run Imagen ~/Pictures/photo.jpg`. Images up to 100 megapixels and 300 MB open.
+
+**Replace or remove something.** In Edit, choose Replace or Remove and brush over the part to change. Brush keys:
+`[` and `]` make the brush smaller and larger, `E` switches between brush and eraser, Command-Z undoes the last
+stroke (the keys are off while you type in a text field). For Replace, describe what goes there. For Remove, you can
+name what you are removing ("bench"), which often removes it more cleanly; leave it empty to fill the area with
+background. Press Replace or Remove (Command-Return). Only the brushed area changes, and the result keeps the photo's
+full size.
+
+**Edit by instruction.** Choose Instruct and describe the change ("make it night"); no brush is needed. The whole
+image is changed at the size the note under the text says (about 1 to 2.4 megapixels, depending on the Mac's memory).
+
+**After an edit.** "Keep editing this" makes the result the image to edit, with a fresh mask; "Back to the
+original" returns to the image and mask you started from. Every result is saved in `~/Pictures/imagen`.
 
 ## Tests
 
@@ -124,6 +139,9 @@ IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests
 
 `MLXSmokeTests.testReplaceAndRemoveThroughJobRunner` also needs `IMAGEN_CHECK_SOURCE` (a photo),
 `IMAGEN_CHECK_MASK` (`x,y,width,height` of an object in it) and `IMAGEN_CHECK_OUTPUT` (a folder for the results).
+`StudioGPUTests.testEditsAPhotoThroughTheStudio` runs Replace, Remove (with and without a name) and Edit by
+instruction through the Edit screen's state; it needs `IMAGEN_CHECK_SOURCE` and takes `IMAGEN_CHECK_MASK` and
+`IMAGEN_CHECK_OUTPUT` the same way.
 
 ## License
 

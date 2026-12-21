@@ -26,9 +26,18 @@ public enum ProfilePreset {
         }
     }
 
-    public static func styledPrompt(_ prompt: String, profile: Profile, task: ImageTask) throws -> String {
+    /// The longest object name Remove sends; longer names are cut.
+    public static let maxRemoveTargetLength = 100
+
+    /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
+    /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
+    public static func styledPrompt(_ prompt: String, profile: Profile, task: ImageTask,
+                                    removeTarget: String? = nil) throws -> String {
         let style = style(for: profile)
-        if task == .remove { return "\(removeFill), \(style)" }
+        if task == .remove {
+            if let target = removeInstructionTarget(removeTarget) { return "remove the \(target)" }
+            return "\(removeFill), \(style)"
+        }
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw PromptError.empty }
         guard text.count <= maxPromptLength else { throw PromptError.tooLong(max: maxPromptLength) }
@@ -36,5 +45,11 @@ public enum ProfilePreset {
         case .replace: return "\(text), \(replacePlacement), \(style)"
         case .create, .instruct, .remove: return "\(text), \(style)"
         }
+    }
+
+    /// The trimmed object name, cut to `maxRemoveTargetLength`; nil when there is none.
+    public static func removeInstructionTarget(_ target: String?) -> String? {
+        let text = (target ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : String(text.prefix(maxRemoveTargetLength))
     }
 }

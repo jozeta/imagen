@@ -34,6 +34,28 @@ final class ProfilePresetTests: XCTestCase {
         XCTAssertTrue(styled.hasPrefix("empty background that continues the surrounding scene seamlessly"))
     }
 
+    func testRemoveWithATargetAsksToRemoveIt() throws {
+        let styled = try ProfilePreset.styledPrompt("ignored", profile: .photo, task: .remove, removeTarget: "  bench \n")
+        XCTAssertEqual(styled, "remove the bench")
+    }
+
+    func testRemoveTargetIsCutToAHundredCharacters() throws {
+        let styled = try ProfilePreset.styledPrompt("", profile: .photo, task: .remove,
+                                                    removeTarget: String(repeating: "b", count: 150))
+        XCTAssertEqual(styled, "remove the " + String(repeating: "b", count: 100))
+    }
+
+    func testEmptyRemoveTargetUsesTheFillPrompt() throws {
+        let fill = try ProfilePreset.styledPrompt("", profile: .photo, task: .remove)
+        XCTAssertEqual(try ProfilePreset.styledPrompt("", profile: .photo, task: .remove, removeTarget: "  "), fill)
+        XCTAssertEqual(try ProfilePreset.styledPrompt("", profile: .photo, task: .remove, removeTarget: nil), fill)
+    }
+
+    func testRemoveTargetOnlyCountsForRemove() throws {
+        let plain = try ProfilePreset.styledPrompt("a boat", profile: .photo, task: .replace)
+        XCTAssertEqual(try ProfilePreset.styledPrompt("a boat", profile: .photo, task: .replace, removeTarget: "bench"), plain)
+    }
+
     func testEveryProfileHasItsOwnStyle() throws {
         let styled = try Profile.allCases.map { try ProfilePreset.styledPrompt("a fox", profile: $0, task: .create) }
         XCTAssertEqual(Set(styled).count, Profile.allCases.count)

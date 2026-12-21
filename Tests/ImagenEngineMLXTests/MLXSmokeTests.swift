@@ -129,7 +129,7 @@ final class MLXSmokeTests: XCTestCase {
                     let request = JobRequest(task: task, profile: .photo, prompt: task == .replace ? "a small wooden boat" : "",
                                              source: image, strokes: strokes, seed: seed)
                     let started = Date()
-                    let url = try await runner.run(request) { _ in }
+                    let url = try await runner.run(request, confirmDownload: { _ in false }, events: { _ in })
                     let seconds = Date().timeIntervalSince(started)
                     let result = try ImageLoader.load(url)
                     XCTAssertEqual(result.width, image.width)
@@ -152,8 +152,7 @@ final class MLXSmokeTests: XCTestCase {
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true)
         return JobRunner(catalog: .bundled, memory: SystemMemoryProbe(), forcedTier: tier,
                          downloader: ModelDownloader(store: store), store: store, engine: engine,
-                         outputFolder: outputFolder, history: HistoryStore(file: work.appendingPathComponent("history.json")),
-                         confirmDownload: { _ in false })
+                         outputFolder: outputFolder, history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
 
     /// Horizontal brush strokes that paint the whole rectangle.

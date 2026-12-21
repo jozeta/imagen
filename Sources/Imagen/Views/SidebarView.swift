@@ -1,7 +1,7 @@
 import ImagenCore
 import SwiftUI
 
-/// Create or Edit, the profile, the size, the history, and this Mac's memory tier.
+/// Create or Edit, the profile, the size (Create), the history, and this Mac's memory tier.
 struct SidebarView: View {
     @Bindable var state: StudioState
     private let tier = MemoryTier.tier(forPhysicalMemory: SystemMemoryProbe().physicalMemory)
@@ -26,7 +26,27 @@ struct SidebarView: View {
                 }
             }
 
-            section("Size") {
+            if state.mode == .create {
+                sizes
+            }
+
+            section("History") {
+                HistoryStrip(items: state.history, select: { state.show($0) }, edit: { state.edit($0) })
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+
+            LGChip("Memory: \(tier.displayName)", status: tier == .unsupported ? .bad : .neutral)
+                .help("How much this Mac can take on, from its memory")
+        }
+        .padding(LadaGlass.Spacing.m)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(LadaGlass.Colors.sidebar.opacity(0.55))
+    }
+
+    /// The shape buttons, with the chosen shape and its pixel size written under them.
+    private var sizes: some View {
+        section("Size") {
+            VStack(alignment: .leading, spacing: LadaGlass.Spacing.xs) {
                 HStack(spacing: LadaGlass.Spacing.xs) {
                     ForEach(AspectRatio.allCases, id: \.self) { aspect in
                         Button { state.aspect = aspect } label: {
@@ -39,19 +59,11 @@ struct SidebarView: View {
                         .accessibilityAddTraits(state.aspect == aspect ? .isSelected : [])
                     }
                 }
+                Text(StudioState.sizeCaption(state.aspect, profile: state.profile, tier: tier))
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.muted)
             }
-
-            section("History") {
-                HistoryStrip(items: state.history) { state.show($0) }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-
-            LGChip("Memory: \(tier.displayName)", status: tier == .unsupported ? .bad : .neutral)
-                .help("How much this Mac can take on, from its memory")
         }
-        .padding(LadaGlass.Spacing.m)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(LadaGlass.Colors.sidebar.opacity(0.55))
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -88,14 +100,6 @@ private extension Profile {
 }
 
 private extension AspectRatio {
-    var displayName: String {
-        switch self {
-        case .square: return "Square"
-        case .landscape: return "Landscape"
-        case .portrait: return "Portrait"
-        }
-    }
-
     var symbolName: String {
         switch self {
         case .square: return "square"
