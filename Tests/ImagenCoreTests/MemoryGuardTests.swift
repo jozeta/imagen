@@ -63,4 +63,45 @@ final class MemoryGuardTests: XCTestCase {
         XCTAssertEqual(decision, .steppedDown(to: LoadPlan(variant: bf16, side: 1536),
                                               from: LoadPlan(variant: bf16, side: 2048)))
     }
+
+    func testNoMeasuredPeaksIsUnmeasured() throws {
+        let bf16 = try variant("flux2-klein-4b-bf16", [:])
+        XCTAssertEqual(MemoryGuard.decide(selection(bf16, maxSide: 1024), availableBytes: gib(40)), .unmeasured)
+        // Peaks exist, but only for another kind of work.
+        var replaceOnly = try variant("flux2-klein-4b-q8", [:])
+        replaceOnly.peaks = [PeakMemory(kind: .replace, side: 1024, bytes: gib(10))]
+        XCTAssertEqual(MemoryGuard.decide(selection(replaceOnly, maxSide: 1024), availableBytes: gib(40)),
+                       .unmeasured)
+    }
+
+    func testLoadWhenPreferredMissingAtMaxSideButPresentBelow() throws {
+        let bf16 = try variant("flux2-klein-4b-bf16", [1024: 20])
+        let decision = MemoryGuard.decide(selection(bf16, maxSide: 1536), availableBytes: gib(40))
+        XCTAssertEqual(decision, .steppedDown(to: LoadPlan(variant: bf16, side: 1024),
+                                              from: LoadPlan(variant: bf16, side: 1536)))
+    }
+
+    func testFallbackWithGapsSkipsMissingSides() throws {
+        let bf16 = try variant("flux2-klein-4b-bf16", [2048: 47, 1024: 25])
+        let quant8 = try variant("flux2-klein-4b-q8", [1536: 30, 512: 8])
+        let decision = MemoryGuard.decide(selection(bf16, [quant8], maxSide: 2048), availableBytes: gib(12))
+        XCTAssertEqual(decision, .steppedDown(to: LoadPlan(variant: quant8, side: 512),
+                                              from: LoadPlan(variant: bf16, side: 2048)))
+    }
+
+    func testNonStandardMaxSideIsTriedFirst() throws {
+        let bf16 = try variant("flux2-klein-4b-bf16", [1280: 20, 1024: 15])
+        let decision = MemoryGuard.decide(selection(bf16, maxSide: 1280), availableBytes: gib(30))
+        XCTAssertEqual(decision, .load(LoadPlan(variant: bf16, side: 1280)))
+    }
+
+    func testReplaceKindUsesReplacePeaks() throws {
+        var quant8 = try variant("flux2-klein-4b-q8", [1024: 5])
+        quant8.peaks.append(PeakMemory(kind: .replace, side: 1024, bytes: gib(20)))
+        let sel = Selection(preferred: quant8, fallbacks: [], kind: .replace, maxSide: 1024)
+        XCTAssertEqual(MemoryGuard.decide(sel, availableBytes: gib(22)), .refuse(neededBytes: gib(23),
+                                                                                availableBytes: gib(22)))
+        XCTAssertEqual(MemoryGuard.decide(sel, availableBytes: gib(23)),
+                       .load(LoadPlan(variant: quant8, side: 1024)))
+    }
 }

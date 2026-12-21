@@ -9,8 +9,11 @@ public enum MemoryDecision: Equatable, Sendable {
     case load(LoadPlan)
     /// A smaller size or variant was needed; `from` is the preferred variant at the largest side.
     case steppedDown(to: LoadPlan, from: LoadPlan) // swiftlint:disable:this identifier_name
-    /// Nothing fits: the cheapest option's need (peak + headroom) against what is free.
+    /// Nothing fits: the cheapest measured option's need (peak + headroom), which is more than what is free.
     case refuse(neededBytes: Int64, availableBytes: Int64)
+    /// No candidate has a measured peak at any tried size, so the guard cannot judge (a catalog gap, not a
+    /// shortage of memory).
+    case unmeasured
 }
 
 /// Checks the catalog's measured peak memory against free memory before a model is loaded, so the Mac never
@@ -22,7 +25,7 @@ public enum MemoryGuard {
     /// is at most `availableBytes`. A size without a measured peak counts as not fitting.
     public static func decide(_ selection: Selection, availableBytes: Int64,
                               headroomBytes: Int64 = Int64(3) << 30) -> MemoryDecision {
-        let candidateSides = sides.filter { $0 <= selection.maxSide }
+        let candidateSides = [selection.maxSide] + sides.filter { $0 < selection.maxSide }
         let first = LoadPlan(variant: selection.preferred, side: selection.maxSide)
         var cheapest: Int64?
         for variant in [selection.preferred] + selection.fallbacks {
@@ -36,6 +39,7 @@ public enum MemoryGuard {
                 }
             }
         }
-        return .refuse(neededBytes: cheapest ?? headroomBytes, availableBytes: availableBytes)
+        guard let cheapest else { return .unmeasured }
+        return .refuse(neededBytes: cheapest, availableBytes: availableBytes)
     }
 }
