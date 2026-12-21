@@ -1,0 +1,141 @@
+import CoreGraphics
+import CoreImage
+import Foundation
+import ImagenCore
+
+/// Owns the loaded pipeline: one at a time, reused while the same variant is asked for (loading takes seconds),
+/// replaced when another variant is. Runs one generation at a time, in the order they arrive.
+actor PipelineHost {
+    private let catalog: ModelCatalog
+    private let factory: PipelineFactory
+    private var loaded: (setup: PipelineSetup, pipeline: PipelineDriving)?
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(catalog: ModelCatalog, factory: @escaping PipelineFactory) {
+        self.catalog = catalog
+        self.factory = factory
+    }
+
+    func run(_ request: EngineRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> CGImage {
+        try Self.validate(request)
+        let setup = try setup(for: request)
+        await acquire()
+        defer { release() }
+        try Task.checkCancellation()
+
+        let pipeline = try await pipeline(for: setup)
+        let steps: StepProgress = { step, total in progress(total > 0 ? min(1, Double(step) / Double(total)) : 0) }
+        let image: CGImage
+        do {
+            image = try await withTaskCancellationHandler {
+                try await Self.generate(request, on: pipeline, progress: steps)
+            } onCancel: {
+                // The package has no cancel API: unloading makes its loop throw at the next step (spike: ≈ one step).
+                Task { await pipeline.unload() }
+            }
+        } catch {
+            if Task.isCancelled { throw cancelled() }
+            throw error
+        }
+        if Task.isCancelled { throw cancelled() }
+        guard image.width == request.width, image.height == request.height else {
+            throw MLXEngineError.unexpectedOutputSize(width: image.width, height: image.height)
+        }
+        return image
+    }
+
+    /// The cancel handler unloaded the models, so the next run builds the pipeline again.
+    private func cancelled() -> CancellationError {
+        loaded = nil
+        return CancellationError()
+    }
+
+    private static func generate(_ request: EngineRequest, on pipeline: PipelineDriving,
+                                 progress: @escaping StepProgress) async throws -> CGImage {
+        let generation = Generation(prompt: request.prompt, width: request.width, height: request.height,
+                                    steps: request.steps, seed: request.seed)
+        switch request.input {
+        case .text:
+            return try await pipeline.textToImage(generation, progress: progress)
+        case let .inpaint(image, mask):
+            // The package's inpainting guide: a hard mask leaves a seam, feather it with σ ≈ width / 30.
+            guard let soft = MaskFeather.feathered(mask, sigma: Double(request.width) / 30) else {
+                throw MLXEngineError.maskUnusable
+            }
+            return try await pipeline.inpaint(generation, image: image, mask: soft, progress: progress)
+        case let .instruct(image):
+            return try await pipeline.instruct(generation, image: image, progress: progress)
+        }
+    }
+
+    private func pipeline(for setup: PipelineSetup) async throws -> PipelineDriving {
+        if let loaded, loaded.setup == setup { return loaded.pipeline }
+        if let previous = loaded {
+            loaded = nil
+            await previous.pipeline.unload()
+        }
+        let pipeline = try factory(setup)
+        loaded = (setup, pipeline)
+        return pipeline
+    }
+
+    /// Checks every file of the variant is installed and verified before the package is touched, so it never downloads.
+    private func setup(for request: EngineRequest) throws -> PipelineSetup {
+        let store = ModelStore(root: request.modelDirectory)
+        guard store.isInstalled(request.variant, in: catalog) else {
+            throw MLXEngineError.modelsMissing(variantID: request.variant.id)
+        }
+        guard let encoder = catalog.components(of: request.variant).first(where: { $0.role == .textEncoder }) else {
+            throw MLXEngineError.noTextEncoder(variantID: request.variant.id)
+        }
+        return PipelineSetup(variantID: request.variant.id, quantization: request.variant.quantization,
+                             modelsRoot: store.root, textEncoderDirectory: store.directory(for: encoder))
+    }
+
+    private static func validate(_ request: EngineRequest) throws {
+        let (width, height) = (request.width, request.height)
+        guard width > 0, height > 0, width % 16 == 0, height % 16 == 0 else {
+            throw MLXEngineError.invalidSize(width: width, height: height)
+        }
+        func matches(_ image: CGImage) -> Bool { image.width == width && image.height == height }
+        switch request.input {
+        case .text:
+            break
+        case let .inpaint(image, mask):
+            guard matches(image), matches(mask) else { throw MLXEngineError.inputSizeMismatch }
+        case let .instruct(image):
+            guard matches(image) else { throw MLXEngineError.inputSizeMismatch }
+        }
+    }
+
+    private func acquire() async {
+        guard busy else {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    private func release() {
+        if waiting.isEmpty {
+            busy = false
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
+}
+
+/// Softens a mask's edge with a Gaussian blur, keeping it an 8-bit grey image of the same size.
+enum MaskFeather {
+    static func feathered(_ mask: CGImage, sigma: Double) -> CGImage? {
+        let bounds = CGRect(x: 0, y: 0, width: mask.width, height: mask.height)
+        let blurred = CIImage(cgImage: mask).clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: bounds)
+        guard let rendered = CIContext().createCGImage(blurred, from: bounds),
+              let grey = CGContext(data: nil, width: mask.width, height: mask.height, bitsPerComponent: 8,
+                                   bytesPerRow: mask.width, space: CGColorSpaceCreateDeviceGray(),
+                                   bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        grey.draw(rendered, in: bounds)
+        return grey.makeImage()
+    }
+}

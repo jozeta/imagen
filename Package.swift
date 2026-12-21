@@ -1,12 +1,26 @@
-// swift-tools-version: 5.10
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "Imagen",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
+    dependencies: [
+        .package(url: "https://github.com/VincentGourbin/flux-2-swift-mlx", exact: "3.2.0"),
+    ],
     targets: [
         .target(name: "ImagenCore", resources: [.process("Resources")]),
-        .executableTarget(name: "Imagen", dependencies: ["ImagenCore"]),
+        .target(
+            name: "ImagenEngineMLX",
+            dependencies: [
+                "ImagenCore",
+                .product(name: "Flux2Core", package: "flux-2-swift-mlx"),
+                .product(name: "Flux2Chains", package: "flux-2-swift-mlx"),
+                .product(name: "FluxTextEncoders", package: "flux-2-swift-mlx"),
+            ]
+        ),
+        .executableTarget(name: "Imagen", dependencies: ["ImagenCore", "ImagenEngineMLX"]),
         .testTarget(name: "ImagenCoreTests", dependencies: ["ImagenCore"]),
-    ]
+        .testTarget(name: "ImagenEngineMLXTests", dependencies: ["ImagenEngineMLX", "ImagenCore"]),
+    ],
+    swiftLanguageModes: [.v5]
 )

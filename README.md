@@ -36,7 +36,7 @@ the Qwen-Image models for better text in images and instruction edits.
 
 - A Mac with Apple Silicon (M1 or newer) and **16 GB of memory or more**. 8 GB Macs aren't supported.
   16 GB Macs are supported but not yet tested on real hardware, and work at up to 768×768.
-- macOS 15 or newer.
+- macOS 15 or newer. Building from source needs Xcode 16 or newer (Swift 6.0 or newer).
 - Disk space for models: about 8–12 GB, depending on your Mac's memory tier.
 
 | Your Mac's memory | What imagen uses |
@@ -89,8 +89,9 @@ swift run           # opens the app window (or: claude-update)
 swift build
 ```
 
-(Once the image engine lands, building moves to `xcodebuild`, which MLX needs to compile its GPU
-shaders. This section will be updated then.)
+`swift build` also compiles MLX's GPU shaders (the `mlx-swift_Cmlx.bundle` next to the executable); `xcodebuild`
+is not needed. The first build takes a few minutes. Images are generated on this Mac with FLUX.2 Klein 4B through
+[flux-2-swift-mlx](https://github.com/VincentGourbin/flux-2-swift-mlx) 3.2.0.
 
 ## Configuration
 
@@ -113,6 +114,16 @@ Planned settings (none exist yet):
 swift test
 swiftlint           # if installed (brew install swiftlint)
 ```
+
+The GPU tests run the real model and are skipped unless asked for. They need the models installed (by the app,
+in `~/Library/Application Support/imagen/Models`, or in the folder `IMAGEN_MODELS_ROOT` names):
+
+```sh
+IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests
+```
+
+`MLXSmokeTests.testReplaceAndRemoveThroughJobRunner` also needs `IMAGEN_CHECK_SOURCE` (a photo),
+`IMAGEN_CHECK_MASK` (`x,y,width,height` of an object in it) and `IMAGEN_CHECK_OUTPUT` (a folder for the results).
 
 ## License
 

@@ -25,10 +25,13 @@ Tests:
 ```sh
 swift test
 swiftlint           # if installed (brew install swiftlint)
+IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need installed models
 ```
 
-Planned: mlx-swift compiles its Metal shaders only through Xcode's build system, so once the MLX
-engine is added, build and test move to `xcodebuild`. Update these commands, the README and CI then.
+Swift tools 6.0 (Xcode 16+); all targets build in Swift 5 language mode. `swift build` compiles MLX's
+Metal shaders too (`.build/out/Products/<Config>/mlx-swift_Cmlx.bundle`, which a packaged `.app` must
+ship); no `xcodebuild` needed. GPU tests: `IMAGEN_MODELS_ROOT` overrides the models folder; the
+Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMAGEN_CHECK_OUTPUT`.
 
 ## Layout
 
@@ -39,8 +42,12 @@ engine is added, build and test move to `xcodebuild`. Update these commands, the
   `HardwareProfile` (RAM → tier), `ModelCatalog` (bundled JSON, pinned revisions + SHA-256),
   `ModelSelector` (profile × task × tier → model variant: the core rule), `ProfilePreset`,
   `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
-- `Sources/ImagenEngineMLX/` (planned): the `ImageEngine` conformance wrapping an MLX Swift package
-- `Tests/ImagenCoreTests/`: tests
+- `Sources/ImagenEngineMLX/`: `MLXImageEngine` (the `ImageEngine` on flux-2-swift-mlx; one instance
+  app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
+  every model file is installed before the package is touched, and cancels by unloading;
+  `PackagePipeline` is the only file that calls the package
+- `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
+  opt-in GPU tests in `MLXSmokeTests`)
 - `docs/superpowers/specs/`: approved designs
 
 ## Architecture rules

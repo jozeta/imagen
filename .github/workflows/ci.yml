@@ -11,9 +11,10 @@ permissions:
 jobs:
   test:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # flux-2-swift-mlx needs Swift tools 6.0 and the macOS 15 SDK. No models here: the GPU tests skip.
       - run: swift --version
       - name: Lint
         run: if command -v swiftlint >/dev/null; then swiftlint --strict; else echo "SwiftLint not on this runner; skipped."; fi

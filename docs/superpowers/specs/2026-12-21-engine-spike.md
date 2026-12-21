@@ -381,3 +381,54 @@ Same peaks as the earlier Replace runs at 1024² (17.57 / 15.92 GiB), so the rec
 Per extra seed with the models loaded: 13.4–16.7 s (bf16). q8 also gave the boat (seed 1, one run only).
 Not tested: q4, other images and masks, a mask on an object to be replaced (here the mask was on background),
 `maskCropPadding`, and Remove.
+
+## M1 engine check
+
+Measured 2026-12-21 for plan Task 9b, same M5 Pro 64 GB, through the app's own code: `MLXImageEngine`
+(`Sources/ImagenEngineMLX`) inside `JobRunner` (styled prompt → selection → memory guard → crop around the mask →
+engine → blend back at full size → PNG). Models: the spike's files, each SHA-256-checked against the catalog and
+hard-linked into a temporary store laid out by the catalog's `installPath`s, `.imagen-complete` markers written only
+after the check. Test: `MLXSmokeTests.testReplaceAndRemoveThroughJobRunner` (opt-in, see README "Tests").
+Images: `~/Pictures/imagen-m1-check/` (outside the repo), named `<variant>-<task>-s<seed>.png`.
+
+Photo: the 1024² park bench (`source-bench.png`); mask painted with brush strokes over the whole bench
+(x 110, y 470, 840 × 400), so the object to change is inside the mask. Forced tier medium → q8, large → bf16, both
+at 1024 for edits. JobRunner's crop for this mask is 1024 × 768 (the full width, rows 256–1024). Seconds are wall
+time of `JobRunner.run`; the first run of each variant includes loading the model (a second identical pass gave
+11.3–13.8 s for every row, so loading adds little with a warm file cache).
+
+| variant | task | seed | seconds | pixels > 32 px from the mask changed | result |
+|---|---|---|---|---|---|
+| q8 | Replace "a small wooden boat" | 1 | 12.2 | 0 | rowing boat in the mask, on a pond the model added around it |
+| q8 | Replace | 2 | 10.7 | 0 | boat on a pond with reeds |
+| q8 | Remove | 1 | 10.8 | 0 | bench gone, plain lawn |
+| q8 | Remove | 2 | 11.6 | 0 | bench gone, but a mound of earth fills the mask |
+| bf16 | Replace | 1 | 14.4 | 0 | boat on a pond (same composition as q8) |
+| bf16 | Replace | 2 | 13.2 | 0 | boat on a pond with reeds |
+| bf16 | Remove | 1 | 13.8 | 0 | bench gone, plain lawn |
+| bf16 | Remove | 2 | 14.4 | 0 | bench gone, mound of earth |
+
+Replace: **4 of 4** put the boat inside the mask, with no seam; the model adds water so the boat makes sense on a
+lawn. Pixels away from the mask stay byte-identical (blend). Remove with the fixed fill prompt
+(`ProfilePreset.removeFill`): **4 of 4 removed the bench, 2 of 4 left plausible background**; seed 2 (both variants)
+invented a mound of earth in its place.
+
+**Remove by instruction instead** (the crop sent as `.instruct` at 1024 × 768, blended back with JobRunner's
+feather; same seeds and variants; images `instruct-<prompt>-<variant>-s<seed>.png`):
+
+| prompt | bench removed | notes |
+|---|---|---|
+| "remove the object" (generic, what Remove could send) | 2 of 4 | seed 1 (both variants) redraws the bench in place |
+| "remove the bench" (names the object) | 4 of 4 | clean lawn every time, best of all runs |
+
+**Decision: Remove keeps the inpainting path with the fixed fill prompt.** It always removed the object; the generic
+instruction left it behind half the time. Its weakness is an invented filler object on some seeds (the user can run
+it again). Naming the object works best, which Remove can't do because it ignores the prompt; an optional "what to
+remove" text (sent as an instruction, `remove the <text>`) is a candidate for later.
+
+**Cancellation through the engine** (`MLXSmokeTests.testCancelStopsTheRunAndTheNextRunWorks`, q4, 1024², 8 steps):
+cancelled after the first step, `CancellationError` 3.2 s later (the handler's `clearAll()` makes the package's loop
+throw at the next step); the next run on the same engine reloaded the models and made a 256² image.
+
+Smoke test (`testGeneratesSmallImage`, q4, 256², 4 steps): 8.0 s including model load, a correct image
+(`smoke-q4-256.png`).
