@@ -35,4 +35,51 @@ final class EditKeysTests: XCTestCase {
         XCTAssertNil(action(.larger, running: true))
         XCTAssertEqual(action(.undo, running: true), .undoText)
     }
+
+    // MARK: - Typed keys
+
+    func testBracketsTypedWithOptionCount() {
+        // Swedish, German and other ISO layouts type [ and ] with ⌥ (Swedish: ⌥8, ⌥9).
+        XCTAssertEqual(EditKey(characters: "[", modifiers: .option), .smaller)
+        XCTAssertEqual(EditKey(characters: "]", modifiers: .option), .larger)
+        XCTAssertEqual(EditKey(characters: "]", modifiers: [.option, .shift]), .larger)
+        XCTAssertEqual(EditKey(characters: "[", modifiers: []), .smaller)
+        XCTAssertEqual(EditKey(characters: "e", modifiers: []), .eraser)
+        XCTAssertEqual(EditKey(characters: "E", modifiers: .shift), .eraser)
+    }
+
+    func testCommandAndControlAreNotBrushKeys() {
+        XCTAssertNil(EditKey(characters: "[", modifiers: .command))
+        XCTAssertNil(EditKey(characters: "]", modifiers: [.command, .option]))
+        XCTAssertNil(EditKey(characters: "e", modifiers: .control))
+        XCTAssertNil(EditKey(characters: "x", modifiers: []))
+        XCTAssertNil(EditKey(characters: "", modifiers: []))
+    }
+
+    // MARK: - The Undo menu item
+
+    private func undo(window: Bool = true, field: Bool = false, canUndoText: Bool = false, mode: StudioState.Mode = .edit,
+                      task: ImageTask = .replace, running: Bool = false, strokes: Bool = true) -> UndoCommand {
+        EditKeys.undo(UndoState(inStudioWindow: window, fieldFocused: field, canUndoText: canUndoText, mode: mode,
+                                editTask: task, isRunning: running, hasStrokes: strokes))
+    }
+
+    func testUndoNamesTheBrushStrokeWhenItUndoesOne() {
+        XCTAssertEqual(undo(), UndoCommand(action: .undoStroke, title: "Undo Brush Stroke", isEnabled: true))
+    }
+
+    func testUndoFallsBackToTheUsualUndo() {
+        let usual = UndoCommand(action: .undoText, title: "Undo", isEnabled: true)
+        XCTAssertEqual(undo(field: true, canUndoText: true), usual, "typing in the field")
+        XCTAssertEqual(undo(window: false, canUndoText: true), usual, "another window is key")
+        XCTAssertEqual(undo(canUndoText: true, strokes: false), usual, "no strokes to undo")
+        XCTAssertEqual(undo(canUndoText: true, mode: .create), usual)
+        XCTAssertEqual(undo(canUndoText: true, task: .instruct), usual)
+        XCTAssertEqual(undo(canUndoText: true, running: true), usual)
+    }
+
+    func testUndoIsDisabledWithNothingToUndo() {
+        XCTAssertEqual(undo(strokes: false), UndoCommand(action: .undoText, title: "Undo", isEnabled: false))
+        XCTAssertFalse(undo(field: true).isEnabled)
+    }
 }

@@ -111,7 +111,7 @@ in a history thumbnail's context menu), use Finder's "Open With", or start the a
 `swift run Imagen ~/Pictures/photo.jpg`. Images up to 100 megapixels and 300 MB open.
 
 **Replace or remove something.** In Edit, choose Replace or Remove and brush over the part to change. Brush keys:
-`[` and `]` make the brush smaller and larger, `E` switches between brush and eraser, Command-Z undoes the last
+`[` and `]` make the brush smaller and larger (typed as your keyboard types them, e.g. ⌥8 and ⌥9 on a Swedish one), `E` switches between brush and eraser, Command-Z undoes the last
 stroke (while you type in a text field, the keys type and ⌘Z undoes typing; brushing on the image brings them back). For Replace, describe what goes there. For Remove, you can
 name what you are removing ("bench"), which often removes it more cleanly; leave it empty to fill the area with
 background. Press Replace or Remove (Command-Return). Only the brushed area changes, and the result keeps the photo's

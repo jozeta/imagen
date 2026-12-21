@@ -55,7 +55,10 @@ struct EditCanvas: View {
         .onKeyPress(characters: CharacterSet(charactersIn: "[]eE"), phases: .down) { press in
             handle(press) ? .handled : .ignored
         }
-        .task(id: ObjectIdentifier(source)) { focus.wrappedValue = .canvas }
+        .task(id: ObjectIdentifier(source)) {
+            // A newly opened image takes focus, but not from a text field the user is typing in.
+            if focus.wrappedValue == nil { focus.wrappedValue = .canvas }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(state.sourceName.isEmpty ? "Image to edit" : "Image to edit: \(state.sourceName)")
         .accessibilityValue(maskDescription)
@@ -77,16 +80,15 @@ struct EditCanvas: View {
         }
     }
 
+    /// The typed characters are already resolved by the keyboard layout (Swedish types ] as ⌥9), so they decide.
     private func handle(_ press: KeyPress) -> Bool {
-        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return false }
-        let key: EditKey
-        switch press.characters {
-        case "[": key = .smaller
-        case "]": key = .larger
-        case "e", "E": key = .eraser
-        default: return false
-        }
-        guard let action = EditKeys.action(for: key, fieldFocused: false, mode: state.mode, editTask: state.editTask,
+        var modifiers: EditKeyModifiers = []
+        if press.modifiers.contains(.command) { modifiers.insert(.command) }
+        if press.modifiers.contains(.control) { modifiers.insert(.control) }
+        if press.modifiers.contains(.option) { modifiers.insert(.option) }
+        if press.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        guard let key = EditKey(characters: press.characters, modifiers: modifiers),
+              let action = EditKeys.action(for: key, fieldFocused: false, mode: state.mode, editTask: state.editTask,
                                            isRunning: state.isRunning) else { return false }
         state.perform(action)
         return true

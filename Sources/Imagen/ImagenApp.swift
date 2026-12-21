@@ -7,6 +7,7 @@ import SwiftUI
 struct ImagenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var studio: StudioState
+    @State private var undoStatus = UndoStatus()
     private let catalog: ModelCatalog
     private let store: ModelStore
 
@@ -27,6 +28,7 @@ struct ImagenApp: App {
             StudioView(state: studio, catalog: catalog, store: store)
                 .frame(minWidth: 900, minHeight: 600)
                 .onAppear { delegate.connect(studio) }
+                .background(WindowReader { undoStatus.studioWindow = $0 })
         }
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -34,18 +36,29 @@ struct ImagenApp: App {
                     .keyboardShortcut("o", modifiers: .command)
                     .disabled(studio.isRunning)
             }
-            // ⌘Z undoes the last brush stroke in Edit, and is the usual undo everywhere else (and in text fields).
+            // ⌘Z undoes the last brush stroke in the studio window's Edit mode, and is the usual undo everywhere else
+            // (and in text fields).
             CommandGroup(replacing: .undoRedo) {
-                Button("Undo") {
-                    let fieldFocused = NSApp.keyWindow?.firstResponder is NSText // a text field's field editor
-                    studio.perform(EditKeys.action(for: .undo, fieldFocused: fieldFocused, mode: studio.mode,
-                                                   editTask: studio.editTask, isRunning: studio.isRunning) ?? .undoText)
+                let undo = undoCommand
+                Button(undo.title) {
+                    undoStatus.refresh()
+                    studio.perform(undoCommand.action)
                 }
                 .keyboardShortcut("z", modifiers: .command)
+                .disabled(!undo.isEnabled)
                 Button("Redo") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
                     .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(!undoStatus.canRedo)
             }
         }
+    }
+}
+
+private extension ImagenApp {
+    var undoCommand: UndoCommand {
+        EditKeys.undo(UndoState(inStudioWindow: undoStatus.inStudioWindow, fieldFocused: undoStatus.fieldFocused,
+                                canUndoText: undoStatus.canUndo, mode: studio.mode, editTask: studio.editTask,
+                                isRunning: studio.isRunning, hasStrokes: !studio.strokes.isEmpty))
     }
 }
 
