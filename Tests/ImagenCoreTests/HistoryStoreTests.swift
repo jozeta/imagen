@@ -85,4 +85,28 @@ final class HistoryStoreTests: XCTestCase {
         let reloaded = await HistoryStore(file: file).all()
         XCTAssertEqual(reloaded, [fresh])
     }
+
+    func testCorruptFileThatCannotBeMovedAsideIsNeverOverwritten() async throws {
+        let file = try historyFile()
+        let folder = file.deletingLastPathComponent()
+        let corrupt = Data("{ not json".utf8)
+        try corrupt.write(to: file)
+        // A read-only folder: the corrupt file can't be renamed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        let store = HistoryStore(file: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+
+        let all = await store.all()
+        XCTAssertEqual(all, [])
+        // Writable again, but this session's store stays read-only so the user's file survives.
+        do {
+            try await store.add(item(1))
+            XCTFail("Expected the store to be read-only")
+        } catch {
+            XCTAssertEqual(error as? HistoryError, .readOnly)
+        }
+        XCTAssertEqual(try Data(contentsOf: file), corrupt)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(names, ["history.json"])
+    }
 }

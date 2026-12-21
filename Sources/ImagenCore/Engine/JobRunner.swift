@@ -99,7 +99,13 @@ public actor JobRunner {
             throw JobError.mask(error)
         } catch is CompositeError {
             throw JobError.composite
+        } catch {
+            throw JobError.engine(Self.message(error))
         }
+    }
+
+    private static func message(_ error: Error) -> String {
+        (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
 
     private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
@@ -108,8 +114,10 @@ public actor JobRunner {
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), forced: forcedTier)
         let selection = try ModelSelector.select(profile: request.profile, task: request.task, tier: tier, catalog: catalog)
 
-        let plan = try decide(selection, events: events)
-        try await install(plan.variant, events: events)
+        var plan = try decide(selection, events: events)
+        if try await install(plan.variant, events: events) {
+            plan = try recheck(plan, of: selection, events: events)
+        }
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
         let work = try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side))
@@ -145,9 +153,30 @@ public actor JobRunner {
         "\(plan.variant.id)@\(plan.side)"
     }
 
+    /// After a download (which can take a long time) free memory is read again and the guard re-run for the
+    /// downloaded variant only, at the same or smaller sides: it never switches to a variant that isn't installed.
+    private func recheck(_ plan: LoadPlan, of selection: Selection,
+                         events: @Sendable (JobEvent) -> Void) throws -> LoadPlan {
+        let available = Int64(clamping: memory.availableMemory())
+        let installed = Selection(preferred: plan.variant, fallbacks: [], kind: selection.kind, maxSide: plan.side)
+        switch MemoryGuard.decide(installed, availableBytes: available) {
+        case .load:
+            return plan
+        case let .steppedDown(smaller, _):
+            let first = LoadPlan(variant: selection.preferred, side: selection.maxSide)
+            events(.steppedDown(to: Self.label(smaller), from: Self.label(first)))
+            return smaller
+        case let .refuse(needed, available):
+            throw JobError.memory(neededBytes: needed, availableBytes: available)
+        case .unmeasured:
+            throw JobError.sizeUnavailable
+        }
+    }
+
     /// Asks before downloading a variant that isn't installed; a "no" makes no network request.
-    private func install(_ variant: ModelVariant, events: @escaping @Sendable (JobEvent) -> Void) async throws {
-        guard !store.isInstalled(variant, in: catalog) else { return }
+    /// Returns whether anything was downloaded.
+    private func install(_ variant: ModelVariant, events: @escaping @Sendable (JobEvent) -> Void) async throws -> Bool {
+        guard !store.isInstalled(variant, in: catalog) else { return false }
         events(.needsDownload(variant))
         guard await confirmDownload(variant) else { throw JobError.downloadDeclined }
         try Task.checkCancellation()
@@ -157,7 +186,11 @@ public actor JobRunner {
             throw JobError.cancelled
         } catch let error as DownloadError {
             throw JobError.download(error)
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
+            throw JobError.download(.network(Self.message(error)))
         }
+        return true
     }
 
     private func generate(_ request: EngineRequest, events: @Sendable (JobEvent) -> Void) async throws -> CGImage {
@@ -165,7 +198,7 @@ public actor JobRunner {
             return try await engine.run(request) { events(.generating($0)) }
         } catch {
             if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
-            throw JobError.engine((error as? LocalizedError)?.errorDescription ?? String(describing: error))
+            throw JobError.engine(Self.message(error))
         }
     }
 
@@ -175,15 +208,22 @@ public actor JobRunner {
             "prompt": request.prompt, "profile": request.profile.rawValue, "task": request.task.rawValue,
             "variant": variant.id, "seed": String(seed), "size": "\(image.width)x\(image.height)",
         ]
+        let url: URL
         do {
-            let url = try ImageExporter.savePNG(image, to: outputFolder, date: date, metadata: metadata)
-            try await history.add(HistoryItem(file: url, date: date, task: request.task, profile: request.profile,
-                                              prompt: request.prompt, variantID: variant.id, seed: seed,
-                                              width: image.width, height: image.height))
-            return url
+            url = try ImageExporter.savePNG(image, to: outputFolder, date: date, metadata: metadata)
         } catch {
             throw JobError.save(error.localizedDescription)
         }
+        do {
+            try await history.add(HistoryItem(file: url, date: date, task: request.task, profile: request.profile,
+                                              prompt: request.prompt, variantID: variant.id, seed: seed,
+                                              width: image.width, height: image.height))
+        } catch {
+            // A failed job leaves no image behind: the files and the history stay in step.
+            try? FileManager.default.removeItem(at: url)
+            throw JobError.save(error.localizedDescription)
+        }
+        return url
     }
 }
 

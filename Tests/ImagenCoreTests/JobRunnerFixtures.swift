@@ -47,6 +47,28 @@ struct FakeProbe: MemoryProbe {
     func availableMemory() -> UInt64 { available }
 }
 
+/// Returns free-memory values in order (the last one repeats) and counts the reads.
+final class QueueProbe: MemoryProbe, @unchecked Sendable {
+    let physicalMemory: UInt64
+    private let lock = NSLock()
+    private var values: [UInt64]
+    private var storedReads = 0
+
+    init(physicalMemory: UInt64, available: [UInt64]) {
+        self.physicalMemory = physicalMemory
+        values = available
+    }
+
+    var reads: Int { lock.withLock { storedReads } }
+
+    func availableMemory() -> UInt64 {
+        lock.withLock {
+            storedReads += 1
+            return values.count > 1 ? values.removeFirst() : values[0]
+        }
+    }
+}
+
 /// Records events and download confirmations from a job.
 final class Recorder: @unchecked Sendable {
     private let lock = NSLock()
@@ -103,9 +125,10 @@ extension JobRunnerTests {
     }
 
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
-                    probe: FakeProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
-                    recorder: Recorder = Recorder(), confirm: Bool = true) -> (JobRunner, HistoryStore) {
-        let history = HistoryStore(file: fixture.historyFile)
+                    probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
+                    recorder: Recorder = Recorder(), confirm: Bool = true,
+                    historyFile: URL? = nil) -> (JobRunner, HistoryStore) {
+        let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let downloader = ModelDownloader(store: fixture.store, session: StubProtocol.session()) { _ in Int64(1) << 40 }
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, forcedTier: nil, downloader: downloader,
                                store: fixture.store, engine: engine, outputFolder: fixture.output, history: history) {

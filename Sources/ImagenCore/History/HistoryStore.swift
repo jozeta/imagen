@@ -1,5 +1,10 @@
 import Foundation
 
+public enum HistoryError: Error, Equatable {
+    /// The history file couldn't be read and couldn't be moved aside, so this session leaves it untouched.
+    case readOnly
+}
+
 /// One finished job: the saved PNG and what made it.
 public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
@@ -37,6 +42,8 @@ public actor HistoryStore {
 
     private let file: URL
     private var items: [HistoryItem]
+    /// Set when an unreadable file couldn't be moved aside: nothing is written this session, so it is never lost.
+    private let readOnly: Bool
 
     /// `~/Library/Application Support/imagen/history.json`.
     public static var defaultFile: URL {
@@ -47,9 +54,10 @@ public actor HistoryStore {
 
     /// Loads the file. A missing file is an empty history; a file that can't be read as history is moved aside to
     /// `history.corrupt-<yyyy-MM-dd-HH.mm.ss>.json` next to it (kept for the user, never deleted) and history starts empty.
+    /// If it can't be moved aside, history starts empty and read-only: `add` and `remove` throw `HistoryError.readOnly`.
     public init(file: URL) {
         self.file = file
-        self.items = Self.load(file)
+        (items, readOnly) = Self.load(file)
     }
 
     /// Newest first.
@@ -77,22 +85,23 @@ public actor HistoryStore {
     // MARK: - File
 
     private func save(_ list: [HistoryItem]) throws {
+        guard !readOnly else { throw HistoryError.readOnly }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(list).write(to: file, options: .atomic)
     }
 
-    private static func load(_ file: URL) -> [HistoryItem] {
-        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+    private static func load(_ file: URL) -> (items: [HistoryItem], readOnly: Bool) {
+        guard FileManager.default.fileExists(atPath: file.path) else { return ([], false) }
         if let data = try? Data(contentsOf: file), let list = try? JSONDecoder().decode([HistoryItem].self, from: data) {
-            return list.sorted { $0.date > $1.date }
+            return (list.sorted { $0.date > $1.date }, false)
         }
-        moveAside(file)
-        return []
+        return ([], !moveAside(file))
     }
 
-    private static func moveAside(_ file: URL) {
+    /// Whether the file was moved aside.
+    private static func moveAside(_ file: URL) -> Bool {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd-HH.mm.ss"
@@ -103,12 +112,13 @@ public actor HistoryStore {
             let target = folder.appendingPathComponent("history.corrupt-\(stamp)\(suffix).json")
             do {
                 try FileManager.default.moveItem(at: file, to: target)
-                return
+                return true
             } catch let error as CocoaError where error.code == .fileWriteFileExists {
                 continue
             } catch {
-                return
+                return false
             }
         }
+        return false
     }
 }
