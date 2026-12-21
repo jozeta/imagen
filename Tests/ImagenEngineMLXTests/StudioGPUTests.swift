@@ -155,6 +155,55 @@ final class StudioGPUTests: XCTestCase {
         }
     }
 
+    /// Extend Wider with no description, keeps the result, then Extend Taller on it, as the Edit screen runs them. Needs
+    /// `IMAGEN_CHECK_SOURCE`; `IMAGEN_CHECK_OUTPUT` keeps `extend-*.png` to look at.
+    func testExtendsAPhotoTwiceThroughTheStudio() async throws {
+        guard let sourcePath = environment["IMAGEN_CHECK_SOURCE"] else {
+            throw XCTSkip("set IMAGEN_CHECK_SOURCE (and IMAGEN_CHECK_OUTPUT to keep the results) to run the Extend check")
+        }
+        let (state, history) = makeStudio()
+        let tier = MemoryTier.tier(forPhysicalMemory: SystemMemoryProbe().physicalMemory)
+        state.setExtendSide(WorkSizes.maxSide(tier: tier, kind: .extend, style: .standard) ?? 1024)
+        state.mode = .edit
+        state.open(URL(fileURLWithPath: sourcePath))
+        try await waitUntil(timeout: .seconds(30)) { !state.isOpening }
+        XCTAssertNotNil(state.source, "the photo didn't open: \(state.phase)")
+        state.editTask = .extend
+        state.editPrompt = ""
+
+        for layout in [ExtendLayout.wider, .taller] {
+            let before = try XCTUnwrap(state.source)
+            state.chooseExtendLayout(layout)
+            XCTAssertEqual(state.extendLayout, layout, "\(layout) isn't offered for \(before.width)x\(before.height)")
+            let planned = try XCTUnwrap(state.extendPreviewSize)
+            let note = state.extendNote ?? ""
+            let started = Date()
+            state.edit()
+            XCTAssertTrue(state.isRunning, "\(layout) didn't start: \(state.phase)")
+            try await waitUntil(timeout: .seconds(900)) { !state.isRunning }
+            guard case let .done(url) = state.phase, state.editResult == url else {
+                return XCTFail("\(layout): expected a result, got \(state.phase)")
+            }
+            let result = try ImageLoader.load(url)
+            XCTAssertEqual([result.width, result.height], [Int(planned.width), Int(planned.height)], "\(layout)")
+            let item = await history.all().first
+            XCTAssertEqual(item?.task, .extend)
+            XCTAssertEqual(item?.layout, layout)
+            XCTAssertEqual(state.history.first.map(StudioState.historyLabel), StudioState.extendedCaption(layout))
+            print(String(format: "check extend %@: %.1f s, %dx%d -> %dx%d, %@, %@", layout.rawValue,
+                         Date().timeIntervalSince(started), before.width, before.height, result.width, result.height,
+                         item?.variantID ?? "?", note))
+            if let output = environment["IMAGEN_CHECK_OUTPUT"] {
+                let copy = URL(fileURLWithPath: output).appendingPathComponent("extend-\(layout.rawValue).png")
+                try? FileManager.default.removeItem(at: copy)
+                try FileManager.default.copyItem(at: url, to: copy)
+            }
+            state.useResultAsSource()
+            try await waitUntil(timeout: .seconds(30)) { state.source?.width == result.width && !state.isOpening }
+            XCTAssertEqual(state.editTask, .extend)
+        }
+    }
+
     private func waitUntil(timeout: Duration, _ condition: @MainActor () -> Bool) async throws {
         let clock = ContinuousClock()
         let deadline = clock.now + timeout

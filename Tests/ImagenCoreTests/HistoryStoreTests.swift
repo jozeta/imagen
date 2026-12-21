@@ -281,4 +281,22 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(reread.map(\.task), [.create, .replace, .remove, .instruct])
         XCTAssertEqual(reread.map(\.layout), [nil, nil, nil, nil])
     }
+
+    /// A layout imagen doesn't know (a later version, or an edited file) is ignored, not the whole history.
+    func testAnUnknownLayoutIsIgnored() async throws {
+        let file = try historyFile()
+        var entry = item(1, prompt: "")
+        entry.task = .extend
+        entry.layout = .wider
+        try await HistoryStore(file: file).add(entry)
+        var objects = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+        objects[0]["layout"] = "../../etc"
+        try JSONSerialization.data(withJSONObject: objects).write(to: file)
+
+        let reread = await HistoryStore(file: file).all()
+
+        XCTAssertEqual(reread.count, 1)
+        XCTAssertNil(reread.first?.layout)
+        XCTAssertEqual(reread.first.map(StudioState.historyLabel), "Extended")
+    }
 }

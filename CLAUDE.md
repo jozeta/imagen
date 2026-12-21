@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A simple local AI image generator and editor for Apple Silicon Macs: text to image (Generate Image)
 with one Style menu (`Style`, 38 in all, in `StyleGroup` sections, one model), and editing an opened image
-(Replace and Remove with a brush mask, Edit by instruction), up to three reference images in Generate Image, and
+(Replace and Remove with a brush mask, Edit by instruction, Extend to a wider/taller/square/zoomed-out canvas), up to three reference images in Generate Image, and
 ✨ Improve prompt (rewrites the description with the installed model's text encoder). Settings → Models lists every catalog model (features,
 size, recommended memory, Download/Remove) and recommends one for the Mac; features without an installed model are
 greyed out with a banner that offers the download. The app picks each job's model and size itself. Public and open source (MIT code); images are for non-commercial use.
@@ -41,11 +41,12 @@ swiftlint           # if installed (brew install swiftlint)
 IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need installed models
 IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end through StudioState
 IMAGEN_MLX_TESTS=1 swift test --filter ReferenceImproveGPUTests  # references + Improve through JobRunner (r2-* outputs)
+IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> swift test --filter ExtendGPUTests  # Extend layouts, x-* outputs
 ```
 
 README screenshots (debug builds only; release builds don't contain it): `IMAGEN_SCREENSHOT_STATE` = `edit-mask`,
-`edit-empty`, `no-models`, `done`, `styles`, `create-references` (`IMAGEN_SCREENSHOT_REFERENCES`, `:`-separated) or
-`improve` (`IMAGEN_SCREENSHOT_ORIGINAL`) opens the window in that state without starting a job (`ScreenshotScene`),
+`edit-empty`, `no-models`, `done`, `styles`, `create-references` (`IMAGEN_SCREENSHOT_REFERENCES`, `:`-separated),
+`improve` (`IMAGEN_SCREENSHOT_ORIGINAL`) or `extend` (`IMAGEN_SCREENSHOT_LAYOUT`, an `ExtendLayout` raw value, default `wider`) opens the window in that state without starting a job (`ScreenshotScene`),
 with `IMAGEN_SCREENSHOT_IMAGE`, `IMAGEN_SCREENSHOT_PROMPT` and `IMAGEN_SCREENSHOT_STYLE`; `IMAGEN_SCREENSHOT_SETTINGS`
 (`general`/`models`) also opens Settings on that tab; capture only the app window (`screencapture -o -l <id>`). To keep
 the owner's defaults, history and models untouched, run a copy of the binary under another name (its own defaults
@@ -83,6 +84,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `public internal(set)`; only an untouched improvement keeps `originalPrompt`), `StudioState+References` (add/remove/reorder, files through
   `loadImage`, "Use again" loads history copies the same way), `StudioState+Improve` (streams into `prompt`, Stop or
   any failure restores the user's text, one-level ⌘Z; `AppFeature.improve` follows Generate Image's availability),
+  `StudioState+Extend` (`extendLayout`, the first layout the image allows at `extendSide`, the tier's `.extend` side
+  that `AppServices` keeps current; a chosen layout survives a tier change while it still fits; no strokes or text
+  needed; an empty prompt shows "Extended to 16:9" and the history item keeps its `layout`),
   `StudioState+Screenshots` (debug staging through `stageFinished`/`stageSource`) and `StudioState+Text` (error
   copy, notes, captions, the greyed-out feature messages). `Imaging/CanvasGeometry` maps view points
   to image pixels (aspect-fit) for the brush
@@ -98,14 +102,16 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   "Needs account" badge), `StyleGroup` (a Style menu section,
   with its `StyleFamily`: photo / art / text) → `Style` (a new case won't compile without a section, name and preset in
   `ProfilePreset`; every Text-section style carries lettering; raw values are stored, never rename one),
-  `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
+  `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing; `Imaging/ExtendLayout` (`ExtendGeometry`:
+  the layouts, the work canvas and passes, the final size), `Imaging/ExtendCanvas` (the grey-noise canvas, the mask
+  and pasting the original back), `Engine/EngineWork` (an edit's one or more engine runs)
 - `Sources/ImagenEngineMLX/`: `MLXImageEngine` (the `ImageEngine` on flux-2-swift-mlx; one instance
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
   every model file is installed before the package is touched; cancel sets a flag, the step callback unloads on
   the generation's own path, and the host awaits a full unload before the next job;
   `PackagePipeline` is the only file that calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
-  opt-in GPU tests in `MLXSmokeTests`, `StudioGPUTests` and `ReferenceImproveGPUTests`)
+  opt-in GPU tests in `MLXSmokeTests`, `StudioGPUTests`, `ReferenceImproveGPUTests` and `ExtendGPUTests`)
 - `docs/superpowers/specs/`: approved designs
 
 ## Architecture rules
@@ -151,6 +157,14 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
+- Extend (`.extend` task and work kind, its own catalog peaks; work sides 768 / 1024 / 1024 / 1536 by tier, the work
+  canvas's longer side): the source is scaled to the work canvas, placed on SplitMix64 grey noise (mean 128, σ 32,
+  the job's seed), the mask is 255 over the new strips with a 32 px ramp into the image on growing sides only, and
+  `Flux2MaskedInpaintingChain` runs with the source as a reference (`useImageAsReference: false`), strength 1,
+  `compositeOnOriginal: true`, `.replace`. Zoom out is two passes (left/right, then top/bottom on pass 1's output),
+  one memory-guard plan for both. The result is scaled to the original's scale (≤ 100 MP) and the original pasted back
+  byte-identical (`ExtendCanvas.finish`). A layout under 2 % growth, a work source under 64 px on its short side, or a
+  source under 64 px is unavailable with its reason.
 - Content limits (owner rule, always on, `Safety/ContentLimits.swift`, ages in `ContentLimits+Age.swift` with word tables in `+AgeWords` the prompt's word tokens in `+Tokens` and Improve's streaming hold-back in `+Streaming`, tested
   word lists in English and basic Swedish, German, French, Spanish):
   sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
@@ -163,7 +177,7 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   user's text and its answer (a refusal after streaming discards the streamed text).
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
-  history, settings, About, signed/notarized DMG. M2 = extend canvas, upscale, click-to-select, Qwen-Image / Qwen-Image-Edit.
+  history, settings, About, signed/notarized DMG. M2 = extend canvas (done), upscale, click-to-select, Qwen-Image / Qwen-Image-Edit.
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
   (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.
 

@@ -3,7 +3,8 @@
 A simple, local AI image generator and editor for Apple Silicon Macs. Pick what kind of image you
 want from one Style menu (photos, painting, cartoon and anime, comics, 3D and game art, or lettering), type a prompt,
 and get an image. Or open a picture and
-change it, by brushing over a part and describing what goes there, or by typing an instruction.
+change it, by brushing over a part and describing what goes there, by typing an instruction, or by extending it to a
+wider, taller or square picture.
 
 imagen sets itself up. It recommends the right model for your Mac's memory, downloads it with one click, and picks
 the model and image size for every image itself. There are no model files, samplers or settings to learn. Everything runs on
@@ -38,8 +39,8 @@ model files, no sampler settings, no account needed.
     <td width="50%"><img src="docs/screenshots/improve.png" alt="Generate Image after Improve prompt: “a poster that says "Open late"” rewritten for the Poster style into a fuller description that keeps “Open late” in quotes, with “Back to your text (⌘Z)” above it and the sparkles button at the right end of the text field"><br>✨ Improve prompt rewrites a short description for the chosen style; ⌘Z puts your own text back</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/extend.png" alt="The Edit screen with Extend chosen: a square photo of a park bench inside a dashed 16:9 outline whose new strips are hatched, the layout buttons Wider 16:9 (chosen), Taller 9:16, Square (greyed out) and Zoom out, the note “Made at 1024 × 576, then scaled to your image.” and the Extend button"><br>Extend: choose a layout; the new area is drawn around your image.</td>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
-    <td width="50%"></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/styles.png" alt="The Style menu open, listing all its sections and styles, from Photo (Standard, Portrait, …) to Text (Text, Clean typography, Neon sign, … Poster), with Poster chosen"><br>The Style menu: 38 styles in seven sections, from Photo to Text (here with Poster chosen)</td>
@@ -58,6 +59,8 @@ model files, no sampler settings, no account needed.
 - **Replace:** brush over part of an image and type what should be there instead.
 - **Remove:** brush over an object and it's erased, with the background filled in. Naming the object is optional.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
+- **Extend:** grow an image to 16:9, 9:16, a square, or zoom out on every side; the new area is drawn to match, and
+  the original pixels stay as they were.
 - **Full resolution:** Replace and Remove change only the brushed area and blend it back into your photo at its
   full size; a 24-megapixel photo stays 24 megapixels.
 - **Simple model setup:** Settings → Models lists every model with what it does, its size and the memory it's
@@ -82,7 +85,7 @@ model files, no sampler settings, no account needed.
 imagen uses FLUX.2 Klein 4B (Apache-2.0) from Black Forest Labs in one of three variants. Settings → Models
 recommends the one for your Mac's memory (any of them can be downloaded):
 
-| Your Mac's memory | Tier | Model | Download | Create up to | Replace, Remove, Instruct up to |
+| Your Mac's memory | Tier | Model | Download | Create up to | Replace, Remove, Instruct, Extend up to |
 |---|---|---|---|---|---|
 | 16–23 GB | Small | FLUX.2 Klein 4B (4-bit) | 10.2 GB | 768×768 | 768×768 |
 | 24–47 GB | Medium | FLUX.2 Klein 4B (8-bit) | 8.3 GB | 1024×1024 | 1024×1024 |
@@ -93,7 +96,8 @@ The sizes are for square images; landscape and portrait (about 19:13) have about
 Images in a Text style (lettering, including Logo / icon, Sticker and Poster) are made at up
 to 1024×1024 on every Mac, because larger sizes garble
 the letters. Replace and Remove work on the brushed area at these sizes and blend the result into the full-size
-photo. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
+photo. Extend works on the grown picture at these sizes (its longer side) and scales the result to the photo's own
+scale. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
 
 ## Installation
 
@@ -184,7 +188,7 @@ Other places and switches:
 
 | Keys | What they do |
 |---|---|
-| Command-Return | Create, Replace, Remove or Instruct (the button next to the text field and the Style menu) |
+| Command-Return | Create, Replace, Remove, Instruct or Extend (the button next to the text field) |
 | Esc | cancel the image being made, or stop Improve prompt (your text comes back) |
 | Command-I | Improve prompt |
 | Command-Z | right after Improve prompt: back to your own text |
@@ -289,6 +293,17 @@ area with background. Press **Remove** (Command-Return).
 watercolour"); no brush is needed. The whole image is changed at the size the note under the text field gives (about
 0.6 to 2.4 megapixels, depending on your Mac's memory), so the result is smaller than a large photo.
 
+**Extend an image.** Choose **Extend**. Four layout buttons sit under the picker: **Wider 16:9**, **Taller 9:16**,
+**Square** and **Zoom out** (one and a half times as wide and as tall, the image in the middle). The canvas shows the image inside a dashed outline
+of its new size, with the new area hatched, and a note says the size the model works at ("Made at 1536 × 864, then
+scaled to your image."). A layout the image already has, or one that would leave it too thin to work on, is greyed
+out with the reason. Describing the whole scene is optional ("a park at dusk"); with no text, the model continues
+what it sees. Press **Extend** (Command-Return). The original pixels are kept as they were; only the new area is
+drawn, at the image's own scale (up to 100 megapixels; larger results are scaled down and the note says so). Zoom
+out draws the sides first and then the top and bottom. Borders and frames repeat into the new area, so crop them off
+first. Now and then the model repeats something from the picture in the new area (a second bench); press **Extend**
+again for another try. A history item made without text reads "Extended to 16:9" (or the layout used).
+
 **After an edit.** **Keep editing this** makes the result the image to edit, with a fresh mask; **Back to the
 original** returns to the image and mask you started from. Every result is saved in the output folder.
 
@@ -343,6 +358,8 @@ Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commerc
 
 ### Upcoming release (0.1.0, the first version)
 
+- Extend: grow an opened image to 16:9, 9:16, a square, or zoom out; the new area is drawn around the original,
+  which stays as it was.
 - Optional Hugging Face account (Settings → General): with your own token, kept in the Keychain, imagen can download
   models marked "Needs account" once you've accepted their terms on Hugging Face.
 - Use your own images: up to three numbered reference images in Generate Image ("the woman from image 1 as a manga
@@ -370,8 +387,8 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Next, in no fixed order and without dates:
 
-- **Milestone 2:** extend the canvas past the image edges, upscale, click an object to select it, and the
-  Qwen-Image models for better lettering and instruction edits.
+- **Milestone 2:** upscale, click an object to select it, and the Qwen-Image models for better lettering and
+  instruction edits. (Extend, the first Milestone 2 feature, is done.)
 
 ## Tests
 
@@ -396,6 +413,14 @@ instruction through the Edit screen's state; it needs `IMAGEN_CHECK_SOURCE` and 
 portrait) as image 1 and makes it a cartoon and a manga character at the medium tier, writing `r3-*.png` to
 `IMAGEN_CHECK_OUTPUT`. `ReferenceImproveGPUTests` runs Create with two references (`IMAGEN_CHECK_REFERENCES`, two
 paths separated by a comma) and Improve prompt in three styles, writing `r2-*` files to `IMAGEN_CHECK_OUTPUT`.
+`ExtendGPUTests` (needs `IMAGEN_CHECK_SOURCE`; takes `IMAGEN_FORCED_TIER` and `IMAGEN_CHECK_OUTPUT`, `x-*.png`) runs
+Extend Wider, Zoom out, a thin 2000 × 200 panorama zoomed out and an odd-sized crop made taller, and checks the
+original pixels come back unchanged. `StudioGPUTests.testExtendsAPhotoTwiceThroughTheStudio` extends
+`IMAGEN_CHECK_SOURCE` wider with no text, keeps the result and extends it taller (`extend-*.png`):
+
+```sh
+IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> IMAGEN_CHECK_OUTPUT=<folder> swift test --filter ExtendGPUTests
+```
 
 ### Screenshots
 
@@ -411,6 +436,7 @@ shows only the state's own image:
 | `done` | Generate Image showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
 | `create-references` | Generate Image with the reference images `IMAGEN_SCREENSHOT_REFERENCES` names (paths separated by `:`) over the prompt |
 | `improve` | Generate Image with an improved description (`IMAGEN_SCREENSHOT_PROMPT`) and Back to your text, for the user's text `IMAGEN_SCREENSHOT_ORIGINAL` |
+| `extend` | Edit, Extend: the image `IMAGEN_SCREENSHOT_IMAGE` names with the layout `IMAGEN_SCREENSHOT_LAYOUT` (`wider`, `taller`, `square` or `zoomOut`; default `wider`) chosen and its new size outlined |
 | `styles` | Generate Image with the style `IMAGEN_SCREENSHOT_STYLE` names (a style's key such as `poster`; default the 90s dark antihero style), showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
 `IMAGEN_SCREENSHOT_PROMPT` sets the description and `IMAGEN_SCREENSHOT_STYLE` the style of `styles`,

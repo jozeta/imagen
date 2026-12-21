@@ -38,7 +38,8 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
 - The settings (`~/Library/Preferences`) and the history file (`~/Library/Application Support/imagen/history.json`),
   which a user or another program could edit. That includes each history item's `references` names: a name is used
   only if it is a plain `<letters, digits, ->.png` file name, read from imagen's own `references` folder (no paths, no
-  `..`), so a forged history can't point imagen at another file to open or delete.
+  `..`), so a forged history can't point imagen at another file to open or delete. An item's Extend `layout` is one of four
+  fixed names, used only for its label; an unknown one is ignored.
 
 ### Trust boundaries
 
