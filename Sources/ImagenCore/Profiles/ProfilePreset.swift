@@ -30,6 +30,13 @@ public enum ProfilePreset {
     /// speech bubbles with gibberish lettering (post-M1 spike).
     public static let noLetteringWithReferences = "no speech bubbles, no captions, no text"
 
+    /// Extend's prompt without the user's text: continue the scene (Extend spike, "Neutral prompt").
+    static let extendScene = "One continuous, seamless image of the same scene, with consistent lighting, perspective, "
+        + "colours and style throughout"
+
+    /// Added to the user's text for Extend.
+    static let extendContinuity = "one continuous seamless image, consistent lighting, perspective and colours"
+
     /// The longest object name Remove sends; longer names are cut.
     public static let maxRemoveTargetLength = 100
 
@@ -37,6 +44,7 @@ public enum ProfilePreset {
     /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
     /// Remove ignores the chosen style: one fill prompt for the Photo section's styles, another for the rest.
     /// `hasReferences` (Create with reference images) adds `noLetteringWithReferences` to Comic and Manga / anime looks.
+    /// Extend takes no style (the opened image carries the look) and may have no text: then it gets `extendScene`.
     public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
                                     removeTarget: String? = nil, hasReferences: Bool = false) throws -> String {
         if task == .remove {
@@ -45,8 +53,9 @@ public enum ProfilePreset {
         }
         let style = style(for: chosen)
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw PromptError.empty }
         guard text.count <= maxPromptLength else { throw PromptError.tooLong(max: maxPromptLength) }
+        if task == .extend { return text.isEmpty ? extendScene : "\(text), \(extendContinuity)" }
+        guard !text.isEmpty else { throw PromptError.empty }
         switch task {
         case .replace: return "\(text), \(replacePlacement), \(style)"
         case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):

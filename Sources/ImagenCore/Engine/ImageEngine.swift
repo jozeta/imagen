@@ -12,6 +12,9 @@ public enum EngineInput: Sendable {
     /// Text to image guided by 1–3 reference images, in the order the prompt's "image 1", "image 2"… refer to. Each
     /// is already scaled to at most `ReferenceScaling.maxPixels`; their sizes are independent of the request's.
     case reference(images: [CGImage])
+    /// Extend: draw new picture where `mask` is white (255) on `canvas` (the source over grey noise), guided by
+    /// `reference` (the pass's source; any size). `canvas` and `mask` have the request's width × height.
+    case extend(canvas: CGImage, mask: CGImage, reference: CGImage)
 }
 
 /// One model run, fully decided: which variant at which pixel size, with what prompt, steps and seed.

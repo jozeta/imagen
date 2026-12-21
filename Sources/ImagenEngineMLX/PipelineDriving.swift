@@ -93,6 +93,8 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
     case unexpectedOutputSize(width: Int, height: Int)
     /// The package takes 1 to 3 reference images (the count given).
     case referenceCount(Int)
+    /// An input this engine doesn't run yet (Extend, until its pipeline call is added).
+    case unsupportedInput
 
     public var isModelMissing: Bool {
         if case .modelsMissing = self { return true }
@@ -115,6 +117,8 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
             return "The model returned an image of \(width)×\(height), not the size it was asked for."
         case let .referenceCount(count):
             return "The model takes 1 to 3 reference images, not \(count)."
+        case .unsupportedInput:
+            return "This engine can't do this kind of work yet."
         }
     }
 }

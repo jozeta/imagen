@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 
 /// What the user asked for. `source` and `strokes` are for edits (Replace and Remove need both, Instruct needs
-/// `source`); `aspect` and `references` are for Create. `removeTarget` names what Remove takes away (optional, see
-/// `ProfilePreset.styledPrompt`). `seed` is random unless given (tests give one to be deterministic).
+/// `source`, Extend needs `source` and `layout`); `aspect` and `references` are for Create. `removeTarget` names what
+/// Remove takes away (optional, see `ProfilePreset.styledPrompt`). `seed` is random unless given (tests give one to be deterministic).
 public struct JobRequest: Sendable {
     public var task: ImageTask
     /// The look, from the Style menu.
@@ -18,11 +18,13 @@ public struct JobRequest: Sendable {
     public var references: [CGImage]
     /// The user's text before ✨ Improve rewrote it into `prompt` (kept in the history); nil when not improved.
     public var originalPrompt: String?
+    /// Extend only: the shape the opened image grows to.
+    public var layout: ExtendLayout?
     public var seed: UInt64?
 
     public init(task: ImageTask, style: Style, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
                 strokes: [BrushStroke] = [], removeTarget: String? = nil, references: [CGImage] = [],
-                originalPrompt: String? = nil, seed: UInt64? = nil) {
+                originalPrompt: String? = nil, layout: ExtendLayout? = nil, seed: UInt64? = nil) {
         self.task = task
         self.style = style
         self.prompt = prompt
@@ -32,6 +34,7 @@ public struct JobRequest: Sendable {
         self.removeTarget = removeTarget
         self.references = references
         self.originalPrompt = originalPrompt
+        self.layout = layout
         self.seed = seed
     }
 
@@ -85,6 +88,8 @@ public enum JobError: Error, Equatable {
     case engine(String)
     /// The model's patch could not be blended back into the image.
     case composite
+    /// The Extend layout can't be used on this image at the size the job can work at (also when none was given).
+    case layoutUnavailable(ExtendUnavailable)
     /// The image could not be written.
     case save(String)
     case cancelled
@@ -111,7 +116,8 @@ public struct JobResult: Sendable, Equatable {
 
 /// Runs one job end to end: styled prompt → references scaled and the content limits checked → model selection among
 /// the installed models → memory guard → check of files changed since they were verified → engine input (crop and
-/// scale for edits) → engine → blend back at full resolution → PNG → history. A job never downloads anything.
+/// scale for edits, the canvas and mask for Extend) → engine (two runs for Zoom out) → blend back at full resolution →
+/// PNG → history. A job never downloads anything.
 public actor JobRunner {
     private let catalog: ModelCatalog
     private let memory: MemoryProbe
@@ -192,12 +198,10 @@ public actor JobRunner {
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
         let work = try await Self.offActor {
-            try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side), references: references)
+            try edit?.engineWork(side: plan.side, seed: seed)
+                ?? .create(request.aspect.size(side: plan.side), references: references)
         }
-        let engineRequest = EngineRequest(variant: plan.variant, modelDirectory: store.root, input: work.input,
-                                          prompt: prompt, width: work.width, height: work.height,
-                                          steps: plan.variant.defaultSteps, seed: seed)
-        let output = try await generate(engineRequest, events: events)
+        let output = try await generate(work, variant: plan.variant, prompt: prompt, seed: seed, events: events)
         let pixelate = PixelArt.applies(style: request.style, task: request.task)
         let image = try await Self.offActor {
             let finished = try work.finish(output)
@@ -274,9 +278,27 @@ public actor JobRunner {
         return store.isInstalled(variant, in: catalog)
     }
 
-    private func generate(_ request: EngineRequest, events: @Sendable (JobEvent) -> Void) async throws -> CGImage {
+    /// Runs the work's engine runs in order, each built from the previous one's output, under the one plan; progress
+    /// is shared evenly between them (0–0.5–1 for two), so it never goes back. Returns the last run's output.
+    private func generate(_ work: EngineWork, variant: ModelVariant, prompt: String, seed: UInt64,
+                          events: @escaping @Sendable (JobEvent) -> Void) async throws -> CGImage {
+        var output: CGImage?
+        let count = Double(work.runs.count)
+        for (index, run) in work.runs.enumerated() {
+            let previous = output
+            let input = try await Self.offActor { try run.input(previous) }
+            let request = EngineRequest(variant: variant, modelDirectory: store.root, input: input, prompt: prompt,
+                                        width: run.width, height: run.height, steps: variant.defaultSteps, seed: seed)
+            let done = Double(index)
+            output = try await generate(request) { events(.generating((done + $0) / count)) }
+        }
+        guard let output else { throw CompositeError.failed }
+        return output
+    }
+
+    private func generate(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
         do {
-            return try await engine.run(request) { events(.generating($0)) }
+            return try await engine.run(request, progress: progress)
         } catch {
             if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
             if (error as? EngineFailure)?.isModelMissing == true { throw JobError.modelMissing }
@@ -293,6 +315,7 @@ public actor JobRunner {
             "variant": variant.id, "seed": String(seed), "size": "\(image.width)x\(image.height)",
         ]
         if !references.isEmpty { metadata["references"] = String(references.count) }
+        if request.task == .extend, let layout = request.layout { metadata["layout"] = layout.rawValue }
         let url: URL
         do {
             url = try ImageExporter.savePNG(image, to: outputFolder, date: date, metadata: metadata)
@@ -312,78 +335,5 @@ public actor JobRunner {
             return JobResult(file: url, historyProblem: .notAdded)
         }
         return JobResult(file: url)
-    }
-}
-
-/// The image an edit starts from, and for Replace and Remove the mask over it.
-private struct EditInput {
-    let source: CGImage
-    let mask: CGImage?
-    /// Remove with an object name: the crop is edited by instruction instead of inpainted, then blended back alike.
-    let instructOnCrop: Bool
-
-    /// Nil for Create. Checks the source and renders the mask before anything is downloaded or loaded.
-    init?(_ request: JobRequest) throws {
-        guard request.task != .create else { return nil }
-        guard let source = request.source else { throw JobError.missingSource }
-        // Too little image to edit sensibly (the model needs at least 256 px, so smaller crops are scaled up, but not from nothing).
-        guard source.width >= Compositor.minimumSourceSide, source.height >= Compositor.minimumSourceSide else {
-            throw JobError.imageTooSmall
-        }
-        self.source = source
-        instructOnCrop = request.task == .remove && request.workKind == .instruct
-        mask = request.task == .instruct ? nil
-            : try Mask.render(request.strokes, size: CGSize(width: source.width, height: source.height))
-    }
-
-    /// Throws `CompositeError.failed` if the source or mask can't be cropped or scaled.
-    func engineWork(side: Int) throws -> EngineWork {
-        let imageSize = CGSize(width: source.width, height: source.height)
-        guard let mask else {
-            // Instruct: the whole image within a side² pixel budget; the result is saved at that size.
-            // An image under 256 px on a side is generated, and saved, scaled up to 256 on its short side.
-            guard let size = Compositor.upscaledForModel(Compositor.modelSize(for: imageSize, side: side), side: side) else {
-                throw JobError.sizeUnavailable
-            }
-            guard let scaled = Scaler.rgba(source, size: size) else { throw CompositeError.failed }
-            return EngineWork(input: .instruct(image: scaled), size: size) { $0 }
-        }
-        // Replace and Remove: the crop around the mask at the model size; the patch is blended back at full size.
-        guard let bounds = Mask.bounds(of: mask) else { throw MaskError.empty }
-        let crop = Compositor.cropRect(maskBounds: bounds, imageSize: imageSize)
-        // A crop under 256 px is scaled up for the model; the patch is scaled back down to the crop when blended.
-        guard let size = Compositor.upscaledForModel(Compositor.modelSize(for: crop.size, side: side), side: side) else {
-            throw JobError.areaTooThin
-        }
-        guard let image = source.cropping(to: crop).flatMap({ Scaler.rgba($0, size: size) }),
-              let cropMask = mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {
-            throw CompositeError.failed
-        }
-        let feather = max(4, 0.02 * min(crop.width, crop.height))
-        let input: EngineInput = instructOnCrop ? .instruct(image: image) : .inpaint(image: image, mask: cropMask)
-        return EngineWork(input: input, size: size) { [source] patch in
-            try Compositor.blend(original: source, patch: patch, at: crop, mask: mask, featherPixels: feather)
-        }
-    }
-}
-
-/// The engine's input and size, and what turns its output into the image to save.
-private struct EngineWork {
-    let input: EngineInput
-    let width: Int
-    let height: Int
-    let finish: (CGImage) throws -> CGImage
-
-    init(input: EngineInput, size: CGSize, finish: @escaping (CGImage) throws -> CGImage) {
-        self.input = input
-        width = Int(size.width)
-        height = Int(size.height)
-        self.finish = finish
-    }
-
-    /// Create, from text alone or guided by the (already scaled) reference images.
-    static func create(_ size: (width: Int, height: Int), references: [CGImage] = []) -> EngineWork {
-        EngineWork(input: references.isEmpty ? .text : .reference(images: references),
-                   size: CGSize(width: size.width, height: size.height)) { $0 }
     }
 }

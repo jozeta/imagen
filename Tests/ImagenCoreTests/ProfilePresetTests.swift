@@ -67,11 +67,29 @@ final class ProfilePresetTests: XCTestCase {
         XCTAssertNoThrow(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2000), style: .art, task: .create))
     }
 
+    func testExtendWithoutTextGetsTheNeutralScene() throws {
+        for style in [Style.standard, .watercolour, .neonSign] {
+            XCTAssertEqual(try ProfilePreset.styledPrompt(" \n ", style: style, task: .extend),
+                           "One continuous, seamless image of the same scene, with consistent lighting, perspective, "
+                               + "colours and style throughout")
+        }
+    }
+
+    func testExtendWithTextKeepsItAndAddsContinuityButNoStyle() throws {
+        for style in [Style.standard, .watercolour, .neonSign] {
+            XCTAssertEqual(try ProfilePreset.styledPrompt("  a beach at sunset ", style: style, task: .extend),
+                           "a beach at sunset, one continuous seamless image, consistent lighting, perspective and colours")
+        }
+        XCTAssertThrowsError(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2001), style: .art, task: .extend)) {
+            XCTAssertEqual($0 as? PromptError, .tooLong(max: 2000)) }
+    }
+
     func testRemoveUsesReplaceWork() {
         XCTAssertEqual(ImageTask.create.workKind, .create)
         XCTAssertEqual(ImageTask.replace.workKind, .replace)
         XCTAssertEqual(ImageTask.remove.workKind, .replace)
         XCTAssertEqual(ImageTask.instruct.workKind, .instruct)
+        XCTAssertEqual(ImageTask.extend.workKind, .extend)
     }
 
     func testAspectRatioSizes() {

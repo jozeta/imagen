@@ -96,4 +96,40 @@ extension JobRunnerTests {
         let started = await engine.started
         XCTAssertFalse(started)
     }
+
+    func testExtendIsGuardedWithExtendPeaks() async throws {
+        // Extend needs 20 GiB more than Replace at every side. bf16: extend at 1536 ≈ 40.6 GiB, at 1024 ≈ 30.8 GiB,
+        // + 3 GiB headroom; Replace at 1536 ≈ 20.6 GiB would fit in the 36 GiB free.
+        let fixture = try makeFixture(extendExtra: Int64(20) << 30)
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let recorder = Recorder()
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 36 * Self.gib))
+        _ = try await runner.run(JobRequest(task: .extend, style: .standard, prompt: "",
+                                            source: Self.solid(2000, 1500, red: 0, green: 1, blue: 0),
+                                            layout: .wider)) { recorder.record($0) }
+        XCTAssertTrue(recorder.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@1024", from: "flux2-klein-4b-bf16@1536")))
+        let sent = await engine.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertLessThanOrEqual(max(sent[0].width, sent[0].height), 1024)
+    }
+
+    func testExtendRefusesWhenNoExtendSizeFits() async throws {
+        let fixture = try makeFixture(extendExtra: Int64(100) << 30)
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 36 * Self.gib))
+        do {
+            _ = try await runner.run(JobRequest(task: .extend, style: .standard, prompt: "",
+                                                source: Self.solid(2000, 1500, red: 0, green: 1, blue: 0),
+                                                layout: .zoomOut)) { _ in }
+            XCTFail("expected a memory refusal")
+        } catch let JobError.memory(needed, _) {
+            XCTAssertGreaterThan(needed, Int64(100) << 30)
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
 }

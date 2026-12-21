@@ -208,7 +208,8 @@ extension XCTestCase {
 
     /// `instructExtra` is added to every instruct peak, so instruct work needs more memory than a Replace of the same side;
     /// `referenceExtra` likewise to every reference peak. `referenceSides` are the sides with a reference peak.
-    func makeFixture(peaks: Bool = true, instructExtra: Int64 = 0, referenceExtra: Int64 = 0,
+    /// `extendExtra` likewise to every extend peak.
+    func makeFixture(peaks: Bool = true, instructExtra: Int64 = 0, referenceExtra: Int64 = 0, extendExtra: Int64 = 0,
                      referenceSides: Set<Int> = [512, 768, 1024, 1536, 2048]) throws -> Fixture {
         let root = try DownloadFixtures.temporaryRoot(self)
         var components: [ModelComponent] = []
@@ -226,7 +227,7 @@ extension XCTestCase {
             let measured = peaks ? [improve] + WorkKind.allCases.filter { $0 != .improve }.flatMap { kind in
                 [512, 768, 1024, 1536, 2048].filter { kind != .reference || referenceSides.contains($0) }.map {
                     PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0)
-                               + (kind == .reference ? referenceExtra : 0))
+                               + (kind == .reference ? referenceExtra : 0) + (kind == .extend ? extendExtra : 0))
                 }
             } : []
             variants.append(ModelVariant(id: id, displayName: id, quantization: [.q4, .q8, .bf16][index], licence: "Apache-2.0",

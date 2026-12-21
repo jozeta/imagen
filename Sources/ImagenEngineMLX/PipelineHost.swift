@@ -119,6 +119,8 @@ actor PipelineHost {
         case let .reference(images):
             return try await pipeline.reference(generation, images: images, maxReferencePixels: ReferenceScaling.maxPixels,
                                                 progress: progress)
+        case .extend:
+            throw MLXEngineError.unsupportedInput
         }
     }
 
@@ -166,6 +168,8 @@ actor PipelineHost {
             guard (1 ... ReferenceScaling.maxCount).contains(images.count) else {
                 throw MLXEngineError.referenceCount(images.count)
             }
+        case let .extend(canvas, mask, _):
+            guard matches(canvas), matches(mask) else { throw MLXEngineError.inputSizeMismatch }
         }
     }
 
