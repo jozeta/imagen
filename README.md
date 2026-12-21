@@ -107,9 +107,10 @@ is not needed. The first build takes a few minutes. Images are generated on this
 ### Package a release
 
 `scripts/release.sh` builds `release/imagen.app` and `release/imagen-<version>.dmg` (the `release/` folder is
-not committed). A dry run needs no credentials and makes no network requests: it signs the app ad hoc (with the
-hardened runtime), leaves the DMG unsigned, and checks the result: the Info.plist, `--version`, that MLX finds its
-GPU shaders inside the app, and that the DMG holds `imagen.app` and an Applications link.
+not committed). A dry run needs no credentials, and no network once the pinned Swift packages are downloaded (the
+first `swift build` of a clean checkout fetches them). It signs the app ad hoc (with the hardened runtime), leaves
+the DMG unsigned, and checks the result: the Info.plist, the bundled Swift libraries, `--version`, that MLX finds
+its GPU shaders inside the app, and that the DMG holds `imagen.app` and an Applications link.
 
 ```sh
 scripts/release.sh --dry-run
@@ -122,7 +123,9 @@ once with `xcrun notarytool store-credentials <profile>`. Neither is stored in t
 scripts/release.sh --identity "Developer ID Application: <Name> (<TEAMID>)" --notary-profile <profile>
 ```
 
-It signs the app with the hardened runtime, notarizes and staples it, then signs, notarizes and staples the DMG.
+It checks that the identity is in the keychain, signs the app with the hardened runtime and runs the same checks
+before anything is sent to Apple, then notarizes and staples the app, and signs, notarizes and staples the DMG.
+It contacts Apple's timestamp server (`codesign --timestamp`) and the notary service.
 `spctl -a -vv release/imagen.app` should then say `accepted, source=Notarized Developer ID`.
 `scripts/make-icon.sh` redraws the placeholder app icon (`Resources/AppIcon.icns`).
 

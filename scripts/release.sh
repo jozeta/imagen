@@ -2,13 +2,17 @@
 # Packages imagen as release/imagen.app and release/imagen-<version>.dmg.
 #
 #   scripts/release.sh --dry-run
-#       Builds, assembles and ad-hoc signs the app, builds an unsigned DMG and checks both. No credentials, no
-#       network.
+#       Builds, assembles and ad-hoc signs the app, builds an unsigned DMG and checks both. No credentials; no
+#       network once the pinned packages are fetched (a clean checkout's `swift build` downloads them).
 #   scripts/release.sh --identity "Developer ID Application: <Name> (<TEAMID>)" --notary-profile <profile>
 #       The same, signed with the Developer ID, notarized and stapled (app and DMG). The notary profile is created
 #       once with `xcrun notarytool store-credentials <profile>`; neither value is stored in the repo.
 #
-# The only network traffic is notarytool's, in the signed release.
+# Network: `swift build` fetches the pinned packages on a clean checkout. The signed release also contacts Apple:
+# `codesign --timestamp` (the timestamp server) and `notarytool`.
+#
+# Test hook: IMAGEN_RELEASE_FAIL_AFTER_MOUNT=1 makes the run fail right after the DMG is attached, to prove the
+# cleanup detaches it and removes the scratch folder.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -52,17 +56,21 @@ if $dry_run; then
 else
     [[ -n "$identity" ]] || fail "missing --identity \"Developer ID Application: <Name> (<TEAMID>)\" (or use --dry-run)"
     [[ -n "$notary_profile" ]] || fail "missing --notary-profile <profile> (create it once with: xcrun notarytool store-credentials <profile>)"
+    # Lists certificate names only.
+    security find-identity -v -p codesigning | grep -qF -- "$identity" \
+        || fail "no valid code signing identity named \"$identity\" in the keychain"
 fi
 
 version="$(tr -d '[:space:]' <"$root/VERSION")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "VERSION is not x.y.z: '$version'"
 dmg="$release_dir/imagen-$version.dmg"
 
-scratch="$(mktemp -d)"
+# The physical path (/private/var/…), as `mount` and hdiutil report it.
+scratch="$(cd "$(mktemp -d)" && pwd -P)"
 mount_point="$scratch/mount"
 cleanup() {
-    if [[ -d "$mount_point" ]] && mount | grep -q " on $mount_point "; then
-        hdiutil detach "$mount_point" -quiet || true
+    if [[ -d "$mount_point" ]]; then
+        hdiutil detach "$mount_point" -quiet 2>/dev/null || hdiutil detach "$mount_point" -force -quiet 2>/dev/null || true
     fi
     rm -rf "$scratch"
 }
@@ -89,6 +97,12 @@ cp "$bin_dir/Imagen" "$binary"
 # there: ship them in Contents/Frameworks. Drop the build machine's toolchain rpaths, which don't exist elsewhere.
 mkdir -p "$app/Contents/Frameworks"
 xcrun swift-stdlib-tool --copy --scan-executable "$binary" --platform macosx --destination "$app/Contents/Frameworks"
+# The toolchain's copies are universal; keep only the binary's architecture when it has just one.
+if [[ "$(lipo -archs "$binary")" == arm64 ]]; then
+    for library in "$app"/Contents/Frameworks/*.dylib; do
+        [[ -e "$library" ]] && lipo "$library" -thin arm64 -output "$library"
+    done
+fi
 rmdir "$app/Contents/Frameworks" 2>/dev/null || true  # nothing to ship
 install_name_tool -add_rpath @executable_path/../Frameworks "$binary"
 while read -r rpath; do
@@ -124,32 +138,7 @@ done
 "${sign[@]}" --entitlements "$entitlements" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
-if ! $dry_run; then
-    step "Notarizing the app"
-    ditto -c -k --keepParent "$app" "$scratch/imagen.zip"
-    xcrun notarytool submit "$scratch/imagen.zip" --keychain-profile "$notary_profile" --wait
-    xcrun stapler staple "$app"
-    spctl -a -vv "$app"
-fi
-
-# --- DMG ------------------------------------------------------------------------------------------------------------
-
-step "Building $dmg"
-staging="$scratch/dmg"
-mkdir "$staging"
-ditto "$app" "$staging/imagen.app"
-ln -s /Applications "$staging/Applications"
-hdiutil create -quiet -volname "imagen $version" -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"
-
-if ! $dry_run; then
-    step "Signing and notarizing the DMG"
-    codesign --force --timestamp --sign "$identity" "$dmg"
-    xcrun notarytool submit "$dmg" --keychain-profile "$notary_profile" --wait
-    xcrun stapler staple "$dmg"
-    spctl -a -vv -t open --context context:primary-signature "$dmg"
-fi
-
-# --- Checks ---------------------------------------------------------------------------------------------------------
+# --- Check the app (before anything goes to Apple) --------------------------------------------------------------------
 
 step "Checking the app"
 plist="$app/Contents/Info.plist"
@@ -189,9 +178,35 @@ self_check="$(cd "$scratch/check" && ./imagen.app/Contents/MacOS/imagen --self-c
     || fail "--self-check failed: MLX could not run from the packaged app"
 [[ "$self_check" == "mlx ok" ]] || fail "--self-check printed '$self_check', expected 'mlx ok'"
 
+if ! $dry_run; then
+    step "Notarizing the app"
+    ditto -c -k --keepParent "$app" "$scratch/imagen.zip"
+    xcrun notarytool submit "$scratch/imagen.zip" --keychain-profile "$notary_profile" --wait
+    xcrun stapler staple "$app"
+    spctl -a -vv "$app"
+fi
+
+# --- DMG ------------------------------------------------------------------------------------------------------------
+
+step "Building $dmg"
+staging="$scratch/dmg"
+mkdir "$staging"
+ditto "$app" "$staging/imagen.app"
+ln -s /Applications "$staging/Applications"
+hdiutil create -quiet -volname "imagen $version" -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"
+
+if ! $dry_run; then
+    step "Signing and notarizing the DMG"
+    codesign --force --timestamp --sign "$identity" "$dmg"
+    xcrun notarytool submit "$dmg" --keychain-profile "$notary_profile" --wait
+    xcrun stapler staple "$dmg"
+    spctl -a -vv -t open --context context:primary-signature "$dmg"
+fi
+
 step "Checking the DMG"
 mkdir "$mount_point"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount_point" "$dmg"
+[[ "${IMAGEN_RELEASE_FAIL_AFTER_MOUNT:-}" != 1 ]] || fail "IMAGEN_RELEASE_FAIL_AFTER_MOUNT is set: failing with the DMG attached"
 [[ -x "$mount_point/imagen.app/Contents/MacOS/imagen" ]] || fail "the DMG has no imagen.app"
 [[ -L "$mount_point/Applications" && "$(readlink "$mount_point/Applications")" == /Applications ]] \
     || fail "the DMG has no Applications link"
