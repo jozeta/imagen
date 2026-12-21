@@ -280,3 +280,54 @@ dominate at large sizes.
   instruction edits use FLUX.2 Klein 4B on every tier.
 
 Masked Replace/Remove and Edit by instruction stay in M1.
+
+## Replace recipe
+
+Measured 2026-12-21, same Mac and harness, on `bf16-create-1024.png` (the lighthouse) with the same centred
+300×300 mask at (362,362). Images: `~/Pictures/imagen-spike-replace/` (named recipe-object-seed).
+
+**Root cause of the missing red ball:** the prompt, not the package. The "Larger work sizes" Replace prompt
+put the ball "lying on the rocks in the foreground", but the mask sits on sky, horizon and open sea. The model
+drew the scene the prompt describes; RePaint then forced everything outside the mask back to the original, so
+only background was left inside it. The control rerun (that prompt, hard mask, seed 42) is bit-identical to
+the earlier output. Changing only the prompt so the object is where the mask is ("…floating on the calm sea in
+the centre of the picture…") made the ball appear (seeds 1 and 2, hard mask). The chain's parameters were
+already right for Replace: `strength` 1.0, no reference image, text-to-image mode. The earlier bench test
+worked because its prompt put the ball on the bench, which was inside the mask.
+
+**Recipe** (`Flux2MaskedInpaintingChain`, Klein 4B, 1024²):
+
+- `steps: 4`, `guidance: 1.0`, `strength: 1.0`, `referenceImages: nil`, `useImageAsReference: false`,
+  `intent: .replace`, `compositeOnOriginal: true`, `maxPixels: 1024*1024`, no `maskCropPadding`.
+- Mask feathered with a Gaussian blur, σ = 32 px at 1024 (≈ width/30, as the package's
+  `docs/INPAINTING_GUIDE.md` says).
+- Prompt describes the whole image and puts the new object where the mask is: "a lighthouse on a rocky coast
+  at dusk, a shiny red ball floating on the sea in the centre of the picture, detailed, photograph" (and the
+  same with "a small wooden boat"). The app's prompt builder must say where the object goes (or describe the
+  masked region), not just name the object; see the guide's VLM `enrichPromptWithVLM` path for later.
+
+| recipe | object | seeds with the object clearly inside the mask | pixels changed where mask = 0 |
+|---|---|---|---|
+| hard mask, prompt "on the rocks in the foreground" (control) | ball | 0 of 1 (seed 42) | 0 |
+| hard mask, prompt places it in the mask | ball | 2 of 2 | 0 |
+| feather σ16 | ball | 4 of 4 | 0 of 889,880 |
+| feather σ16 | boat | 4 of 4 | 0 of 889,880 |
+| **feather σ32 (recipe)** | ball | **4 of 4** | 0 of 796,864 |
+| **feather σ32 (recipe)** | boat | **4 of 4** | 0 of 796,864 |
+
+**Seam:** the hard mask leaves a sharp vertical line where the inside sky meets the outside sky. Feathering
+removes the line at σ16 and σ32. What is left: when the model invents scenery at the mask edge (a second cliff
+or lighthouse), that scenery fades out over the feather band instead of ending at a line. σ32 is the softer of
+the two and was used for the recipe.
+
+**Time and peak** (one recipe run, boat, seed 1, `/usr/bin/time -l`, guarded, including model load):
+
+| variant | seconds | peak bytes | peak GiB |
+|---|---|---|---|
+| bf16 | 16.6 | 18966829608 | 17.66 |
+| q8 | 17.0 | 17098589120 | 15.92 |
+
+Same peaks as the earlier Replace runs at 1024² (17.57 / 15.92 GiB), so the recipe changes nothing for memory.
+Per extra seed with the models loaded: 13.4–16.7 s (bf16). q8 also gave the boat (seed 1, one run only).
+Not tested: q4, other images and masks, a mask on an object to be replaced (here the mask was on background),
+`maskCropPadding`, and Remove.
