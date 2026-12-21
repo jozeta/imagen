@@ -1,0 +1,133 @@
+import Foundation
+import XCTest
+@testable import ImagenCore
+
+@MainActor
+final class SettingsTests: XCTestCase {
+    private func defaults() -> UserDefaults {
+        let name = "imagen-settings-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
+        return defaults
+    }
+
+    private func folder(_ name: String = "folder") throws -> URL {
+        let url = try DownloadFixtures.temporaryRoot(self).appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    // MARK: - Stored settings
+
+    func testSettingsDefaults() {
+        let settings = AppSettings(defaults: defaults())
+        let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
+        XCTAssertEqual(settings.outputFolder.standardizedFileURL,
+                       pictures.appendingPathComponent("imagen", isDirectory: true).standardizedFileURL)
+        XCTAssertEqual(settings.modelFolder.standardizedFileURL, ModelStore.defaultRoot.standardizedFileURL)
+        XCTAssertEqual(settings.appearance, .dark)
+    }
+
+    func testSettingsRoundTrip() throws {
+        let store = defaults()
+        var settings = AppSettings(defaults: store)
+        let output = try folder("out")
+        let models = try folder("models")
+        settings.outputFolder = output
+        settings.modelFolder = models
+        settings.appearance = .light
+        settings.forcedTier = .small
+
+        let reread = AppSettings(defaults: store)
+        XCTAssertEqual(reread.outputFolder.path, output.path)
+        XCTAssertEqual(reread.modelFolder.path, models.path)
+        XCTAssertEqual(reread.appearance, .light)
+        XCTAssertEqual(reread.forcedTier, .small)
+
+        settings.forcedTier = nil
+        XCTAssertNil(AppSettings(defaults: store).forcedTier)
+    }
+
+    func testForcedTierDefaultsToNil() {
+        XCTAssertNil(AppSettings(defaults: defaults()).forcedTier)
+    }
+
+    func testUnknownStoredValuesFallBackToDefaults() {
+        let store = defaults()
+        store.set("purple", forKey: "appearance")
+        store.set("huge", forKey: "forcedTier")
+        store.set("", forKey: "outputFolder")
+        let settings = AppSettings(defaults: store)
+        XCTAssertEqual(settings.appearance, .dark)
+        XCTAssertNil(settings.forcedTier)
+        XCTAssertEqual(settings.outputFolder, AppSettings.defaultOutputFolder)
+    }
+
+    func testForcedTierChoicesAreOnlyLowerTiers() {
+        XCTAssertEqual(AppSettings.forcedTierChoices(below: .xlarge), [.small, .medium, .large])
+        XCTAssertEqual(AppSettings.forcedTierChoices(below: .medium), [.small])
+        XCTAssertEqual(AppSettings.forcedTierChoices(below: .small), [])
+        XCTAssertEqual(AppSettings.forcedTierChoices(below: .unsupported), [])
+    }
+
+    // MARK: - Folder checks
+
+    func testAChosenFolderMustBeAWritableDirectory() throws {
+        let good = try folder()
+        XCTAssertTrue(AppSettings.isWritableFolder(good))
+
+        let file = good.appendingPathComponent("file.txt")
+        try Data([1]).write(to: file)
+        XCTAssertFalse(AppSettings.isWritableFolder(file), "a file is not a folder")
+        XCTAssertFalse(AppSettings.isWritableFolder(good.appendingPathComponent("missing")))
+
+        let locked = try folder("locked")
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        XCTAssertFalse(AppSettings.isWritableFolder(locked), "a read-only folder can't take images or models")
+    }
+
+    func testModelFolderPrecedence() throws {
+        var settings = AppSettings(defaults: defaults())
+        XCTAssertEqual(AppSettings.modelRoot(environment: [:], settings: settings), ModelStore.defaultRoot)
+        let chosen = try folder("chosen")
+        settings.modelFolder = chosen
+        XCTAssertEqual(AppSettings.modelRoot(environment: [:], settings: settings).path, chosen.path)
+        XCTAssertEqual(AppSettings.modelRoot(environment: ["IMAGEN_MODELS_ROOT": "/private/tmp/env-models"],
+                                             settings: settings).path, "/private/tmp/env-models")
+        XCTAssertEqual(AppSettings.modelRoot(environment: ["IMAGEN_MODELS_ROOT": ""], settings: settings).path, chosen.path,
+                       "an empty variable is not set")
+    }
+
+    // MARK: - Text
+
+    func testMemoryLine() {
+        let gib: UInt64 = 1 << 30
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 64 * gib), "Mac memory: 64 GB (Extra large tier)")
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 36 * gib), "Mac memory: 36 GB (Medium tier)")
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 16 * gib - 1), "Mac memory: 16 GB (not supported)")
+        XCTAssertEqual(StudioState.memoryLine(physicalMemory: 8 * gib), "Mac memory: 8 GB (not supported)")
+        XCTAssertEqual(MemoryTier.large.displayName, "Large")
+    }
+
+    func testDiskSizeHasOneDecimalAndAPoint() {
+        XCTAssertEqual(StudioState.diskSize(7_751_105_712), "7.8 GB")
+        XCTAssertEqual(StudioState.diskSize(1_000_000_000), "1.0 GB")
+        XCTAssertEqual(StudioState.diskSize(0), "0.0 GB")
+    }
+
+    func testDeleteQuestion() {
+        XCTAssertEqual(StudioState.deleteQuestion("FLUX.2 Klein 4B (8-bit)"),
+                       "Delete FLUX.2 Klein 4B (8-bit)? It will download again the next time it's needed.")
+    }
+
+    // MARK: - Models on disk
+
+    func testInstalledVariantsInCatalogOrder() throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        try install("flux2-klein-4b-q4", in: fixture)
+        XCTAssertEqual(fixture.store.installedVariants(in: fixture.catalog).map(\.id),
+                       ["flux2-klein-4b-q4", "flux2-klein-4b-bf16"])
+    }
+}

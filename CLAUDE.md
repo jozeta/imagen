@@ -17,6 +17,7 @@ Keep this file up to date as the project takes shape.
 
 ```sh
 swift run           # opens the app window (or: claude-update)
+swift run Imagen --version   # prints "imagen <version>" and quits before any UI
 swift build
 ```
 
@@ -37,11 +38,16 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 ## Layout
 
 - `Package.swift`: SwiftPM manifest (macOS 15+, required by flux-2-swift-mlx)
-- `Sources/Imagen/`: the SwiftUI app (views only, no model logic): `ImagenApp` makes one of each service
-  (`ModelStore`, `ModelDownloader`, `MLXImageEngine`, `JobRunner`, `HistoryStore`; `IMAGEN_MODELS_ROOT` overrides
-  the models folder), `Views/` holds `StudioView` and its parts; `DesignSystem/LadaGlass.swift` is the copied
-  Låda Glass file
-- `Sources/ImagenCore/App/`: `StudioState` (the window's observable state: phases, consent, history, the
+- `Sources/Imagen/`: the SwiftUI app (views only, no model logic): `ImagenApp` makes the one `AppServices` and the
+  studio window, the About window (replacing the standard panel) and the `Settings` scene; `--version` exits in its
+  `init` before any UI. `Views/` holds `StudioView` and its parts, `SettingsView`, `AboutView`;
+  `DesignSystem/LadaGlass.swift` is the copied Låda Glass file
+- `Sources/ImagenCore/App/`: `AppServices` (one of each service, kept in line with `AppSettings`: rebuilds the
+  `ModelStore`/`ModelDownloader`/`JobRunner` when the models folder changes, only while no job runs; the runner when
+  the output folder or forced tier changes; each job takes the runner current when it starts; one `MLXImageEngine`
+  and `HistoryStore` for the app's life; models folder precedence `IMAGEN_MODELS_ROOT` > setting > default),
+  `AppSettings` (`UserDefaults`-backed), `AppVersion` (bundled `Resources/VERSION`, which must equal the repo's
+  `VERSION`: `testVersionMatchesRepoFile`), `StudioState` (the window's observable state: phases, consent, history, the
   opened image, its brush strokes and the edit result; each job passes its own download question to
   `JobRunner.run`) and `StudioState+Text` (error copy, notes, captions). `Imaging/CanvasGeometry` maps view points
   to image pixels (aspect-fit) for the brush
@@ -97,8 +103,9 @@ old). UI must stay responsive (no sideways scrolling at 375 px) and keyboard acc
   sanitizer, never `innerHTML`; no `eval`; no third-party requests (self-host libraries in `vendor/`).
 - Keep CI (`.github/workflows/ci.yml`) green; record user-visible changes under "Unreleased" in
   `CHANGELOG.md`.
-- Version 0.1.0 (in `VERSION`). Show it in the app (an About page, `--version` or a footer, read
-  from that file). Bump it on every push that changes the app (patch: fixes, minor: features, major:
+- Version 0.1.0 (in `VERSION`, the source of truth). The app shows it in About and prints it for `--version`,
+  read from the bundled copy `Sources/ImagenCore/Resources/VERSION`: change both together (a test fails if they
+  differ). Bump it on every push that changes the app (patch: fixes, minor: features, major:
   breaking changes), and in the same commit move "Unreleased" under the new version and update the
   README's version and "What's new".
 - The README stays detailed: what it is, installation, configuration and settings, how-tos, and

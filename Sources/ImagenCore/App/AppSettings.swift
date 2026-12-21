@@ -1,0 +1,87 @@
+import Foundation
+
+public enum Appearance: String, CaseIterable, Sendable {
+    case dark, light
+}
+
+/// The user's settings, kept in `UserDefaults` (injected, so tests use their own suite). Values that can't be read
+/// fall back to the defaults. `AppServices` checks and applies changes; this type only stores them.
+public struct AppSettings {
+    private enum Key {
+        static let outputFolder = "outputFolder"
+        static let modelFolder = "modelFolder"
+        static let appearance = "appearance"
+        static let forcedTier = "forcedTier"
+    }
+
+    /// Names another models folder (for tests and development); wins over the setting.
+    public static let modelsRootVariable = "IMAGEN_MODELS_ROOT"
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// `~/Pictures/imagen`, made on the first save.
+    public static var defaultOutputFolder: URL {
+        let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures", isDirectory: true)
+        return pictures.appendingPathComponent("imagen", isDirectory: true)
+    }
+
+    /// Where finished images are saved. Default `~/Pictures/imagen`.
+    public var outputFolder: URL {
+        get { folder(Key.outputFolder) ?? Self.defaultOutputFolder }
+        set { defaults.set(newValue.path, forKey: Key.outputFolder) }
+    }
+
+    /// Where models are kept. Default `ModelStore.defaultRoot`; `IMAGEN_MODELS_ROOT` overrides it (`modelRoot`).
+    public var modelFolder: URL {
+        get { folder(Key.modelFolder) ?? ModelStore.defaultRoot }
+        set { defaults.set(newValue.path, forKey: Key.modelFolder) }
+    }
+
+    public var appearance: Appearance {
+        get { defaults.string(forKey: Key.appearance).flatMap(Appearance.init(rawValue:)) ?? .dark }
+        set { defaults.set(newValue.rawValue, forKey: Key.appearance) }
+    }
+
+    /// A lower tier to test with (the hidden setting), or nil for this Mac's own.
+    public var forcedTier: MemoryTier? {
+        get { defaults.string(forKey: Key.forcedTier).flatMap(MemoryTier.init(rawValue:)) }
+        set {
+            if let newValue { defaults.set(newValue.rawValue, forKey: Key.forcedTier) } else {
+                defaults.removeObject(forKey: Key.forcedTier)
+            }
+        }
+    }
+
+    private func folder(_ key: String) -> URL? {
+        guard let path = defaults.string(forKey: key), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    // MARK: - Rules
+
+    /// The models folder in use: `IMAGEN_MODELS_ROOT` (when set and not empty), else the setting.
+    public static func modelRoot(environment: [String: String], settings: AppSettings) -> URL {
+        if let path = environment[modelsRootVariable], !path.isEmpty {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        return settings.modelFolder
+    }
+
+    /// The tiers the hidden setting offers: only those below this Mac's own (a forced tier never raises it).
+    public static func forcedTierChoices(below physical: MemoryTier) -> [MemoryTier] {
+        MemoryTier.allCases.filter { $0 != .unsupported && $0 < physical }
+    }
+
+    /// A chosen folder must exist, be a folder (symbolic links resolved) and be writable.
+    public static func isWritableFolder(_ url: URL) -> Bool {
+        let path = url.resolvingSymlinksInPath().path
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+            && FileManager.default.isWritableFile(atPath: path)
+    }
+}

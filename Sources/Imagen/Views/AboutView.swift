@@ -1,0 +1,61 @@
+import ImagenCore
+import SwiftUI
+
+/// About imagen: the name and version, the use of images, and the licences of the app and of each installed model.
+struct AboutView: View {
+    let services: AppServices
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LGAboutView(appName: "imagen", version: AppVersion.current)
+            VStack(alignment: .leading, spacing: LadaGlass.Spacing.s) {
+                Text("Images are for non-commercial use.")
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Licences")
+                    .font(LadaGlass.Typography.label)
+                    .foregroundStyle(LadaGlass.Colors.muted)
+                    .textCase(.uppercase)
+                    .padding(.top, LadaGlass.Spacing.xs)
+                    .accessibilityAddTraits(.isHeader)
+                row("imagen") { Text("MIT").foregroundStyle(LadaGlass.Colors.text) }
+                ForEach(services.installed) { variant in
+                    row(variant.displayName) {
+                        if LGAboutLink.isSafe(variant.licenceURL) {
+                            Link(variant.licence, destination: variant.licenceURL)
+                                .help(variant.licenceURL.absoluteString)
+                                .accessibilityLabel("\(variant.displayName) licence: \(variant.licence)")
+                                .accessibilityHint("Opens the licence in your browser")
+                        } else {
+                            Text(variant.licence).foregroundStyle(LadaGlass.Colors.text)
+                        }
+                    }
+                }
+                if services.installed.isEmpty {
+                    Text("No models are installed yet. Each model's licence is shown before it downloads.")
+                        .font(LadaGlass.Typography.body)
+                        .foregroundStyle(LadaGlass.Colors.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .lgPanel()
+            .padding([.horizontal, .bottom], LadaGlass.Spacing.xl)
+        }
+        .frame(width: 380)
+        .lgBackdrop()
+        .lgCompact()
+        .onAppear { services.refreshInstalled() }
+    }
+
+    private func row<Value: View>(_ name: String, @ViewBuilder value: () -> Value) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: LadaGlass.Spacing.m) {
+            Text(name)
+                .foregroundStyle(LadaGlass.Colors.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            value()
+        }
+        .font(LadaGlass.Typography.body)
+    }
+}

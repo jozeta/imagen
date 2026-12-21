@@ -4,6 +4,14 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- Settings (Command-comma): output folder, models folder, dark or light theme, and this Mac's memory and tier.
+  Changes apply to the next image.
+- Models on disk: see each downloaded model's size and delete it (after asking).
+- About imagen: the version, that images are for non-commercial use, and the licences of imagen and each installed
+  model.
+- `--version` prints the version and quits.
+- Undo stays available while typing in a text field.
+- Fixed a crash when the models folder is under `/private` and a model's folder doesn't exist yet.
 - Create images from a description with five profiles (Photo, Cartoon, Manga/Anime, Art, Text).
 - Images are generated on this Mac with FLUX.2 Klein 4B (MLX).
 - Edit an opened image: brush over something to replace or remove it, or describe a change.

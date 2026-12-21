@@ -34,6 +34,18 @@ final class ModelStoreTests: XCTestCase {
         XCTAssertFalse(ModelStore.isContained(URL(fileURLWithPath: root.path + "-sibling/x"), in: root))
     }
 
+    func testContainmentDoesNotDependOnWhatExists() throws {
+        // Foundation's standardizing drops a leading /private only from paths that exist, so an existing root under
+        // /private compared with a component folder not made yet must still count as inside.
+        let temporary = try Fixture.temporaryRoot(self).resolvingSymlinksInPath()
+        let root = URL(fileURLWithPath: temporary.path.hasPrefix("/private") ? temporary.path : "/private" + temporary.path,
+                       isDirectory: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.path))
+        XCTAssertTrue(ModelStore.isContained(root.appendingPathComponent("not-made-yet/model"), in: root))
+        XCTAssertFalse(ModelStore.isContained(root.appendingPathComponent("not-made-yet/../../elsewhere"), in: root))
+        XCTAssertFalse(ModelStore(root: root).isInstalled(transformer), "no crash on a folder not made yet")
+    }
+
     func testInstalledComponentNeedsMarkerAndEveryFileAtItsSize() throws {
         let store = ModelStore(root: try Fixture.temporaryRoot(self))
         XCTAssertFalse(store.isInstalled(transformer))

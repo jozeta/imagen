@@ -1,10 +1,11 @@
 import ImagenCore
 import SwiftUI
 
-/// Create or Edit, the profile, the size (Create), the history, and this Mac's memory tier.
+/// Create or Edit, the profile, the size (Create), the history, and the memory tier the app works at (this Mac's own,
+/// or the lower one forced in Settings).
 struct SidebarView: View {
     @Bindable var state: StudioState
-    private let tier = MemoryTier.tier(forPhysicalMemory: SystemMemoryProbe().physicalMemory)
+    let tier: MemoryTier
 
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.l) {
@@ -105,18 +106,6 @@ private extension AspectRatio {
         case .square: return "square"
         case .landscape: return "rectangle"
         case .portrait: return "rectangle.portrait"
-        }
-    }
-}
-
-private extension MemoryTier {
-    var displayName: String {
-        switch self {
-        case .unsupported: return "Not supported"
-        case .small: return "Small"
-        case .medium: return "Medium"
-        case .large: return "Large"
-        case .xlarge: return "Extra large"
         }
     }
 }

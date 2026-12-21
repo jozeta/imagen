@@ -6,31 +6,39 @@ import SwiftUI
 @main
 struct ImagenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var studio: StudioState
+    @State private var services: AppServices
     @State private var undoStatus = UndoStatus()
-    private let catalog: ModelCatalog
-    private let store: ModelStore
 
     init() {
+        // `--version` prints the version and quits before any window or service exists.
+        if LaunchArguments.wantsVersion(CommandLine.arguments) {
+            print(LaunchArguments.versionLine)
+            exit(0)
+        }
         // A SwiftPM executable starts as a background process; make it a regular app with a window.
         NSApplication.shared.setActivationPolicy(.regular)
         // Command-line paths are opened by `AppDelegate`. Left to AppKit, they arrive as "open these documents" at
         // launch, and SwiftUI then shows no window.
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
-        let services = AppServices()
-        catalog = services.catalog
-        store = services.store
-        _studio = State(initialValue: services.studio)
+        let catalog = ModelCatalog.bundled
+        _services = State(initialValue: AppServices(catalog: catalog, settings: AppSettings(),
+                                                    environment: ProcessInfo.processInfo.environment,
+                                                    memory: SystemMemoryProbe(), engine: MLXImageEngine(catalog: catalog),
+                                                    history: HistoryStore(file: HistoryStore.defaultFile)))
     }
+
+    private var studio: StudioState { services.studio }
 
     var body: some Scene {
         Window("imagen", id: "studio") {
-            StudioView(state: studio, catalog: catalog, store: store)
+            StudioView(services: services)
                 .frame(minWidth: 900, minHeight: 600)
+                .preferredColorScheme(services.colorScheme)
                 .onAppear { delegate.connect(studio) }
                 .background(WindowReader { undoStatus.studioWindow = $0 })
         }
         .commands {
+            CommandGroup(replacing: .appInfo) { AboutMenuItem() }
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { OpenImagePanel.run(studio) }
                     .keyboardShortcut("o", modifiers: .command)
@@ -51,7 +59,33 @@ struct ImagenApp: App {
                     .disabled(!undoStatus.canRedo)
             }
         }
+
+        Window("About imagen", id: AboutMenuItem.windowID) {
+            AboutView(services: services)
+                .preferredColorScheme(services.colorScheme)
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+
+        Settings {
+            SettingsView(services: services)
+                .preferredColorScheme(services.colorScheme)
+        }
     }
+}
+
+/// "About imagen" in the app menu, in place of the standard panel: opens the About window.
+private struct AboutMenuItem: View {
+    static let windowID = "about"
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("About imagen") { openWindow(id: Self.windowID) }
+    }
+}
+
+private extension AppServices {
+    var colorScheme: ColorScheme { settings.appearance == .light ? .light : .dark }
 }
 
 private extension ImagenApp {
@@ -81,33 +115,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let file = urls.last(where: \.isFileURL) else { return }
         if let studio { studio.open(file) } else { waiting = file }
-    }
-}
-
-/// One of each service for the whole app: models folder, downloader, engine, job runner and history.
-private struct AppServices {
-    let catalog = ModelCatalog.bundled
-    let store: ModelStore
-    let studio: StudioState
-
-    @MainActor init() {
-        let environment = ProcessInfo.processInfo.environment
-        // IMAGEN_MODELS_ROOT points at another models folder (for testing).
-        let root = environment["IMAGEN_MODELS_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? ModelStore.defaultRoot
-        store = ModelStore(root: root)
-        let history = HistoryStore(file: HistoryStore.defaultFile)
-        let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), forcedTier: nil,
-                               downloader: ModelDownloader(store: store), store: store,
-                               engine: MLXImageEngine(catalog: catalog), outputFolder: Self.outputFolder,
-                               history: history)
-        studio = StudioState(runner: runner, history: history)
-    }
-
-    /// `~/Pictures/imagen`, made on the first save.
-    static var outputFolder: URL {
-        let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures", isDirectory: true)
-        return pictures.appendingPathComponent("imagen", isDirectory: true)
     }
 }

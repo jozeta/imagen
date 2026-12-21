@@ -95,7 +95,11 @@ final class Recorder: @unchecked Sendable {
 extension JobRunnerTests {
     static let gib: UInt64 = 1 << 30
     static let variantIDs = ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"]
+}
 
+/// A small catalog shaped like the real one, its models root, output folder and history file (shared by the job and
+/// app tests).
+extension XCTestCase {
     /// One small file per variant; every kind measured at every side, the peak growing with side² (bf16 the largest).
     struct Fixture {
         let catalog: ModelCatalog
@@ -110,7 +114,7 @@ extension JobRunnerTests {
         var components: [ModelComponent] = []
         var variants: [ModelVariant] = []
         var contents: [String: Data] = [:]
-        for (index, id) in Self.variantIDs.enumerated() {
+        for (index, id) in JobRunnerTests.variantIDs.enumerated() {
             let data = DownloadFixtures.bytes(64 + index, seed: UInt8(index))
             let name = "weights-\(index).bin"
             contents[name] = data
@@ -129,11 +133,15 @@ extension JobRunnerTests {
                        output: root.appendingPathComponent("Output"), historyFile: root.appendingPathComponent("history.json"))
     }
 
-    func install(_ id: String, in fixture: Fixture) throws {
+    /// Installs the variant in `store` (the fixture's own by default).
+    func install(_ id: String, in fixture: Fixture, store: ModelStore? = nil) throws {
         let component = try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-\(id)" })
-        try DownloadFixtures.install(component, contents: component.files.map { fixture.contents[$0.path]! }, in: fixture.store)
+        try DownloadFixtures.install(component, contents: component.files.map { fixture.contents[$0.path]! },
+                                     in: store ?? fixture.store)
     }
+}
 
+extension JobRunnerTests {
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
                     recorder: Recorder = Recorder(), confirm: Bool = true,

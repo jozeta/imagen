@@ -1,0 +1,177 @@
+import Foundation
+import XCTest
+@testable import ImagenCore
+
+/// Settings drive the app: the next job uses the chosen output folder, models folder and forced tier.
+@MainActor
+final class AppServicesTests: XCTestCase {
+    private let gib: UInt64 = 1 << 30
+
+    private func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
+                              configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
+        let name = "imagen-services-tests-\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
+        var settings = AppSettings(defaults: UserDefaults(suiteName: name)!)
+        settings.outputFolder = fixture.output
+        settings.modelFolder = fixture.store.root
+        configure(&settings)
+        return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
+                           memory: FakeProbe(physicalMemory: 64 * gib, available: 60 * gib), engine: engine,
+                           history: HistoryStore(file: fixture.historyFile))
+    }
+
+    private func folder(_ name: String) throws -> URL {
+        let url = try DownloadFixtures.temporaryRoot(self).appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// Runs a Create job through the studio and returns the saved file.
+    private func create(_ services: AppServices) async throws -> URL? {
+        services.studio.prompt = "a red square"
+        services.studio.generate()
+        try await waitFor({ !services.studio.isRunning }, timeout: .seconds(10))
+        guard case let .done(url) = services.studio.phase else {
+            XCTFail("job didn't finish: \(services.studio.phase)")
+            return nil
+        }
+        return url
+    }
+
+    func testTierFollowsTheForcedTier() throws {
+        let services = makeServices(try makeFixture())
+        XCTAssertEqual(services.physicalTier, .xlarge)
+        XCTAssertEqual(services.tier, .xlarge)
+        try services.setForcedTier(.medium)
+        XCTAssertEqual(services.tier, .medium)
+        XCTAssertEqual(services.settings.forcedTier, .medium)
+        try services.setForcedTier(nil)
+        XCTAssertEqual(services.tier, .xlarge)
+    }
+
+    func testForcedTierMustBeLower() throws {
+        let services = makeServices(try makeFixture())
+        XCTAssertThrowsError(try services.setForcedTier(.xlarge)) {
+            XCTAssertEqual($0 as? SettingsError, .tierNotLower)
+        }
+        XCTAssertNil(services.settings.forcedTier)
+    }
+
+    func testTheNextJobUsesTheForcedTier() async throws {
+        let fixture = try makeFixture()
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
+        let engine = FakeEngine()
+        let services = makeServices(fixture, engine: engine)
+        try services.setForcedTier(.small)
+        _ = try await create(services)
+        let requests = await engine.requests
+        let request = try XCTUnwrap(requests.last)
+        XCTAssertEqual(request.variant.id, "flux2-klein-4b-q4")
+        XCTAssertEqual(request.width, 768)
+    }
+
+    func testTheNextJobSavesToTheChosenOutputFolder() async throws {
+        let fixture = try makeFixture()
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
+        let services = makeServices(fixture)
+        let chosen = try folder("chosen-output")
+        try services.setOutputFolder(chosen)
+        XCTAssertEqual(services.settings.outputFolder.path, chosen.path)
+        let url = try await create(services)
+        XCTAssertEqual(url?.deletingLastPathComponent().standardizedFileURL.path, chosen.standardizedFileURL.path)
+    }
+
+    func testAFolderThatIsNotWritableIsRefused() throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture)
+        let file = try folder("x").appendingPathComponent("file")
+        try Data([1]).write(to: file)
+        XCTAssertThrowsError(try services.setOutputFolder(file)) { XCTAssertEqual($0 as? SettingsError, .notWritable) }
+        XCTAssertThrowsError(try services.setModelFolder(file)) { XCTAssertEqual($0 as? SettingsError, .notWritable) }
+        XCTAssertEqual(services.settings.outputFolder.path, fixture.output.path, "the old value stays")
+        XCTAssertEqual(services.store.root.path, fixture.store.root.path)
+    }
+
+    func testANewModelsFolderIsUsedByTheNextJob() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q4", in: fixture)
+        let engine = FakeEngine()
+        let services = makeServices(fixture, engine: engine)
+        XCTAssertEqual(services.installed.map(\.id), ["flux2-klein-4b-q4"])
+
+        let root = try folder("other-models")
+        let other = ModelStore(root: root)
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture, store: other) }
+        try services.setModelFolder(root)
+        XCTAssertEqual(services.store.root.path, root.path)
+        XCTAssertEqual(services.settings.modelFolder.path, root.path)
+        XCTAssertEqual(services.installed.map(\.id), JobRunnerTests.variantIDs)
+
+        _ = try await create(services)
+        let requests = await engine.requests
+        let request = try XCTUnwrap(requests.last)
+        XCTAssertEqual(request.modelDirectory.path, root.path)
+    }
+
+    func testTheEnvironmentVariableWinsAndLocksTheModelsFolder() throws {
+        let fixture = try makeFixture()
+        let envRoot = try folder("env-models")
+        let services = makeServices(fixture, environment: ["IMAGEN_MODELS_ROOT": envRoot.path])
+        XCTAssertEqual(services.store.root.path, envRoot.path)
+        XCTAssertTrue(services.modelFolderFromEnvironment)
+        XCTAssertThrowsError(try services.setModelFolder(try folder("elsewhere"))) {
+            XCTAssertEqual($0 as? SettingsError, .setByEnvironment)
+        }
+        XCTAssertEqual(services.store.root.path, envRoot.path)
+    }
+
+    func testModelsCantChangeWhileAJobRuns() async throws {
+        let fixture = try makeFixture()
+        for id in JobRunnerTests.variantIDs { try install(id, in: fixture) }
+        let engine = FakeEngine(.waitForCancel)
+        let services = makeServices(fixture, engine: engine)
+        services.studio.prompt = "a red square"
+        services.studio.generate()
+        for _ in 0..<1000 where !(await engine.started) { try await Task.sleep(for: .milliseconds(5)) }
+        let started = await engine.started
+        XCTAssertTrue(started)
+
+        XCTAssertTrue(services.isBusy)
+        XCTAssertThrowsError(try services.setModelFolder(try folder("later"))) {
+            XCTAssertEqual($0 as? SettingsError, .jobRunning)
+        }
+        let bf16 = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
+        XCTAssertThrowsError(try services.delete(bf16)) { XCTAssertEqual($0 as? SettingsError, .jobRunning) }
+        XCTAssertTrue(fixture.store.isInstalled(bf16, in: fixture.catalog))
+
+        services.studio.cancel()
+        XCTAssertFalse(services.isBusy)
+    }
+
+    func testDeleteRemovesTheModelAndUpdatesTheList() throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q4", in: fixture)
+        try install("flux2-klein-4b-q8", in: fixture)
+        let services = makeServices(fixture)
+        let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
+        try services.delete(eightBit)
+        XCTAssertEqual(services.installed.map(\.id), ["flux2-klein-4b-q4"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.store.root.appendingPathComponent("models/flux2-klein-4b-q8").path))
+    }
+
+    func testRefreshPicksUpNewDownloads() throws {
+        let fixture = try makeFixture()
+        let services = makeServices(fixture)
+        XCTAssertEqual(services.installed, [])
+        try install("flux2-klein-4b-q8", in: fixture)
+        services.refreshInstalled()
+        XCTAssertEqual(services.installed.map(\.id), ["flux2-klein-4b-q8"])
+    }
+
+    func testAppearance() throws {
+        let services = makeServices(try makeFixture())
+        XCTAssertEqual(services.settings.appearance, .dark)
+        services.setAppearance(.light)
+        XCTAssertEqual(services.settings.appearance, .light)
+    }
+}

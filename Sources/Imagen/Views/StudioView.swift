@@ -5,15 +5,18 @@ import SwiftUI
 /// The one window: the sidebar (mode, profile, size, history) beside the canvas and the prompt bar (Create) or the
 /// edit toolbar (Edit). An image dropped on the canvas opens for editing.
 struct StudioView: View {
+    let services: AppServices
     @Bindable var state: StudioState
-    let catalog: ModelCatalog
-    let store: ModelStore
-    private let tier = MemoryTier.tier(forPhysicalMemory: SystemMemoryProbe().physicalMemory)
     @FocusState private var focus: EditFocus?
+
+    init(services: AppServices) {
+        self.services = services
+        state = services.studio
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarView(state: state)
+            SidebarView(state: state, tier: services.tier)
                 .frame(width: 232)
             Rectangle()
                 .fill(LadaGlass.Colors.border)
@@ -31,7 +34,8 @@ struct StudioView: View {
                     PromptBar(state: state)
                 } else if state.source != nil, state.editResult == nil {
                     EditToolbar(state: state,
-                                instructNote: StudioState.instructNote(profile: state.profile, tier: tier, catalog: catalog),
+                                instructNote: StudioState.instructNote(profile: state.profile, tier: services.tier,
+                                                                         catalog: services.catalog),
                                 focus: $focus)
                 }
             }
@@ -39,11 +43,12 @@ struct StudioView: View {
         }
         .lgBackdrop()
         .lgCompact()
-        .preferredColorScheme(.dark)
         .sheet(item: consent) { variant in
             DownloadConsentSheet(variant: variant, bytes: bytesToDownload(variant)) { state.answerConsent($0) }
         }
         .task { await state.refreshHistory() }
+        // A finished job may have downloaded a model: Settings and About list it.
+        .onChange(of: state.isRunning) { _, running in if !running { services.refreshInstalled() } }
     }
 
     /// Closing the sheet any other way than its buttons counts as "Not now".
@@ -53,7 +58,7 @@ struct StudioView: View {
 
     /// What is still missing: components shared with an installed variant aren't downloaded again.
     private func bytesToDownload(_ variant: ModelVariant) -> Int64 {
-        max(0, catalog.downloadSize(of: variant) - store.installedSize(variant, in: catalog))
+        max(0, services.catalog.downloadSize(of: variant) - services.store.installedSize(variant, in: services.catalog))
     }
 }
 

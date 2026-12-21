@@ -60,6 +60,34 @@ public extension StudioState {
         String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(bytes) / unit)
     }
 
+    /// A size on disk in GB as Finder counts them (decimal), with one decimal: "7.8 GB".
+    static func diskSize(_ bytes: Int64) -> String {
+        "\(gigabytes(bytes, unit: gigabyte)) GB"
+    }
+
+    /// This Mac's memory in whole GB as macOS counts it (binary) and its tier: "Mac memory: 64 GB (Extra large tier)".
+    static func memoryLine(physicalMemory: UInt64) -> String {
+        let wholeGB = Int((Double(physicalMemory) / gib).rounded())
+        let tier = MemoryTier.tier(forPhysicalMemory: physicalMemory)
+        return "Mac memory: \(wholeGB) GB (\(tier == .unsupported ? "not supported" : "\(tier.displayName) tier"))"
+    }
+
+    /// The question before a model is deleted.
+    static func deleteQuestion(_ modelName: String) -> String {
+        "Delete \(modelName)? It will download again the next time it's needed."
+    }
+
+    /// The user-facing text for a setting that couldn't change.
+    static func message(for error: SettingsError) -> String {
+        switch error {
+        case .notWritable: return "Choose a folder imagen can write to. The setting wasn't changed."
+        case .jobRunning: return "Wait until the image is finished, or cancel it, and try again."
+        case .setByEnvironment: return "The models folder is set by IMAGEN_MODELS_ROOT and can't be changed here."
+        case .tierNotLower: return "Only a tier lower than this Mac's own can be chosen."
+        case .deleteFailed: return "The model couldn't be deleted. Check the models folder's permissions."
+        }
+    }
+
     /// The accessibility value of a progress bar: "40 percent".
     static func percentText(_ fraction: Double) -> String {
         "\(Int((min(max(fraction, 0), 1) * 100).rounded())) percent"
@@ -109,6 +137,19 @@ public extension AspectRatio {
         case .square: return "Square"
         case .landscape: return "Landscape"
         case .portrait: return "Portrait"
+        }
+    }
+}
+
+public extension MemoryTier {
+    /// The tier's name as the sidebar and Settings show it.
+    var displayName: String {
+        switch self {
+        case .unsupported: return "Not supported"
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        case .xlarge: return "Extra large"
         }
     }
 }

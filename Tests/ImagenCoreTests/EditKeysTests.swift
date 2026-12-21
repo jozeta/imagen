@@ -80,6 +80,13 @@ final class EditKeysTests: XCTestCase {
 
     func testUndoIsDisabledWithNothingToUndo() {
         XCTAssertEqual(undo(strokes: false), UndoCommand(action: .undoText, title: "Undo", isEnabled: false))
-        XCTAssertFalse(undo(field: true).isEnabled)
+        XCTAssertFalse(undo(window: false).isEnabled, "no responder that can undo")
+    }
+
+    func testUndoStaysEnabledInAFocusedField() {
+        // The field's undo manager can report "nothing to undo" one event behind the typing, so a focused field keeps
+        // Undo enabled and lets the field decide.
+        XCTAssertEqual(undo(field: true), UndoCommand(action: .undoText, title: "Undo", isEnabled: true))
+        XCTAssertTrue(undo(window: false, field: true).isEnabled)
     }
 }

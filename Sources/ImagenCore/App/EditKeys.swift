@@ -84,13 +84,15 @@ public enum EditKeys {
     }
 
     /// The Undo item: "Undo Brush Stroke" when ⌘Z would undo a stroke in the studio window (the key window, with
-    /// strokes to undo), otherwise the usual undo, enabled only when the focused field or window can undo.
+    /// strokes to undo), otherwise the usual undo. That is always enabled in a focused text field (its undo manager can
+    /// report "nothing to undo" one event behind the typing, so the field decides), and elsewhere only when the focused
+    /// responder can undo.
     public static func undo(_ state: UndoState) -> UndoCommand {
         if state.inStudioWindow, state.hasStrokes,
            action(for: .undo, fieldFocused: state.fieldFocused, mode: state.mode, editTask: state.editTask,
                   isRunning: state.isRunning) == .undoStroke {
             return UndoCommand(action: .undoStroke, title: "Undo Brush Stroke", isEnabled: true)
         }
-        return UndoCommand(action: .undoText, title: "Undo", isEnabled: state.canUndoText)
+        return UndoCommand(action: .undoText, title: "Undo", isEnabled: state.fieldFocused || state.canUndoText)
     }
 }

@@ -54,6 +54,11 @@ public struct ModelStore: Sendable {
         return !components.isEmpty && components.allSatisfy(isInstalled)
     }
 
+    /// The catalog's variants that are fully installed, in catalog order.
+    public func installedVariants(in catalog: ModelCatalog) -> [ModelVariant] {
+        catalog.variants.filter { isInstalled($0, in: catalog) }
+    }
+
     /// Bytes on disk of the variant's installed components (shared components count in full).
     public func installedSize(_ variant: ModelVariant, in catalog: ModelCatalog) -> Int64 {
         catalog.components(of: variant).filter(isInstalled).flatMap(\.files).reduce(0) { $0 + $1.size }
@@ -73,10 +78,25 @@ public struct ModelStore: Sendable {
     }
 
     /// Whether `url` lies strictly inside `root`, after resolving `.` and `..` (symbolic links are not resolved).
+    /// Resolved by the path's text alone: Foundation's standardizing also drops a leading `/private`, but only from
+    /// paths that exist, which would make a folder not made yet look outside a root under `/private`.
     static func isContained(_ url: URL, in root: URL) -> Bool {
-        let rootParts = root.standardizedFileURL.pathComponents
-        let parts = url.standardizedFileURL.pathComponents
+        let rootParts = lexicalComponents(root)
+        let parts = lexicalComponents(url)
         return parts.count > rootParts.count && Array(parts.prefix(rootParts.count)) == rootParts
+    }
+
+    /// The absolute path's components with `.` removed and `..` applied (never above `/`).
+    private static func lexicalComponents(_ url: URL) -> [String] {
+        var parts: [String] = []
+        for part in url.absoluteURL.pathComponents {
+            switch part {
+            case ".": continue
+            case "..": if parts.count > 1 { parts.removeLast() }
+            default: parts.append(part)
+            }
+        }
+        return parts
     }
 
     /// The size of a regular file (symbolic links are not followed), or nil.

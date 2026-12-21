@@ -74,6 +74,10 @@ pinned versions whose checksums are verified. No telemetry, no account.
     <td><img src="docs/screenshots/create.png" alt="The Create screen" width="400"><br>Create: pick a profile and a size, then describe the image</td>
     <td><img src="docs/screenshots/edit.png" alt="The Edit screen with a photo open" width="400"><br>Edit: brush over a part to replace or remove it, or describe a change</td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/settings.png" alt="The Settings window" width="400"><br>Settings: folders, theme, models on disk and this Mac's memory tier</td>
+    <td><img src="docs/screenshots/about.png" alt="The About window" width="300"><br>About: the version and the licences of the app and its models</td>
+  </tr>
 </table>
 
 ## Installation
@@ -92,14 +96,22 @@ is not needed. The first build takes a few minutes. Images are generated on this
 
 ## Configuration
 
-Planned settings (none exist yet):
+Settings (Command-comma):
 
 | Setting | Default | What it does |
 |---|---|---|
-| Output folder | `~/Pictures/imagen` | where finished images are saved |
-| Model folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept |
-| Appearance | Dark | dark or light theme |
-| Models on disk | | lists downloaded models with their sizes, and deletes them |
+| Output folder | `~/Pictures/imagen` | where finished images are saved (the next image uses a new folder) |
+| Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used; nothing is moved. Can't change while an image is being made |
+| Appearance | Dark | the dark or light theme, switched at once |
+| Models on disk | | the downloaded models with their sizes; Delete removes one after asking (parts another model shares stay). Not while an image is being made |
+| This Mac | | "Mac memory: 64 GB (Extra large tier)": the memory tier decides the model and image sizes |
+| Work as a smaller Mac | Off | hidden: shows when Option is held as Settings opens, or while it is on. Uses a lower tier's model and sizes, for testing |
+
+A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
+`IMAGEN_MODELS_ROOT` (an environment variable, for testing and development) names the models folder and wins over the
+setting.
+
+`imagen --version` (or `swift run Imagen --version`) prints the version and quits.
 
 ## How to
 
@@ -119,6 +131,12 @@ full size.
 
 **Edit by instruction.** Choose Instruct and describe the change ("make it night"); no brush is needed. The whole
 image is changed at the size the note under the text says (about 1 to 2.4 megapixels, depending on the Mac's memory).
+
+**Manage models.** Open Settings (Command-comma). Models on disk lists each downloaded model with its size; Delete
+removes it after asking. It downloads again, after asking, the next time it's needed.
+
+**See the version and licences.** Choose imagen > About imagen: the version, that images are for non-commercial use,
+and the licence of imagen (MIT) and of each installed model, with a link to it.
 
 **After an edit.** "Keep editing this" makes the result the image to edit, with a fresh mask; "Back to the
 original" returns to the image and mask you started from. Every result is saved in `~/Pictures/imagen`.
