@@ -1,6 +1,11 @@
 import Accelerate
 import CoreGraphics
 
+public enum CompositeError: Error, Equatable {
+    /// The patch could not be blended into the original.
+    case failed
+}
+
 /// Picks the region to send to the model and blends the model's patch back into the full-resolution original.
 public enum Compositor {
     /// Smallest crop side; where the image itself is smaller than this on a side, that side is the whole image.
@@ -46,17 +51,21 @@ public enum Compositor {
 
     /// Blends `patch` (scaled to `crop` if it has another size) into `original` where `mask` is set, with a soft edge.
     /// Works in 8-bit RGBA sRGB and writes only pixels whose feathered mask is above zero, which lie within `featherPixels`
-    /// of the mask, so every other pixel is byte-identical to the original.
-    public static func blend(original: CGImage, patch: CGImage, at crop: CGRect, mask: CGImage, featherPixels: CGFloat) -> CGImage {
+    /// of the mask, so every other pixel is byte-identical to the original. Throws `CompositeError.failed` when nothing can be
+    /// blended (the crop lies outside the image, or a bitmap cannot be drawn) rather than returning the original unchanged.
+    public static func blend(original: CGImage, patch: CGImage, at crop: CGRect, mask: CGImage,
+                             featherPixels: CGFloat) throws -> CGImage {
         let width = original.width, height = original.height
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let area = crop.integral.intersection(bounds)
         let cropWidth = Int(area.width), cropHeight = Int(area.height)
-        guard cropWidth > 0, cropHeight > 0, var output = rgbaBuffer(of: original, width: width, height: height) else { return original }
+        guard cropWidth > 0, cropHeight > 0, var output = rgbaBuffer(of: original, width: width, height: height) else {
+            throw CompositeError.failed
+        }
         let feather = max(0, Int(featherPixels.rounded(.up)))
         let alpha = featheredMask(mask, area: area, feather: feather)
         let patchPixels = rgbaBuffer(of: patch, width: cropWidth, height: cropHeight)
-        guard let alpha, let patchPixels else { return original }
+        guard let alpha, let patchPixels else { throw CompositeError.failed }
         let stride = width * 4
         let originX = Int(area.minX), originY = Int(area.minY)
         output.withUnsafeMutableBytes { out in
@@ -76,7 +85,8 @@ public enum Compositor {
                 }
             }
         }
-        return image(from: output, width: width, height: height) ?? original
+        guard let result = image(from: output, width: width, height: height) else { throw CompositeError.failed }
+        return result
     }
 
     // MARK: - Helpers

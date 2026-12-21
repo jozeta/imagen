@@ -1,0 +1,88 @@
+import Foundation
+import XCTest
+@testable import ImagenCore
+
+final class HistoryStoreTests: XCTestCase {
+    private func item(_ seconds: TimeInterval, prompt: String = "a cat") -> HistoryItem {
+        HistoryItem(id: UUID(), file: URL(fileURLWithPath: "/tmp/imagen-\(seconds).png"),
+                    date: Date(timeIntervalSince1970: 1_800_000_000 + seconds), task: .create, profile: .photo,
+                    prompt: prompt, variantID: "flux2-klein-4b-bf16", seed: 42, width: 1024, height: 1024)
+    }
+
+    private func historyFile() throws -> URL {
+        try DownloadFixtures.temporaryRoot(self).appendingPathComponent("history.json")
+    }
+
+    func testStartsEmptyWithoutAFile() async throws {
+        let store = HistoryStore(file: try historyFile())
+        let all = await store.all()
+        XCTAssertEqual(all, [])
+    }
+
+    func testNewestFirst() async throws {
+        let store = HistoryStore(file: try historyFile())
+        let old = item(1), new = item(2), middle = item(1.5)
+        try await store.add(old)
+        try await store.add(new)
+        try await store.add(middle)
+        let all = await store.all()
+        XCTAssertEqual(all.map(\.id), [new.id, middle.id, old.id])
+    }
+
+    func testKeepsTheNewest500() async throws {
+        let store = HistoryStore(file: try historyFile())
+        let items = (0..<505).map { item(TimeInterval($0)) }
+        for entry in items { try await store.add(entry) }
+        let all = await store.all()
+        XCTAssertEqual(all.count, 500)
+        XCTAssertEqual(all.first?.id, items.last?.id)
+        XCTAssertEqual(all.last?.id, items[5].id)
+    }
+
+    func testSurvivesReloadFromDisk() async throws {
+        let file = try historyFile()
+        let first = item(1), second = item(2, prompt: "a dog")
+        do {
+            let store = HistoryStore(file: file)
+            try await store.add(first)
+            try await store.add(second)
+        }
+        let reloaded = HistoryStore(file: file)
+        let all = await reloaded.all()
+        XCTAssertEqual(all, [second, first])
+    }
+
+    func testRemoveByID() async throws {
+        let file = try historyFile()
+        let store = HistoryStore(file: file)
+        let keep = item(1), drop = item(2)
+        try await store.add(keep)
+        try await store.add(drop)
+        try await store.remove(id: drop.id)
+        let all = await store.all()
+        XCTAssertEqual(all, [keep])
+        let reloaded = await HistoryStore(file: file).all()
+        XCTAssertEqual(reloaded, [keep])
+        try await store.remove(id: UUID()) // an unknown id is not an error
+    }
+
+    func testCorruptFileIsMovedAsideAndHistoryStartsEmpty() async throws {
+        let file = try historyFile()
+        let folder = file.deletingLastPathComponent()
+        try Data("{ not json".utf8).write(to: file)
+
+        let store = HistoryStore(file: file)
+        let all = await store.all()
+        XCTAssertEqual(all, [])
+
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        let aside = try XCTUnwrap(names.first { $0.hasPrefix("history.corrupt-") && $0.hasSuffix(".json") })
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(aside)), Data("{ not json".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+
+        let fresh = item(3)
+        try await store.add(fresh)
+        let reloaded = await HistoryStore(file: file).all()
+        XCTAssertEqual(reloaded, [fresh])
+    }
+}

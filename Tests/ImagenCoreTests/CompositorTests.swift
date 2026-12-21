@@ -86,7 +86,7 @@ final class CompositorTests: XCTestCase {
         let bounds = try XCTUnwrap(Mask.bounds(of: mask))
         let crop = Compositor.cropRect(maskBounds: bounds, imageSize: CGSize(width: width, height: height))
         let patch = solid(Int(crop.width), Int(crop.height), red: 200, green: 100, blue: 50)
-        let out = Compositor.blend(original: original, patch: patch, at: crop, mask: mask, featherPixels: 8)
+        let out = try Compositor.blend(original: original, patch: patch, at: crop, mask: mask, featherPixels: 8)
         XCTAssertEqual(out.width, 6000)
         XCTAssertEqual(out.height, 4000)
         XCTAssertEqual(pixel(out, 100, 100), pixel(original, 100, 100))
@@ -101,8 +101,20 @@ final class CompositorTests: XCTestCase {
         let mask = try Mask.render([stroke], size: CGSize(width: 400, height: 300))
         let crop = Compositor.cropRect(maskBounds: try XCTUnwrap(Mask.bounds(of: mask)), imageSize: CGSize(width: 400, height: 300))
         let patch = solid(128, 128, red: 255, green: 255, blue: 255)
-        let out = Compositor.blend(original: original, patch: patch, at: crop, mask: mask, featherPixels: 6)
+        let out = try Compositor.blend(original: original, patch: patch, at: crop, mask: mask, featherPixels: 6)
         XCTAssertEqual(pixel(out, 200, 150), [255, 255, 255, 255])
         XCTAssertEqual(pixel(out, 5, 5), [0, 0, 0, 255])
+    }
+
+    func testBlendThrowsInsteadOfReturningTheOriginalUnchanged() throws {
+        let original = solid(400, 300, red: 0, green: 0, blue: 0)
+        let stroke = BrushStroke(points: [CGPoint(x: 200, y: 150)], radius: 40, erases: false)
+        let mask = try Mask.render([stroke], size: CGSize(width: 400, height: 300))
+        let patch = solid(64, 64, red: 255, green: 255, blue: 255)
+        // A crop that lies outside the image leaves nothing to blend: a silent no-op edit must be an error.
+        XCTAssertThrowsError(try Compositor.blend(original: original, patch: patch, at: CGRect(x: 500, y: 500, width: 64, height: 64),
+                                                  mask: mask, featherPixels: 4)) { error in
+            XCTAssertEqual(error as? CompositeError, .failed)
+        }
     }
 }

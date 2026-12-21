@@ -1,0 +1,266 @@
+import CoreGraphics
+import Foundation
+
+/// What the user asked for. `source` and `strokes` are for edits (Replace and Remove need both, Instruct needs
+/// `source`); `aspect` is for Create. `seed` is random unless given (tests give one to be deterministic).
+public struct JobRequest: Sendable {
+    public var task: ImageTask
+    public var profile: Profile
+    public var prompt: String
+    public var aspect: AspectRatio
+    public var source: CGImage?
+    public var strokes: [BrushStroke]
+    public var seed: UInt64?
+
+    public init(task: ImageTask, profile: Profile, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
+                strokes: [BrushStroke] = [], seed: UInt64? = nil) {
+        self.task = task
+        self.profile = profile
+        self.prompt = prompt
+        self.aspect = aspect
+        self.source = source
+        self.strokes = strokes
+        self.seed = seed
+    }
+}
+
+/// What a running job reports, in order.
+public enum JobEvent: Sendable, Equatable {
+    /// The chosen variant isn't installed; `confirmDownload` is asked next.
+    case needsDownload(ModelVariant)
+    case downloading(Double)
+    /// The memory guard chose a smaller size or variant. Both plans are written `<variant id>@<side>`, e.g.
+    /// `flux2-klein-4b-q8@1024`; `from` is what the tier would have used.
+    case steppedDown(to: String, from: String) // swiftlint:disable:this identifier_name
+    case generating(Double)
+    case finished(URL)
+}
+
+public enum JobError: Error, Equatable {
+    case prompt(PromptError)
+    case selection(SelectionError)
+    case memory(neededBytes: Int64, availableBytes: Int64)
+    /// No size of this work was measured for this Mac's models, so the memory guard can't judge it.
+    case sizeUnavailable
+    case mask(MaskError)
+    /// An edit was asked for without an image to edit.
+    case missingSource
+    case downloadDeclined
+    case download(DownloadError)
+    case engine(String)
+    /// The model's patch could not be blended back into the image.
+    case composite
+    /// The image or the history could not be written.
+    case save(String)
+    case cancelled
+}
+
+/// Runs one job end to end: styled prompt → model selection → memory guard → download (after consent) → engine
+/// input (crop and scale for edits) → engine → blend back at full resolution → PNG → history.
+public actor JobRunner {
+    private let catalog: ModelCatalog
+    private let memory: MemoryProbe
+    private let forcedTier: MemoryTier?
+    private let downloader: ModelDownloader
+    private let store: ModelStore
+    private let engine: ImageEngine
+    private let outputFolder: URL
+    private let history: HistoryStore
+    private let confirmDownload: @Sendable (ModelVariant) async -> Bool
+
+    public init(catalog: ModelCatalog, memory: MemoryProbe, forcedTier: MemoryTier?, downloader: ModelDownloader,
+                store: ModelStore, engine: ImageEngine, outputFolder: URL, history: HistoryStore,
+                confirmDownload: @escaping @Sendable (ModelVariant) async -> Bool) {
+        self.catalog = catalog
+        self.memory = memory
+        self.forcedTier = forcedTier
+        self.downloader = downloader
+        self.store = store
+        self.engine = engine
+        self.outputFolder = outputFolder
+        self.history = history
+        self.confirmDownload = confirmDownload
+    }
+
+    /// Returns the saved PNG. Cancelling the calling Task throws `JobError.cancelled` and writes nothing.
+    /// Every failure is a `JobError`.
+    public func run(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+        do {
+            return try await perform(request, events: events)
+        } catch let error as JobError {
+            throw error
+        } catch is CancellationError {
+            throw JobError.cancelled
+        } catch let error as PromptError {
+            throw JobError.prompt(error)
+        } catch let error as SelectionError {
+            throw JobError.selection(error)
+        } catch let error as MaskError {
+            throw JobError.mask(error)
+        } catch is CompositeError {
+            throw JobError.composite
+        }
+    }
+
+    private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> URL {
+        let prompt = try ProfilePreset.styledPrompt(request.prompt, profile: request.profile, task: request.task)
+        let edit = try EditInput(request)
+        let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), forced: forcedTier)
+        let selection = try ModelSelector.select(profile: request.profile, task: request.task, tier: tier, catalog: catalog)
+
+        let plan = try decide(selection, events: events)
+        try await install(plan.variant, events: events)
+
+        let seed = request.seed ?? UInt64.random(in: .min ... .max)
+        let work = try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side))
+        let engineRequest = EngineRequest(variant: plan.variant, modelDirectory: store.root, input: work.input,
+                                          prompt: prompt, width: work.width, height: work.height,
+                                          steps: plan.variant.defaultSteps, seed: seed)
+        let output = try await generate(engineRequest, events: events)
+        let image = try work.finish(output)
+
+        try Task.checkCancellation()
+        let url = try await save(image, request: request, variant: plan.variant, seed: seed)
+        events(.finished(url))
+        return url
+    }
+
+    /// Reads free memory right before deciding, so the decision reflects the moment the model would load.
+    private func decide(_ selection: Selection, events: @Sendable (JobEvent) -> Void) throws -> LoadPlan {
+        let available = Int64(clamping: memory.availableMemory())
+        switch MemoryGuard.decide(selection, availableBytes: available) {
+        case let .load(plan):
+            return plan
+        case let .steppedDown(plan, from):
+            events(.steppedDown(to: Self.label(plan), from: Self.label(from)))
+            return plan
+        case let .refuse(needed, available):
+            throw JobError.memory(neededBytes: needed, availableBytes: available)
+        case .unmeasured:
+            throw JobError.sizeUnavailable
+        }
+    }
+
+    private static func label(_ plan: LoadPlan) -> String {
+        "\(plan.variant.id)@\(plan.side)"
+    }
+
+    /// Asks before downloading a variant that isn't installed; a "no" makes no network request.
+    private func install(_ variant: ModelVariant, events: @escaping @Sendable (JobEvent) -> Void) async throws {
+        guard !store.isInstalled(variant, in: catalog) else { return }
+        events(.needsDownload(variant))
+        guard await confirmDownload(variant) else { throw JobError.downloadDeclined }
+        try Task.checkCancellation()
+        do {
+            try await downloader.download(variant, catalog: catalog) { events(.downloading($0)) }
+        } catch DownloadError.cancelled {
+            throw JobError.cancelled
+        } catch let error as DownloadError {
+            throw JobError.download(error)
+        }
+    }
+
+    private func generate(_ request: EngineRequest, events: @Sendable (JobEvent) -> Void) async throws -> CGImage {
+        do {
+            return try await engine.run(request) { events(.generating($0)) }
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw JobError.cancelled }
+            throw JobError.engine((error as? LocalizedError)?.errorDescription ?? String(describing: error))
+        }
+    }
+
+    private func save(_ image: CGImage, request: JobRequest, variant: ModelVariant, seed: UInt64) async throws -> URL {
+        let date = Date()
+        let metadata = [
+            "prompt": request.prompt, "profile": request.profile.rawValue, "task": request.task.rawValue,
+            "variant": variant.id, "seed": String(seed), "size": "\(image.width)x\(image.height)",
+        ]
+        do {
+            let url = try ImageExporter.savePNG(image, to: outputFolder, date: date, metadata: metadata)
+            try await history.add(HistoryItem(file: url, date: date, task: request.task, profile: request.profile,
+                                              prompt: request.prompt, variantID: variant.id, seed: seed,
+                                              width: image.width, height: image.height))
+            return url
+        } catch {
+            throw JobError.save(error.localizedDescription)
+        }
+    }
+}
+
+/// The image an edit starts from, and for Replace and Remove the mask over it.
+private struct EditInput {
+    let source: CGImage
+    let mask: CGImage?
+
+    /// Nil for Create. Checks the source and renders the mask before anything is downloaded or loaded.
+    init?(_ request: JobRequest) throws {
+        guard request.task != .create else { return nil }
+        guard let source = request.source else { throw JobError.missingSource }
+        self.source = source
+        mask = request.task == .instruct ? nil
+            : try Mask.render(request.strokes, size: CGSize(width: source.width, height: source.height))
+    }
+
+    /// Throws `CompositeError.failed` if the source or mask can't be cropped or scaled.
+    func engineWork(side: Int) throws -> EngineWork {
+        let imageSize = CGSize(width: source.width, height: source.height)
+        guard let mask else {
+            // Instruct: the whole image within a side² pixel budget; the result is saved at that size.
+            let size = Compositor.modelSize(for: imageSize, side: side)
+            guard let scaled = Scaler.rgba(source, size: size) else { throw CompositeError.failed }
+            return EngineWork(input: .instruct(image: scaled), size: size) { $0 }
+        }
+        // Replace and Remove: the crop around the mask at the model size; the patch is blended back at full size.
+        guard let bounds = Mask.bounds(of: mask) else { throw MaskError.empty }
+        let crop = Compositor.cropRect(maskBounds: bounds, imageSize: imageSize)
+        let size = Compositor.modelSize(for: crop.size, side: side)
+        guard let image = source.cropping(to: crop).flatMap({ Scaler.rgba($0, size: size) }),
+              let cropMask = mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {
+            throw CompositeError.failed
+        }
+        let feather = max(4, 0.02 * min(crop.width, crop.height))
+        return EngineWork(input: .inpaint(image: image, mask: cropMask), size: size) { [source] patch in
+            try Compositor.blend(original: source, patch: patch, at: crop, mask: mask, featherPixels: feather)
+        }
+    }
+}
+
+/// The engine's input and size, and what turns its output into the image to save.
+private struct EngineWork {
+    let input: EngineInput
+    let width: Int
+    let height: Int
+    let finish: (CGImage) throws -> CGImage
+
+    init(input: EngineInput, size: CGSize, finish: @escaping (CGImage) throws -> CGImage) {
+        self.input = input
+        width = Int(size.width)
+        height = Int(size.height)
+        self.finish = finish
+    }
+
+    static func create(_ size: (width: Int, height: Int)) -> EngineWork {
+        EngineWork(input: .text, size: CGSize(width: size.width, height: size.height)) { $0 }
+    }
+}
+
+/// Redraws images at another size with high-quality interpolation.
+private enum Scaler {
+    static func rgba(_ image: CGImage, size: CGSize) -> CGImage? {
+        let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        return draw(image, in: ctx, size: size)
+    }
+
+    static func grey(_ image: CGImage, size: CGSize) -> CGImage? {
+        draw(image, in: Mask.greyContext(width: Int(size.width), height: Int(size.height), data: nil), size: size)
+    }
+
+    private static func draw(_ image: CGImage, in ctx: CGContext?, size: CGSize) -> CGImage? {
+        guard let ctx else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(origin: .zero, size: size))
+        return ctx.makeImage()
+    }
+}

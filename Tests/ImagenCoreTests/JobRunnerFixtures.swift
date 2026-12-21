@@ -1,0 +1,147 @@
+import CoreGraphics
+import Foundation
+import XCTest
+@testable import ImagenCore
+
+/// Stands in for the model: returns a solid colour image of the requested size, waits until cancelled, or throws.
+actor FakeEngine: ImageEngine {
+    enum Mode {
+        case solid(red: CGFloat, green: CGFloat, blue: CGFloat)
+        case waitForCancel
+        case fail(FakeEngineError)
+    }
+
+    private let mode: Mode
+    private(set) var requests: [EngineRequest] = []
+
+    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0)) {
+        self.mode = mode
+    }
+
+    var started: Bool { !requests.isEmpty }
+
+    func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
+        requests.append(request)
+        progress(0.5)
+        switch mode {
+        case let .solid(red, green, blue):
+            progress(1)
+            return JobRunnerTests.solid(request.width, request.height, red: red, green: green, blue: blue)
+        case .waitForCancel:
+            try await Task.sleep(for: .seconds(30))
+            throw FakeEngineError.boom
+        case let .fail(error):
+            throw error
+        }
+    }
+}
+
+enum FakeEngineError: Error, Equatable {
+    case boom
+}
+
+struct FakeProbe: MemoryProbe {
+    var physicalMemory: UInt64
+    var available: UInt64
+
+    func availableMemory() -> UInt64 { available }
+}
+
+/// Records events and download confirmations from a job.
+final class Recorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storedEvents: [JobEvent] = []
+    private var storedConfirmations: [String] = []
+
+    var events: [JobEvent] { lock.withLock { storedEvents } }
+    var confirmations: [String] { lock.withLock { storedConfirmations } }
+
+    func record(_ event: JobEvent) { lock.withLock { storedEvents.append(event) } }
+    func confirm(_ variant: ModelVariant) { lock.withLock { storedConfirmations.append(variant.id) } }
+}
+
+extension JobRunnerTests {
+    static let gib: UInt64 = 1 << 30
+    static let variantIDs = ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"]
+
+    /// One small file per variant; every kind measured at every side, the peak growing with side² (bf16 the largest).
+    struct Fixture {
+        let catalog: ModelCatalog
+        let contents: [String: Data]
+        let store: ModelStore
+        let output: URL
+        let historyFile: URL
+    }
+
+    func makeFixture(peaks: Bool = true) throws -> Fixture {
+        let root = try DownloadFixtures.temporaryRoot(self)
+        var components: [ModelComponent] = []
+        var variants: [ModelVariant] = []
+        var contents: [String: Data] = [:]
+        for (index, id) in Self.variantIDs.enumerated() {
+            let data = DownloadFixtures.bytes(64 + index, seed: UInt8(index))
+            let name = "weights-\(index).bin"
+            contents[name] = data
+            components.append(DownloadFixtures.component("c-\(id)", installPath: "models/\(id)",
+                                                         files: [DownloadFixtures.file(name, content: data)]))
+            let factor = Int64(4000 + 2000 * index)
+            let measured = peaks ? WorkKind.allCases.flatMap { kind in
+                [512, 768, 1024, 1536, 2048].map { PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor) }
+            } : []
+            variants.append(ModelVariant(id: id, displayName: id, quantization: [.q4, .q8, .bf16][index], licence: "Apache-2.0",
+                                         licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: ["c-\(id)"],
+                                         peaks: measured, defaultSteps: 4, tasks: Set(ImageTask.allCases)))
+        }
+        return Fixture(catalog: try ModelCatalog(components: components, variants: variants), contents: contents,
+                       store: ModelStore(root: root.appendingPathComponent("Models")),
+                       output: root.appendingPathComponent("Output"), historyFile: root.appendingPathComponent("history.json"))
+    }
+
+    func install(_ id: String, in fixture: Fixture) throws {
+        let component = try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-\(id)" })
+        try DownloadFixtures.install(component, contents: component.files.map { fixture.contents[$0.path]! }, in: fixture.store)
+    }
+
+    func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
+                    probe: FakeProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
+                    recorder: Recorder = Recorder(), confirm: Bool = true) -> (JobRunner, HistoryStore) {
+        let history = HistoryStore(file: fixture.historyFile)
+        let downloader = ModelDownloader(store: fixture.store, session: StubProtocol.session()) { _ in Int64(1) << 40 }
+        let runner = JobRunner(catalog: fixture.catalog, memory: probe, forcedTier: nil, downloader: downloader,
+                               store: fixture.store, engine: engine, outputFolder: fixture.output, history: history) {
+            recorder.confirm($0)
+            return confirm
+        }
+        return (runner, history)
+    }
+
+    static func solid(_ width: Int, _ height: Int, red: CGFloat, green: CGFloat, blue: CGFloat) -> CGImage {
+        let ctx = ImageFixtures.rgbContext(width: width, height: height)
+        ctx.setFillColor(red: red, green: green, blue: blue, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx.makeImage()!
+    }
+
+    func pixel(_ image: CGImage, _ col: Int, _ row: Int) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: -col, y: -(image.height - 1 - row), width: image.width, height: image.height))
+        return bytes
+    }
+
+    func outputFiles(_ fixture: Fixture) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: fixture.output.path)) ?? []
+    }
+
+    func assertJobError(_ expected: JobError, file: StaticString = #filePath, line: UInt = #line,
+                        _ body: () async throws -> URL) async {
+        do {
+            let url = try await body()
+            XCTFail("Expected \(expected), got \(url)", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? JobError, expected, file: file, line: line)
+        }
+    }
+}
