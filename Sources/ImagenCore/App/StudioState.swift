@@ -375,10 +375,10 @@ public extension StudioState {
             phase = .done(url)
             history = [HistoryItem(file: url, date: Date(), task: .create, style: style, prompt: prompt,
                                    variantID: "", seed: 0, width: 0, height: 0)]
-        case let .styles(url, prompt):
+        case let .styles(url, prompt, chosen):
             mode = .create
             // Not reported: a screenshot doesn't change the user's saved choice.
-            restoreStyle(.darkAntihero)
+            restoreStyle(chosen)
             self.prompt = prompt
             shownPrompt = prompt
             phase = url.map { .done($0) } ?? .idle

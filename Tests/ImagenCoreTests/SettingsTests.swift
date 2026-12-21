@@ -4,11 +4,19 @@ import XCTest
 
 @MainActor
 final class SettingsTests: XCTestCase {
+    private var suiteNames: [ObjectIdentifier: String] = [:]
+
     private func defaults() -> UserDefaults {
         let name = "imagen-settings-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
+        suiteNames[ObjectIdentifier(defaults)] = name
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
         return defaults
+    }
+
+    /// Settings over `store`, reading saved-only values (the earlier tier) from the store's own domain.
+    private func settings(_ store: UserDefaults) -> AppSettings {
+        AppSettings(defaults: store, savedDomain: suiteNames[ObjectIdentifier(store)]!)
     }
 
     private func folder(_ name: String = "folder") throws -> URL {
@@ -72,29 +80,42 @@ final class SettingsTests: XCTestCase {
     func testAnEarlierForcedTierIsReadOnceAndRemoved() {
         let store = defaults()
         store.set("small", forKey: "forcedTier")
-        XCTAssertEqual(AppSettings(defaults: store).chosenTier, .small)
+        XCTAssertEqual(settings(store).chosenTier, .small)
         XCTAssertEqual(store.string(forKey: "tier"), "small")
         XCTAssertNil(store.object(forKey: "forcedTier"), "the old key is gone")
 
-        var settings = AppSettings(defaults: store)
-        settings.chosenTier = nil
-        XCTAssertNil(AppSettings(defaults: store).chosenTier, "the old value doesn't come back")
+        var chosen = settings(store)
+        chosen.chosenTier = nil
+        XCTAssertNil(settings(store).chosenTier, "the old value doesn't come back")
     }
 
     func testTheNewKeyWinsOverAnEarlierForcedTier() {
         let store = defaults()
         store.set("large", forKey: "tier")
         store.set("small", forKey: "forcedTier")
-        XCTAssertEqual(AppSettings(defaults: store).chosenTier, .large)
+        XCTAssertEqual(settings(store).chosenTier, .large)
         XCTAssertNil(store.object(forKey: "forcedTier"))
     }
 
     func testAnUnreadableForcedTierIsDroppedWithoutBecomingTheTier() {
         let store = defaults()
         store.set("unsupported", forKey: "forcedTier")
-        XCTAssertNil(AppSettings(defaults: store).chosenTier)
+        XCTAssertNil(settings(store).chosenTier)
         XCTAssertNil(store.object(forKey: "forcedTier"))
         XCTAssertNil(store.object(forKey: "tier"))
+    }
+
+    /// A `-forcedTier large` launch argument (or any value not saved in the app's own domain) is never saved as the tier.
+    func testAForcedTierThatIsNotSavedIsIgnored() {
+        let store = defaults()
+        // The registration domain is process-wide: put it back so other tests don't see the value.
+        let registration = UserDefaults.registrationDomain
+        let registered = UserDefaults.standard.volatileDomain(forName: registration)
+        addTeardownBlock { UserDefaults.standard.setVolatileDomain(registered, forName: registration) }
+        store.register(defaults: ["forcedTier": "large"])
+        XCTAssertEqual(store.string(forKey: "forcedTier"), "large", "visible through the defaults, like an argument")
+        XCTAssertNil(settings(store).chosenTier)
+        XCTAssertNil(store.object(forKey: "tier"), "nothing saved")
     }
 
     func testTierChoicesAreAutomaticAndEveryTier() {

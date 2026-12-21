@@ -42,7 +42,9 @@ IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end throu
 
 README screenshots (debug builds only; release builds don't contain it): `IMAGEN_SCREENSHOT_STATE` = `edit-mask`,
 `edit-empty`, `consent`, `done` or `styles` opens the window in that state without starting a job (`ScreenshotScene`), with
-`IMAGEN_SCREENSHOT_IMAGE` and `IMAGEN_SCREENSHOT_PROMPT`; capture only the app window (`screencapture -o -l <id>`).
+`IMAGEN_SCREENSHOT_IMAGE`, `IMAGEN_SCREENSHOT_PROMPT` and `IMAGEN_SCREENSHOT_STYLE`; capture only the app window
+(`screencapture -o -l <id>`). Set the tier with `IMAGEN_FORCED_TIER`, never a `-forcedTier`/`-tier` launch argument, and
+don't let a screenshot instance save settings or a moved window frame into the owner's defaults.
 
 Swift tools 6.0 (Xcode 16+); all targets build in Swift 5 language mode. `swift build` compiles MLX's
 Metal shaders too (`.build/out/Products/<Config>/mlx-swift_Cmlx.bundle`, which a packaged `.app` must

@@ -33,7 +33,7 @@ model files, no sampler settings, no account.
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/styles.png" alt="The Style menu open, listing its sections Photo, Painting &amp; drawing, Cartoon &amp; anime, Comic, 3D &amp; game, Design and Text, with 90s dark antihero chosen"><br>The Style menu: 38 styles in seven sections, here with 90s dark antihero chosen</td>
+    <td width="50%"><img src="docs/screenshots/styles.png" alt="The Style menu open, listing all its sections and styles, from Photo (Standard, Portrait, …) to Text (Text, Clean typography, Neon sign, … Poster), with Poster chosen"><br>The Style menu: 38 styles in seven sections, from Photo to Text (here with Poster chosen)</td>
     <td width="50%"><img src="docs/screenshots/edit-empty.png" alt="Edit with no image open: “Open an image to edit it”, a drop hint and an Open an image button"><br>Edit with no image yet: open one with the button, Command-O or by dropping it on the canvas</td>
   </tr>
 </table>
@@ -312,7 +312,7 @@ shows only the state's own image:
 | `edit-empty` | Edit with no image open |
 | `consent` | Generate Image with a description, and the download question for the model this Mac would download (use an empty `IMAGEN_MODELS_ROOT` to see the full size) |
 | `done` | Generate Image showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
-| `styles` | Generate Image with the 90s dark antihero style, showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
+| `styles` | Generate Image with the style `IMAGEN_SCREENSHOT_STYLE` names (a style's key such as `poster`; default the 90s dark antihero style), showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
 `IMAGEN_SCREENSHOT_PROMPT` sets the description. For example:
 

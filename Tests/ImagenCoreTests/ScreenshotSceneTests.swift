@@ -51,10 +51,18 @@ final class ScreenshotSceneTests: XCTestCase {
                        .done(image: URL(fileURLWithPath: image), prompt: "a lighthouse"))
         XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "edit-empty"]), .editEmpty)
         XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles"]),
-                       .styles(image: nil, prompt: "a black dog sitting on a city street at night"))
+                       .styles(image: nil, prompt: "a black dog sitting on a city street at night", style: .darkAntihero))
         XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles",
                                                           "IMAGEN_SCREENSHOT_IMAGE": image]),
-                       .styles(image: URL(fileURLWithPath: image), prompt: "a black dog sitting on a city street at night"))
+                       .styles(image: URL(fileURLWithPath: image), prompt: "a black dog sitting on a city street at night",
+                               style: .darkAntihero))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles",
+                                                          "IMAGEN_SCREENSHOT_STYLE": "poster"]),
+                       .styles(image: nil, prompt: "a black dog sitting on a city street at night", style: .poster))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles",
+                                                          "IMAGEN_SCREENSHOT_STYLE": "spiderman"]),
+                       .styles(image: nil, prompt: "a black dog sitting on a city street at night", style: .darkAntihero),
+                       "a style that can't be read is the scene's own")
     }
 
     // MARK: - Staging the studio
@@ -153,7 +161,7 @@ final class ScreenshotSceneTests: XCTestCase {
         let state = try await studio(fake)
         let image = try png()
 
-        try await state.stage(.styles(image: image, prompt: "a black dog"), consentVariant: nil)
+        try await state.stage(.styles(image: image, prompt: "a black dog", style: .darkAntihero), consentVariant: nil)
 
         XCTAssertEqual(state.mode, .create)
         XCTAssertEqual(state.style, .darkAntihero)
@@ -162,7 +170,8 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertEqual(state.history.map(\.style), [.darkAntihero])
         XCTAssertEqual(fake.count, 0)
 
-        try await state.stage(.styles(image: nil, prompt: "a black dog"), consentVariant: nil)
+        try await state.stage(.styles(image: nil, prompt: "a black dog", style: .standard), consentVariant: nil)
+        XCTAssertEqual(state.style, .standard)
         XCTAssertEqual(state.phase, .idle)
         XCTAssertEqual(state.history, [])
     }

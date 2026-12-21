@@ -20,16 +20,21 @@ public struct AppSettings {
         static func legacyStyle(_ profile: String) -> String { "style.\(profile)" }
     }
 
+    /// The app's own defaults domain: the bundle identifier, or the executable's name when unbundled (`swift run`).
+    public static var appDomain: String { Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName }
+
     /// Names another models folder (for tests and development); wins over the setting.
     public static let modelsRootVariable = "IMAGEN_MODELS_ROOT"
 
     private let defaults: UserDefaults
 
-    public init(defaults: UserDefaults = .standard) {
+    /// `savedDomain` is the domain `defaults` saves to (the app's own; a test's suite name): the earlier tier is read
+    /// only from there.
+    public init(defaults: UserDefaults = .standard, savedDomain: String = AppSettings.appDomain) {
         self.defaults = defaults
-        // One-time move of an earlier choice to the new key (which also stops `-forcedTier` launch arguments from
-        // counting: the old key is never read again).
-        if let old = defaults.string(forKey: Key.earlierTier) {
+        // One-time move of an earlier saved choice to the new key. Only the saved value counts: `defaults` also sees
+        // launch arguments, and a `-forcedTier` argument must never become a saved tier.
+        if let old = defaults.persistentDomain(forName: savedDomain)?[Key.earlierTier] as? String {
             if defaults.object(forKey: Key.chosenTier) == nil, MemoryTier(rawValue: old).map({ $0 != .unsupported }) == true {
                 defaults.set(old, forKey: Key.chosenTier)
             }

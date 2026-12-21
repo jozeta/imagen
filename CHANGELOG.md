@@ -15,6 +15,7 @@ All notable changes to imagen are listed here, newest first.
 - A finished model check gives way at once to the image's next step instead of showing "Checking models…" through
   the model load. A model file that failed its check counts in full in the download question.
 - Settings says the models folder and model deletes are locked while models are being checked, too.
+- A `-forcedTier` launch argument is no longer saved as the Tier setting; only an earlier saved choice is moved over.
 - An image is kept when the history can't be written: a note under it says where it was saved (and, when the
   history file can't be read or replaced, names that file) instead of the job failing.
 - Model files are checked against SHA-256 when downloaded and when a models folder is first used (a folder chosen in
