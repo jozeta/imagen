@@ -26,10 +26,11 @@ public enum MemoryGuard {
     private static let sides = [2048, 1536, 1024, 768, 512]
 
     /// A plan fits when its measured peak plus `headroomBytes` (the spike saw peaks vary ~1 GB with the input)
-    /// is at most `availableBytes`. A size without a measured peak counts as not fitting.
-    public static func decide(_ selection: Selection, availableBytes: Int64,
-                              headroomBytes: Int64 = Int64(3) << 30) -> MemoryDecision {
-        let candidateSides = [selection.maxSide] + sides.filter { $0 < selection.maxSide }
+    /// is at most `availableBytes`. A size without a measured peak, or one the work can't use (`allows`, e.g. an
+    /// Extend layout that would be too thin there), counts as not fitting.
+    public static func decide(_ selection: Selection, availableBytes: Int64, headroomBytes: Int64 = Int64(3) << 30,
+                              allows: (Int) -> Bool = { _ in true }) -> MemoryDecision {
+        let candidateSides = ([selection.maxSide] + sides.filter { $0 < selection.maxSide }).filter(allows)
         let first = LoadPlan(variant: selection.preferred, side: selection.maxSide)
         // The preferred variant's largest measured side: stepping down to it is not for memory.
         let largest = candidateSides.first { selection.preferred.peak(kind: selection.kind, side: $0) != nil }

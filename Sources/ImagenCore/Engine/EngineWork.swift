@@ -21,7 +21,7 @@ struct EditInput {
         instructOnCrop = request.task == .remove && request.workKind == .instruct
         switch request.task {
         case .extend:
-            guard let layout = request.layout else { throw JobError.layoutUnavailable(.alreadyThatShape) }
+            guard let layout = request.layout else { throw JobError.layoutUnavailable(nil, .alreadyThatShape) }
             self.layout = layout
             mask = nil
         case .instruct:
@@ -30,6 +30,17 @@ struct EditInput {
         case .create, .replace, .remove:
             layout = nil
             mask = try Mask.render(request.strokes, size: CGSize(width: source.width, height: source.height))
+        }
+    }
+
+    /// Extend: throws `JobError.layoutUnavailable` when the layout can't be planned at a side (nil for other edits).
+    var layoutCheck: (@Sendable (Int) throws -> Void)? {
+        guard let layout else { return nil }
+        let size = CGSize(width: source.width, height: source.height)
+        return { side in
+            if case let .failure(reason) = ExtendGeometry.plan(source: size, layout: layout, side: side) {
+                throw JobError.layoutUnavailable(layout, reason)
+            }
         }
     }
 
@@ -71,7 +82,7 @@ struct EditInput {
         let geometry: ExtendGeometry
         switch ExtendGeometry.plan(source: CGSize(width: source.width, height: source.height), layout: layout, side: side) {
         case let .success(planned): geometry = planned
-        case let .failure(reason): throw JobError.layoutUnavailable(reason)
+        case let .failure(reason): throw JobError.layoutUnavailable(layout, reason)
         }
         let rect = geometry.workSourceRect
         guard let pixels = Compositor.rgbaBuffer(of: source, width: Int(rect.width), height: Int(rect.height)),

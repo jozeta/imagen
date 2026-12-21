@@ -88,8 +88,8 @@ public enum JobError: Error, Equatable {
     case engine(String)
     /// The model's patch could not be blended back into the image.
     case composite
-    /// The Extend layout can't be used on this image at the size the job can work at (also when none was given).
-    case layoutUnavailable(ExtendUnavailable)
+    /// The Extend layout can't be used on this image at any size the job could work at (layout nil: none was given).
+    case layoutUnavailable(ExtendLayout?, ExtendUnavailable)
     /// The image could not be written.
     case save(String)
     case cancelled
@@ -194,7 +194,8 @@ public actor JobRunner {
         let references = try await Self.offActor { referenced.map { ReferenceScaling.scaled($0) } }
         try await checkLimits(request, references: references)
         let edit = try await Self.offActor { try EditInput(request) }
-        let plan = try await choosePlan(style: request.style, task: request.task, kind: request.workKind, events: events)
+        let plan = try await choosePlan(style: request.style, task: request.task, kind: request.workKind,
+                                        sideCheck: edit?.layoutCheck, events: events)
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
         let work = try await Self.offActor {
@@ -215,8 +216,9 @@ public actor JobRunner {
 
     /// Selects among the models whose files are all in place (verified or not), lets the memory guard decide, and
     /// checks the chosen model's unchecked files. A model that fails (or is no longer installed) gives way once to the
-    /// other installed models.
-    func choosePlan(style: Style, task: ImageTask, kind: WorkKind,
+    /// other installed models. `sideCheck` (Extend) throws when the work can't be done at a side: the guard skips such
+    /// sides, and when the tier's own side (the largest) fails, nothing smaller can work either, so its error stands.
+    func choosePlan(style: Style, task: ImageTask, kind: WorkKind, sideCheck: (@Sendable (Int) throws -> Void)? = nil,
                     events: @escaping @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
         var excluded = Set<String>()
@@ -224,7 +226,12 @@ public actor JobRunner {
             let present = Set(catalog.variants.filter { store.isPresent($0, in: catalog) }.map(\.id)).subtracting(excluded)
             let selection = try ModelSelector.select(style: style, task: task, kind: kind,
                                                      tier: tier, catalog: catalog, installed: present)
-            let plan = try await decide(selection, events: events)
+            try sideCheck?(selection.maxSide)
+            let allows: @Sendable (Int) -> Bool = { side in
+                guard let sideCheck else { return true }
+                return (try? sideCheck(side)) != nil
+            }
+            let plan = try await decide(selection, allows: allows, events: events)
             if try await verify(plan.variant, events: events) { return plan }
             guard excluded.isEmpty else { throw JobError.modelMissing }
             excluded.insert(plan.variant.id)
@@ -232,8 +239,9 @@ public actor JobRunner {
     }
 
     /// Reads free memory right before deciding, so the decision reflects the moment the model would load.
-    private func decide(_ selection: Selection, events: @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
-        switch await guarded(selection) {
+    private func decide(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool,
+                        events: @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
+        switch await guarded(selection, allows: allows) {
         case let .load(plan):
             return plan
         case let .largestMeasured(plan):
@@ -256,14 +264,15 @@ public actor JobRunner {
     /// The guard's decision on the memory free now. The engine may still hold the previous job's model (the peaks
     /// are for a fresh load and already count the weights), so when the preferred plan doesn't fit, the engine
     /// releases it (after any run in progress, a cancelled one's unload included) and the guard decides again.
-    private func guarded(_ selection: Selection) async -> MemoryDecision {
-        let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()))
+    private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
+        let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
+                                          allows: allows)
         switch decision {
         case .load, .largestMeasured: return decision // it fits; nothing to free
         case .steppedDown, .refuse, .unmeasured: break
         }
         await engine.releaseMemory()
-        return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()))
+        return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
 
     /// Hashes the variant's files that are in place but unchecked (changed since they were verified, or from an

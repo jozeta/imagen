@@ -66,11 +66,13 @@ final class ExtendGPUTests: XCTestCase {
                                                             height: photo.width / 3)))
         let long = try XCTUnwrap(Scaler.rgba(strip, size: CGSize(width: 1500, height: 500)))
         let side = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: .extend, style: .standard))
-        XCTAssertEqual(ExtendGeometry.availability(source: CGSize(width: 2000, height: 200), side: side)[.zoomOut],
-                       .some(.canvasTooThin))
+        // At 768 the work source would be under 64 px first (imageTooThin); from 1024 up the first pass is too thin.
+        let thin: Set<ExtendUnavailable> = [.canvasTooThin, .imageTooThin]
+        let panorama = ExtendGeometry.availability(source: CGSize(width: 2000, height: 200), side: side)[.zoomOut] ?? nil
+        XCTAssertTrue(panorama.map(thin.contains) ?? false, "2000 × 200 Zoom out at \(side): \(String(describing: panorama))")
         if case let .failure(reason) = ExtendGeometry.plan(source: CGSize(width: 1500, height: 500), layout: .zoomOut,
                                                            side: side) {
-            XCTAssertEqual(reason, .canvasTooThin)
+            XCTAssertTrue(thin.contains(reason), "\(reason)")
             throw XCTSkip("Zoom out on 1500 × 500 isn't offered at side \(side)")
         }
         try await extend(long, .zoomOut, name: "strip-zoomOut")

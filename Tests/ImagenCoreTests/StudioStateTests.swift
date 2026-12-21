@@ -180,7 +180,7 @@ final class StudioStateTests: XCTestCase {
             .selection(.notInstalled(.create)),
             .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask(.empty), .missingSource, .modelMissing,
             .engine("raw-engine"), .composite, .save("raw-save"), .cancelled, .tooManyReferences(max: 3),
-            .contentRefused(.sexualContentWithPerson), .contentRefused(.minors), .layoutUnavailable(.imageTooThin),
+            .contentRefused(.sexualContentWithPerson), .contentRefused(.minors), .layoutUnavailable(.taller, .imageTooThin),
         ]
         for error in errors {
             // Exhaustive on purpose: a new JobError case doesn't compile here until it is given a message.
@@ -208,7 +208,11 @@ final class StudioStateTests: XCTestCase {
         XCTAssertEqual(StudioState.message(for: .engine("x")), "Something went wrong while making the image. Try again.")
         XCTAssertEqual(StudioState.message(for: .sizeUnavailable), "This size isn't available on this Mac yet.")
         XCTAssertEqual(StudioState.message(for: .missingSource), "Open an image first.")
-        XCTAssertEqual(StudioState.message(for: .layoutUnavailable(.imageTooThin)), "This layout doesn't fit this image.")
+        XCTAssertEqual(StudioState.message(for: .layoutUnavailable(.taller, .imageTooThin)),
+                       "This image is too wide and thin to grow this way.")
+        XCTAssertEqual(StudioState.message(for: .layoutUnavailable(.zoomOut, .canvasTooThin)),
+                       "This image is too long and narrow to zoom out at this Mac's image size.")
+        XCTAssertEqual(StudioState.message(for: .layoutUnavailable(nil, .alreadyThatShape)), "Choose a layout first.")
         XCTAssertEqual(StudioState.message(for: .tooManyReferences(max: 3)), "Use up to 3 images. Remove one and try again.")
         XCTAssertEqual(StudioState.message(for: .imageTooSmall), "This image is too small to edit (at least 64 × 64 pixels).")
         XCTAssertEqual(StudioState.message(for: .areaTooThin),

@@ -81,8 +81,8 @@ public extension StudioState {
             return "Use up to \(max) images. Remove one and try again."
         case let .contentRefused(reason):
             return reason.message
-        case .layoutUnavailable:
-            return "This layout doesn't fit this image."
+        case let .layoutUnavailable(layout, reason):
+            return layout.map { extendUnavailableHelp($0, reason: reason) } ?? "Choose a layout first."
         case .engine, .composite:
             return "Something went wrong while making the image. Try again."
         case .save:

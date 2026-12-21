@@ -205,18 +205,51 @@ extension JobRunnerTests {
         XCTAssertEqual(items, [])
     }
 
-    func testALayoutThatDoesNotFitAtTheSteppedDownSizeIsRefused() async throws {
+    /// 3000 × 1000 Zoom out fits at 1536 (first pass 1440 × 320) but not at 1024 or below (under 256 px tall).
+    private static let long = CGSize(width: 3000, height: 1000)
+
+    func testTheGuardSkipsSizesTheLayoutCantUseForASmallerModel() async throws {
+        XCTAssertNoThrow(try ExtendGeometry.plan(source: Self.long, layout: .zoomOut, side: 1536).get())
+        XCTAssertEqual(ExtendGeometry.availability(source: Self.long, side: 1024)[.zoomOut], .some(.canvasTooThin))
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
-        let long = CGSize(width: 1500, height: 500)
-        XCTAssertNoThrow(try ExtendGeometry.plan(source: long, layout: .zoomOut, side: 1536).get())
-        XCTAssertEqual(ExtendGeometry.availability(source: long, side: 768)[.zoomOut], .some(.canvasTooThin))
-        // bf16 extend at 1024 needs 1024² × 8000 B + 3 GiB ≈ 10.8 GiB, at 768 ≈ 7.4 GiB: 9 GiB free fits only 768.
+        try install("flux2-klein-4b-q4", in: fixture)
+        // bf16 at 1536 needs ≈ 20.5 GiB, at 1024 ≈ 10.8 GiB; q4 at 1536 ≈ 11.8 GiB. 12 GiB free: bf16 at 1024 would fit
+        // memory but not the layout, so q4 at 1536.
         let engine = FakeEngine()
         let (runner, _) = makeRunner(fixture, engine: engine,
-                                     probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 9 * Self.gib))
-        await assertJobError(.layoutUnavailable(.canvasTooThin)) {
-            try await runner.run(self.extendRequest(.zoomOut, source: Self.solid(1500, 500, red: 0, green: 1, blue: 0))) { _ in }
+                                     probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 12 * Self.gib))
+        _ = try await runner.run(extendRequest(.zoomOut, source: Self.solid(3000, 1000, red: 0, green: 1, blue: 0))) { _ in }
+        let sent = await engine.requests
+        XCTAssertEqual(sent.map(\.variant.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q4"])
+        let geometry = try ExtendGeometry.plan(source: Self.long, layout: .zoomOut, side: 1536).get()
+        XCTAssertEqual(sent.last.map { CGSize(width: $0.width, height: $0.height) }, geometry.workCanvas)
+    }
+
+    func testWhenOnlySizesTheLayoutCantUseFitInMemoryTheJobSaysMemory() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 11 * Self.gib))
+        do {
+            _ = try await runner.run(extendRequest(.zoomOut, source: Self.solid(3000, 1000, red: 0, green: 1, blue: 0))) { _ in }
+            XCTFail("expected a memory error")
+        } catch let JobError.memory(needed, available) {
+            XCTAssertEqual(needed, 1536 * 1536 * 8000 + (Int64(3) << 30), "the cheapest size the layout can use")
+            XCTAssertEqual(available, Int64(11 * Self.gib))
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
+
+    func testALayoutThatFitsNoSizeSaysWhy() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine)
+        await assertJobError(.layoutUnavailable(.zoomOut, .canvasTooThin)) {
+            try await runner.run(self.extendRequest(.zoomOut, source: Self.solid(2000, 200, red: 0, green: 1, blue: 0))) { _ in }
         }
         let started = await engine.started
         XCTAssertFalse(started)
@@ -227,10 +260,10 @@ extension JobRunnerTests {
         try install("flux2-klein-4b-bf16", in: fixture)
         let engine = FakeEngine()
         let (runner, _) = makeRunner(fixture, engine: engine)
-        await assertJobError(.layoutUnavailable(.alreadyThatShape)) {
+        await assertJobError(.layoutUnavailable(.square, .alreadyThatShape)) {
             try await runner.run(self.extendRequest(.square, source: Self.solid(512, 512, red: 0, green: 1, blue: 0))) { _ in }
         }
-        await assertJobError(.layoutUnavailable(.alreadyThatShape)) {
+        await assertJobError(.layoutUnavailable(nil, .alreadyThatShape)) {
             try await runner.run(self.extendRequest(nil, source: Self.solid(800, 600, red: 0, green: 1, blue: 0))) { _ in }
         }
         await assertJobError(.imageTooSmall) {
