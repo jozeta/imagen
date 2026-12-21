@@ -111,6 +111,8 @@ public extension StudioState {
         case .needsAccess:
             return "This model needs you to accept its terms on Hugging Face. Open the model page, accept, then try "
                 + "again."
+        case .badArchive:
+            return "The downloaded model was damaged. Download it again."
         case .hashMismatch, .badStatus, .disallowedHost, .cancelled, .network:
             return "The download didn't finish. Check your connection and try again."
         }
