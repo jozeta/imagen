@@ -24,6 +24,8 @@ enum ArchiveError: Error, Equatable, Sendable {
     case missing(String)
     /// A file's size, or the total, differs from the catalog's (the path, or "total").
     case sizeMismatch(String)
+    /// An unpacked file's SHA-256 differs from the catalog's (the path).
+    case hashMismatch(String)
 }
 
 /// A small reader for a zip's central directory: enough to check what an archive holds before `ditto` unpacks it.

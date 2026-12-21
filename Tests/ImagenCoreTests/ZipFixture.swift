@@ -139,3 +139,50 @@ enum ZipFixture {
     private static func le32(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
     private static func le64(_ value: UInt64) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
 }
+
+/// A component holding one model zip, as the upscaler's catalog entry lays it out, built from a fake package.
+struct ArchiveFixture {
+    let component: ModelComponent
+    /// The zip's bytes, and the package's files by path.
+    let zip: Data
+    let contents: [String: Data]
+    let top: String
+
+    var archive: ModelFile { component.files[0] }
+    var inner: [ModelFile] { component.files[0].unpack ?? [] }
+
+    /// `scratch` holds the package and zip while they are made (a folder of its own, outside any models root).
+    static func make(in scratch: URL, id: String = "upscaler", top: String = "m.mlpackage") throws -> ArchiveFixture {
+        let package = try ZipFixture.package(in: scratch.appendingPathComponent("src-\(UUID().uuidString)"), top: top)
+        let zipURL = scratch.appendingPathComponent("\(UUID().uuidString).zip")
+        try ZipFixture.ditto(package.folder, to: zipURL)
+        let zip = try Data(contentsOf: zipURL)
+        var file = DownloadFixtures.file("\(top).zip", content: zip)
+        file.unpack = package.files
+        let component = ModelComponent(id: id, role: .upscaler, repo: "org/upscaler", revision: DownloadFixtures.rev40,
+                                       installPath: "upscalers/\(id)", files: [file])
+        return ArchiveFixture(component: component, zip: zip, contents: package.contents, top: top)
+    }
+
+    /// The upscaler's variant over this component.
+    func variant(_ id: String = "up") -> ModelVariant {
+        ModelVariant(id: id, displayName: id, quantization: .fp16, licence: "BSD-3-Clause",
+                     licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: [component.id],
+                     peaks: [PeakMemory(kind: .upscale, side: 0, bytes: 1000)], defaultSteps: 1, tasks: [.upscale],
+                     engine: .coreMLUpscaler)
+    }
+
+    /// Writes the zip and the unpacked files into `store` as an install leaves them, and a verified marker unless
+    /// `marker` is false.
+    func install(in store: ModelStore, marker: Bool = true) throws {
+        let folder = store.directory(for: component)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try zip.write(to: store.fileURL(archive, of: component))
+        for file in inner {
+            let url = store.fileURL(file, of: component)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try contents[file.path]!.write(to: url)
+        }
+        if marker { try store.writeVerifiedMarker(for: component) }
+    }
+}
