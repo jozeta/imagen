@@ -11,7 +11,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var file: URL
     public var date: Date
     public var task: ImageTask
-    /// The look it was made with; its profile is `style.profile`.
+    /// The look it was made with.
     public var style: Style
     /// The user's own text (not the styled prompt the model got); empty for Remove.
     public var prompt: String
@@ -49,7 +49,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         task = try container.decode(ImageTask.self, forKey: .task)
         let stored = try container.decodeIfPresent(String.self, forKey: .style).flatMap(Style.init(rawValue:))
         let legacy = try container.decodeIfPresent(String.self, forKey: .profile)
-        style = stored ?? Style(legacyProfile: legacy) ?? Profile.photo.defaultStyle
+        style = stored ?? Style(legacyProfile: legacy) ?? .defaultStyle
         prompt = try container.decode(String.self, forKey: .prompt)
         variantID = try container.decode(String.self, forKey: .variantID)
         seed = try container.decode(UInt64.self, forKey: .seed)

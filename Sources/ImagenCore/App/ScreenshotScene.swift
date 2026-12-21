@@ -2,18 +2,20 @@
 import Foundation
 
 /// Debug builds only: a state the window opens in for the README screenshots, so they can be taken without using the
-/// window by hand. Set with `IMAGEN_SCREENSHOT_STATE` (`edit-mask`, `consent`, `done` or `styles`); `IMAGEN_SCREENSHOT_IMAGE`
-/// names the image and `IMAGEN_SCREENSHOT_PROMPT` the description. No scene starts a job or a download. Release builds
-/// don't contain this.
+/// window by hand. Set with `IMAGEN_SCREENSHOT_STATE` (`edit-mask`, `edit-empty`, `consent`, `done` or `styles`);
+/// `IMAGEN_SCREENSHOT_IMAGE` names the image and `IMAGEN_SCREENSHOT_PROMPT` the description. No scene starts a job or
+/// a download. Release builds don't contain this.
 public enum ScreenshotScene: Equatable, Sendable {
     /// Edit, Replace: the image open, brushed over its lower middle (the bench in the README's photo), and what goes
     /// there typed in.
     case editMask(image: URL, prompt: String)
+    /// Edit with no image open: the "Open an image" state.
+    case editEmpty
     /// Create with a description, and the download question for the model this Mac would download.
     case consent(prompt: String)
     /// Create showing a finished image and its description.
     case done(image: URL, prompt: String)
-    /// Create with Art & Cartoon and a comics style chosen (90s dark antihero), showing the image when one is named.
+    /// Generate Image with a comics style chosen (90s dark antihero), showing the image when one is named.
     case styles(image: URL?, prompt: String)
 
     public static let stateVariable = "IMAGEN_SCREENSHOT_STATE"
@@ -27,6 +29,8 @@ public enum ScreenshotScene: Equatable, Sendable {
         switch environment[stateVariable] {
         case "edit-mask":
             return image.map { .editMask(image: $0, prompt: prompt ?? "a small wooden boat") }
+        case "edit-empty":
+            return .editEmpty
         case "consent":
             return .consent(prompt: prompt ?? "a lighthouse at dusk")
         case "done":

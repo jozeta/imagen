@@ -49,7 +49,7 @@ final class JobRunnerTests: XCTestCase {
         XCTAssertEqual(png[kCGImagePropertyPNGDescription] as? String, "a red barn")
         let title = try XCTUnwrap(png[kCGImagePropertyPNGTitle] as? String)
         XCTAssertEqual(title.split(separator: "\n").map(String.init), [
-            "profile=photo", "seed=7", "size=\(expected.width)x\(expected.height)", "style=Photo / Standard", "task=create",
+            "seed=7", "size=\(expected.width)x\(expected.height)", "style=Photo / Standard", "task=create",
             "variant=flux2-klein-4b-bf16",
         ])
 

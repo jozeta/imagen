@@ -1,22 +1,21 @@
 import XCTest
 @testable import ImagenCore
 
-/// Three profiles, each with a style menu: the same model for all, each style with its own preset and size rule.
+/// One Style menu in sections: the same model for all, each style with its own preset and size rule.
 final class StylesTests: XCTestCase {
     // swiftlint:disable:next large_tuple
-    static let expected: [(Profile, String, [(StyleGroup, String, [String])])] = [
-        (.photo, "Photo", [
-            (.photo, "Photo", ["Standard", "Portrait", "Cinematic", "Product shot", "Vintage film", "Black & white"]),
-        ]),
-        (.artCartoon, "Art & Cartoon", [
-            (.cartoon, "Cartoon", ["Cartoon", "Manga/Anime", "3D animation"]),
-            (.comics, "Comics", ["Modern superhero", "90s dark antihero", "Silver Age", "Noir graphic novel",
+    static let expected: [(StyleGroup, String, StyleFamily, [String])] = [
+        (.photo, "Photo", .photo, ["Standard", "Portrait", "Cinematic", "Product shot", "Vintage film", "Black & white"]),
+        (.paintingDrawing, "Painting & drawing", .art,
+         ["Art", "Watercolour", "Oil painting", "Pencil sketch", "Line art"]),
+        (.cartoonAnime, "Cartoon & anime", .art, ["Cartoon", "Manga/Anime"]),
+        (.comic, "Comic", .art, ["Modern superhero", "90s dark antihero", "Silver Age", "Noir graphic novel",
                                  "Ligne claire", "Indie comics"]),
-            (.paintingDrawing, "Painting & drawing", ["Art", "Watercolour", "Oil painting", "Pencil sketch", "Line art"]),
-            (.game, "Game", ["Pixel art", "Isometric", "Low poly"]),
-            (.design, "Design", ["Logo / icon", "Sticker", "Poster", "Concept art"]),
-        ]),
-        (.text, "Text", [(.text, "Text", ["Text"])]),
+        (.game3D, "3D & game", .art, ["3D animation", "Pixel art", "Isometric", "Low poly"]),
+        (.design, "Design", .art, ["Concept art"]),
+        (.text, "Text", .text, ["Text", "Clean typography", "Neon sign", "Hand-lettered script", "Chalkboard",
+                                "Graffiti", "3D block letters", "Vintage sign painting", "Embossed metal",
+                                "Embroidered patch", "Retro 70s type", "Logo / icon", "Sticker", "Poster"]),
     ]
 
     /// Names that must never appear in a preset: artists, characters, publishers, studios, franchises, brands.
@@ -26,36 +25,31 @@ final class StylesTests: XCTestCase {
         "Mario", "Lego", "Minecraft", "DreamWorks", "Image Comics", "Dark Horse", "Toriyama", "Warhol", "Lichtenstein",
         "Ben-Day", "Kodak", "Fujifilm", "Polaroid", "Leica", "Canon", "Nikon", "Unreal", "Blender", "Octane",
         "Mignola", "Hellboy", "Clowes", "Crumb", "Mucha", "Van Gogh", "Rembrandt", "Monet", "Nolan", "Kubrick",
+        // Fonts, foundries and brands (the Text section): presets describe letterforms, never name a typeface.
+        "Helvetica", "Futura", "Garamond", "Bodoni", "Gotham", "Arial", "Times New Roman", "Cooper", "Comic Sans",
+        "Bauhaus", "Avant Garde", "Impact", "Papyrus", "Linotype", "Monotype", "Adobe", "Google Fonts", "Coca-Cola",
+        "Las Vegas", "Banksy", "Gill Sans", "Frutiger", "Univers", "Trajan",
     ]
 
-    func testProfilesGroupsAndStylesInMenuOrder() {
-        XCTAssertEqual(Profile.allCases, Self.expected.map(\.0))
-        for (profile, name, groups) in Self.expected {
-            XCTAssertEqual(profile.displayName, name)
-            XCTAssertEqual(profile.groups, groups.map(\.0), name)
-            for (group, groupName, styles) in groups {
-                XCTAssertEqual(group.displayName, groupName)
-                XCTAssertEqual(group.profile, profile)
-                XCTAssertEqual(group.styles.map(\.displayName), styles, groupName)
-            }
+    func testSectionsAndStylesInMenuOrder() {
+        XCTAssertEqual(StyleGroup.allCases, Self.expected.map(\.0))
+        for (group, name, family, styles) in Self.expected {
+            XCTAssertEqual(group.displayName, name)
+            XCTAssertEqual(group.family, family, name)
+            XCTAssertEqual(group.styles.map(\.displayName), styles, name)
         }
-        XCTAssertEqual(Profile.photo.defaultStyle, .standard)
-        XCTAssertEqual(Profile.artCartoon.defaultStyle, .cartoon)
-        XCTAssertEqual(Profile.text.defaultStyle, .text)
-        XCTAssertFalse(Profile.text.hasStyleMenu)
-        XCTAssertTrue(Profile.photo.hasStyleMenu && Profile.artCartoon.hasStyleMenu)
+        XCTAssertEqual(Style.defaultStyle, .standard)
     }
 
-    func testEveryStyleIsInExactlyOneGroup() {
+    func testEveryStyleIsInExactlyOneSection() {
         for style in Style.allCases {
             let groups = StyleGroup.allCases.filter { $0.styles.contains(style) }
             XCTAssertEqual(groups, [style.group], "\(style)")
-            XCTAssertEqual(style.profile, style.group.profile)
-            XCTAssertTrue(style.profile.styles.contains(style))
+            XCTAssertEqual(style.family, style.group.family)
         }
-        XCTAssertEqual(Profile.allCases.flatMap(\.styles), Style.allCases)
-        // 23 new looks beside the five earlier profiles' presets (Standard, Cartoon, Manga/Anime, Art, Text).
-        XCTAssertEqual(Style.allCases.count, 28)
+        XCTAssertEqual(Set(StyleGroup.allCases.flatMap(\.styles)), Set(Style.allCases))
+        // 28 earlier looks and 10 new Text styles.
+        XCTAssertEqual(Style.allCases.count, 38)
     }
 
     func testEveryStyleHasAPresetOfItsOwn() throws {
@@ -101,7 +95,8 @@ final class StylesTests: XCTestCase {
     }
 
     func testLetteringStylesCapAt1024OnEveryTier() {
-        let lettering: Set<Style> = [.text, .logoIcon, .sticker, .poster]
+        let lettering = Set(StyleGroup.text.styles)
+        XCTAssertTrue(lettering.isSuperset(of: [.text, .logoIcon, .sticker, .poster, .neonSign, .retro70s]))
         XCTAssertEqual(Set(Style.allCases.filter(\.carriesLettering)), lettering)
         let create: [MemoryTier: Int] = [.small: 768, .medium: 1024, .large: 1536, .xlarge: 2048]
         for (tier, side) in create {
@@ -115,7 +110,7 @@ final class StylesTests: XCTestCase {
         XCTAssertEqual(WorkSizes.maxSide(tier: .xlarge, kind: .replace, style: .sticker), 1536)
     }
 
-    func testOldProfileValuesMapToAProfileAndStyle() {
+    func testOldProfileValuesMapToAStyle() {
         XCTAssertEqual(Style(legacyProfile: "photo"), .standard)
         XCTAssertEqual(Style(legacyProfile: "cartoon"), .cartoon)
         XCTAssertEqual(Style(legacyProfile: "mangaAnime"), .mangaAnime)
@@ -132,7 +127,7 @@ final class StylesTests: XCTestCase {
             + "matching the surrounding image's style, light and texture"
         for style in Style.allCases {
             let fill = try ProfilePreset.styledPrompt("x", style: style, task: .remove)
-            XCTAssertEqual(fill, style.profile == .photo ? photo : neutral, "\(style)")
+            XCTAssertEqual(fill, style.family == .photo ? photo : neutral, "\(style)")
             // The photo fill is the one the M1 engine check measured; its last words are also Standard's look, which
             // is the only look any fill may contain.
             for other in Style.allCases where other != .standard {
@@ -161,8 +156,26 @@ final class StylesTests: XCTestCase {
     }
 
     func testRecordedName() {
-        XCTAssertEqual(Style.watercolour.recordedName, "Art & Cartoon / Watercolour")
+        XCTAssertEqual(Style.watercolour.recordedName, "Painting & drawing / Watercolour")
         XCTAssertEqual(Style.standard.recordedName, "Photo / Standard")
+        XCTAssertEqual(Style.neonSign.recordedName, "Text / Neon sign")
         XCTAssertEqual(Style.text.recordedName, "Text")
+    }
+
+    func testTextStylesAskForLegibleCorrectlySpelledLettering() {
+        for style in StyleGroup.text.styles where ![.text, .logoIcon, .sticker, .poster].contains(style) {
+            XCTAssertTrue(style.look.contains("quoted text"), "\(style) letters the user's quoted text")
+            XCTAssertTrue(style.look.contains("legible"), "\(style)")
+            XCTAssertTrue(style.look.contains("correct spelling"), "\(style)")
+        }
+    }
+
+    /// Every style's raw value is what history and settings store, so the earlier ones must never change.
+    func testEarlierStyleKeysStillRead() {
+        let earlier = ["standard", "portrait", "cinematic", "productShot", "vintageFilm", "blackAndWhite", "cartoon",
+                       "mangaAnime", "animation3D", "modernSuperhero", "darkAntihero", "silverAge", "noirGraphicNovel",
+                       "ligneClaire", "indieComics", "art", "watercolour", "oilPainting", "pencilSketch", "lineArt",
+                       "pixelArt", "isometric", "lowPoly", "logoIcon", "sticker", "poster", "conceptArt", "text"]
+        XCTAssertEqual(earlier.compactMap(Style.init(rawValue:)).count, earlier.count)
     }
 }

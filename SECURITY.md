@@ -67,5 +67,6 @@ runtime. It has no account, no login, no token, no telemetry and no server of it
 | A forged or corrupt history or settings file | History that can't be read is moved aside and starts empty; a stored folder that isn't an absolute path, or a stored tier that can't be read, is ignored (the tier falls back to Automatic) |
 
 Out of scope: an attacker who can already write to the user's files. Installed model files are checked by revision
-and size when they are loaded, not hashed again, so someone with write access to the models folder could replace a
-file with one of the same size. Such an attacker could change the app itself as well.
+and by a stamp (each file's size and modification date when its SHA-256 last matched) when they are loaded, not hashed
+again, so someone with write access to the models folder could replace a file with one of the same size and set its
+date back. Such an attacker could change the app itself as well.

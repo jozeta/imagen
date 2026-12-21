@@ -14,8 +14,10 @@ public struct AppSettings {
         static let chosenTier = "tier"
         /// The hidden test setting this one grew from; read once by `init`, then removed.
         static let earlierTier = "forcedTier"
-        static let profile = "profile"
-        static func style(_ profile: Profile) -> String { "style.\(profile.rawValue)" }
+        static let style = "style"
+        /// Written by the three-profile version: the last profile, and each profile's own last style.
+        static let legacyProfile = "profile"
+        static func legacyStyle(_ profile: String) -> String { "style.\(profile)" }
     }
 
     /// Names another models folder (for tests and development); wins over the setting.
@@ -70,22 +72,23 @@ public struct AppSettings {
         }
     }
 
-    /// The last chosen profile. Default Photo; a value that can't be read is Photo.
-    public var profile: Profile {
-        get { defaults.string(forKey: Key.profile).flatMap(Profile.init(rawValue:)) ?? .photo }
-        set { defaults.set(newValue.rawValue, forKey: Key.profile) }
+    /// The last chosen style. Default Photo Standard; a value that can't be read is ignored. Until a style is chosen,
+    /// the three-profile version's last profile and its style are read (that profile's default when it had none).
+    public var style: Style {
+        get {
+            if let stored = defaults.string(forKey: Key.style) { return Style(rawValue: stored) ?? .defaultStyle }
+            return legacyStyle ?? .defaultStyle
+        }
+        set { defaults.set(newValue.rawValue, forKey: Key.style) }
     }
 
-    /// The profile's last chosen style. Default the profile's own (Standard, Cartoon, Text); a stored value that can't
-    /// be read or isn't one of the profile's styles is ignored.
-    public func style(for profile: Profile) -> Style {
-        let stored = defaults.string(forKey: Key.style(profile)).flatMap(Style.init(rawValue:))
-        return stored.flatMap { $0.profile == profile ? $0 : nil } ?? profile.defaultStyle
-    }
-
-    /// Stores `style` as its profile's last chosen style.
-    public mutating func setStyle(_ style: Style) {
-        defaults.set(style.rawValue, forKey: Key.style(style.profile))
+    private var legacyStyle: Style? {
+        let defaultStyles: [String: Style] = ["photo": .standard, "artCartoon": .cartoon, "text": .text]
+        guard let profile = defaults.string(forKey: Key.legacyProfile), let fallback = defaultStyles[profile] else {
+            return nil
+        }
+        let stored = defaults.string(forKey: Key.legacyStyle(profile)).flatMap(Style.init(rawValue:))
+        return stored ?? fallback
     }
 
     private func folder(_ key: String) -> URL? {

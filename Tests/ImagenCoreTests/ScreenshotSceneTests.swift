@@ -49,6 +49,7 @@ final class ScreenshotSceneTests: XCTestCase {
                                                           "IMAGEN_SCREENSHOT_IMAGE": image,
                                                           "IMAGEN_SCREENSHOT_PROMPT": "a lighthouse"]),
                        .done(image: URL(fileURLWithPath: image), prompt: "a lighthouse"))
+        XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "edit-empty"]), .editEmpty)
         XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles"]),
                        .styles(image: nil, prompt: "a black dog sitting on a city street at night"))
         XCTAssertEqual(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "styles",
@@ -134,7 +135,20 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertFalse(state.isRunning)
     }
 
-    func testStylesShowsArtAndCartoonWithAComicsStyle() async throws {
+    func testEditEmptyShowsEditWithNoImage() async throws {
+        let fake = FakeJob()
+        let state = try await studio(fake)
+
+        try await state.stage(.editEmpty, consentVariant: nil)
+
+        XCTAssertEqual(state.mode, .edit)
+        XCTAssertNil(state.source)
+        XCTAssertEqual(state.phase, .idle)
+        XCTAssertEqual(state.history, [])
+        XCTAssertEqual(fake.count, 0)
+    }
+
+    func testStylesShowsAComicsStyle() async throws {
         let fake = FakeJob()
         let state = try await studio(fake)
         let image = try png()
@@ -142,7 +156,6 @@ final class ScreenshotSceneTests: XCTestCase {
         try await state.stage(.styles(image: image, prompt: "a black dog"), consentVariant: nil)
 
         XCTAssertEqual(state.mode, .create)
-        XCTAssertEqual(state.profile, .artCartoon)
         XCTAssertEqual(state.style, .darkAntihero)
         XCTAssertEqual(state.prompt, "a black dog")
         XCTAssertEqual(state.phase, .done(image))

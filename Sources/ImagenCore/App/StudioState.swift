@@ -7,13 +7,11 @@ import Observation
 /// through `run`, and images open off it too. Its types and the app's initializer are in `StudioState+Types`.
 @MainActor @Observable public final class StudioState {
     public var mode: Mode = .create
-    /// The chosen profile; it shows its own last chosen style.
-    public var profile: Profile = .photo {
-        didSet { if profile != oldValue { onChoiceChange?(style) } }
+    /// The chosen look, from the one Style menu; Create, Replace and Instruct use it.
+    public var style: Style = .defaultStyle {
+        didSet { if style != oldValue { onChoiceChange?(style) } }
     }
-    /// Each profile's last chosen style; a profile not in here has its default.
-    public internal(set) var chosenStyles: [Profile: Style] = [:]
-    /// Told the new style (and so its profile) whenever the profile or style changes (the app saves it).
+    /// Told the new style whenever it changes (the app saves it).
     @ObservationIgnored public var onChoiceChange: ((Style) -> Void)?
     /// Called synchronously when a job's task is created, before it runs a line (the app counts the job as live).
     @ObservationIgnored public var onJobStart: (() -> Void)?
@@ -364,6 +362,8 @@ public extension StudioState {
             sourceName = url.lastPathComponent
             strokes = Self.screenshotStrokes(width: CGFloat(image.width), height: CGFloat(image.height))
             brushRadius = strokes.first?.radius ?? brushRadius
+        case .editEmpty:
+            mode = .edit
         case let .consent(prompt):
             mode = .create
             self.prompt = prompt
@@ -378,7 +378,7 @@ public extension StudioState {
         case let .styles(url, prompt):
             mode = .create
             // Not reported: a screenshot doesn't change the user's saved choice.
-            restoreChoices(profile: .artCartoon, styles: chosenStyles.merging([.artCartoon: .darkAntihero]) { $1 })
+            restoreStyle(.darkAntihero)
             self.prompt = prompt
             shownPrompt = prompt
             phase = url.map { .done($0) } ?? .idle

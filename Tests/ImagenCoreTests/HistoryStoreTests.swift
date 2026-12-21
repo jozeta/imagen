@@ -127,7 +127,25 @@ final class HistoryStoreTests: XCTestCase {
 
         let reread = await HistoryStore(file: file).all()
         XCTAssertEqual(reread.map(\.style), [.mangaAnime, .art, .standard])
-        XCTAssertEqual(reread.map(\.style.profile), [.artCartoon, .artCartoon, .photo])
+        XCTAssertEqual(reread.map(\.style.recordedName),
+                       ["Cartoon & anime / Manga/Anime", "Painting & drawing / Art", "Photo / Standard"])
+    }
+
+    /// Items the three-profile version wrote keep their style key; styles that moved section read the same.
+    func testItemsFromTheProfileVersionReadTheirStyle() async throws {
+        let file = try historyFile()
+        let store = HistoryStore(file: file)
+        for index in [1.0, 2, 3, 4] { try await store.add(item(index)) }
+        let data = try Data(contentsOf: file)
+        var objects = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        for (index, old) in ["logoIcon", "animation3D", "text", "darkAntihero"].enumerated() {
+            objects[index]["style"] = old
+        }
+        try JSONSerialization.data(withJSONObject: objects).write(to: file)
+
+        let reread = await HistoryStore(file: file).all()
+        XCTAssertEqual(reread.map(\.style), [.logoIcon, .animation3D, .text, .darkAntihero])
+        XCTAssertEqual(reread.map(\.style.group), [.text, .game3D, .text, .comic])
     }
 
     func testAnItemKeepsItsStyle() async throws {

@@ -56,7 +56,7 @@ final class ProfilePresetTests: XCTestCase {
         XCTAssertEqual(try ProfilePreset.styledPrompt("a boat", style: .standard, task: .replace, removeTarget: "bench"), plain)
     }
 
-    func testEveryProfileHasItsOwnStyle() throws {
+    func testEveryStyleStylesThePromptDifferently() throws {
         let styled = try Style.allCases.map { try ProfilePreset.styledPrompt("a fox", style: $0, task: .create) }
         XCTAssertEqual(Set(styled).count, Style.allCases.count)
     }
@@ -65,10 +65,6 @@ final class ProfilePresetTests: XCTestCase {
         XCTAssertThrowsError(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2001), style: .art, task: .create)) {
             XCTAssertEqual($0 as? PromptError, .tooLong(max: 2000)) }
         XCTAssertNoThrow(try ProfilePreset.styledPrompt(String(repeating: "a", count: 2000), style: .art, task: .create))
-    }
-
-    func testDisplayNames() {
-        XCTAssertEqual(Profile.allCases.map(\.displayName), ["Photo", "Art & Cartoon", "Text"])
     }
 
     func testRemoveUsesReplaceWork() {

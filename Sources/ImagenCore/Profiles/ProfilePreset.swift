@@ -9,12 +9,12 @@ public enum PromptError: Error, Equatable {
 public enum ProfilePreset {
     public static let maxPromptLength = 2000
 
-    /// Remove ignores the user's text and the chosen style. Art & Cartoon and Text fill the masked area with background
+    /// Remove ignores the user's text and the chosen style. Styles outside the Photo section fill the masked area with background
     /// that continues the image, whatever it is (a photo, a drawing), so the fill names no look of its own.
     static let removeFill = "empty background that continues the surrounding scene seamlessly, "
         + "matching the surrounding image's style, light and texture"
 
-    /// Every Photo style fills with the prompt the M1 engine check measured (clean lawn under the bench). Its last
+    /// Every Photo-section style fills with the prompt the M1 engine check measured (clean lawn under the bench). Its last
     /// words are the Standard look's, written out so the fill doesn't change if that look does.
     static let photoRemoveFill = "empty background that continues the surrounding scene seamlessly, "
         + "matching its light and texture, photograph, natural light, sharp detail"
@@ -31,12 +31,12 @@ public enum ProfilePreset {
 
     /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
     /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
-    /// Remove ignores the chosen style: one fill prompt for the Photo profile, another for the rest.
+    /// Remove ignores the chosen style: one fill prompt for the Photo section's styles, another for the rest.
     public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
                                     removeTarget: String? = nil) throws -> String {
         if task == .remove {
             if let target = removeInstructionTarget(removeTarget) { return "remove the \(target)" }
-            return chosen.profile == .photo ? photoRemoveFill : removeFill
+            return chosen.family == .photo ? photoRemoveFill : removeFill
         }
         let style = style(for: chosen)
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -56,6 +56,11 @@ public enum ProfilePreset {
 }
 
 extension Style {
+    /// A Text style's look, framed so the model letters exactly what the user wrote in quotes.
+    private func lettering(_ look: String) -> String {
+        "the quoted text as the only lettering, without quotation marks, \(look), large legible letters, correct spelling"
+    }
+
     /// The words that give a style its look, in concrete visual terms (medium, line, colour, light, composition). No
     /// artist, character, studio, brand or franchise names: users may type those themselves.
     var look: String {
@@ -133,6 +138,36 @@ extension Style {
             return "digital concept art, painterly environment design, dramatic scale and atmosphere, "
                 + "cinematic lighting, detailed matte painting"
         case .text: return "clean legible typography, correct spelling"
+        case .cleanTypography:
+            return lettering("minimal typographic design, crisp clean sans-serif letterforms, even letter spacing, "
+                + "solid dark text on a plain light background, centred, no decoration")
+        case .neonSign:
+            return lettering("glowing neon sign, bright tube lettering with a soft coloured glow, mounted on a dark "
+                + "brick wall at night, faint reflections")
+        case .handLettered:
+            return lettering("hand-lettered flowing script, smooth connected brush-pen strokes, elegant swashes, "
+                + "ink on cream paper")
+        case .chalkboard:
+            return lettering("white and coloured chalk lettering on a dark green chalkboard, hand-drawn letters, "
+                + "dusty chalk texture, simple chalk flourishes")
+        case .graffiti:
+            return lettering("colourful spray paint graffiti lettering on a city wall, bold outlined letters, "
+                + "highlights and drop shadow, paint drips")
+        case .blockLetters3D:
+            return lettering("big bold 3D block letters, extruded glossy letterforms, soft studio lighting, "
+                + "long shadows, plain background")
+        case .vintageSignPainting:
+            return lettering("vintage hand-painted shop sign, traditional sign painter lettering, gold leaf letters "
+                + "with outlines and shading, weathered painted wood")
+        case .embossedMetal:
+            return lettering("embossed brushed metal lettering, raised chrome letters, bevelled edges, "
+                + "reflective highlights, dark metal plate")
+        case .embroideredPatch:
+            return lettering("embroidered fabric patch with stitched lettering, raised satin-stitch thread letters, "
+                + "merrowed border, visible thread texture")
+        case .retro70s:
+            return lettering("retro 1970s type, chunky rounded letterforms, warm orange, mustard and brown stripes, "
+                + "groovy layered outlines, faded print texture")
         }
     }
 }

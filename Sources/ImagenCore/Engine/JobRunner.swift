@@ -6,7 +6,7 @@ import Foundation
 /// `ProfilePreset.styledPrompt`). `seed` is random unless given (tests give one to be deterministic).
 public struct JobRequest: Sendable {
     public var task: ImageTask
-    /// The look; its profile is `style.profile`.
+    /// The look, from the Style menu.
     public var style: Style
     public var prompt: String
     public var aspect: AspectRatio
@@ -242,6 +242,8 @@ public actor JobRunner {
         let unchecked = store.uncheckedComponents(of: variant, in: catalog)
         if !unchecked.isEmpty {
             _ = try await ModelCheck.run(unchecked, in: store) { events(.checking($0)) }
+            // The check is over: the job goes on to its download question or the model load, not "Checking".
+            events(.generating(0))
         }
         guard !store.isInstalled(variant, in: catalog) else { return false }
         events(.needsDownload(variant))
@@ -272,7 +274,7 @@ public actor JobRunner {
     private func save(_ image: CGImage, request: JobRequest, variant: ModelVariant, seed: UInt64) async throws -> JobResult {
         let date = Date()
         let metadata = [
-            "prompt": request.prompt, "profile": request.style.profile.rawValue, "style": request.style.recordedName,
+            "prompt": request.prompt, "style": request.style.recordedName,
             "task": request.task.rawValue,
             "variant": variant.id, "seed": String(seed), "size": "\(image.width)x\(image.height)",
         ]

@@ -1,31 +1,23 @@
 import ImagenCore
 import SwiftUI
 
-/// Create or Edit, the profile, the size (Create), the history, and the memory tier the app works at (this Mac's own,
-/// or the lower one forced in Settings).
+/// Generate Image or Edit, the size (Generate Image), the history, and the memory tier the app works at (this Mac's
+/// own, or the one chosen in Settings).
 struct SidebarView: View {
     @Bindable var state: StudioState
     let tier: MemoryTier
 
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.l) {
-            Picker("Mode", selection: $state.mode) {
-                Text("Create").tag(StudioState.Mode.create)
-                Text("Edit").tag(StudioState.Mode.edit)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .accessibilityLabel("Mode")
-
-            section("Profile") {
-                VStack(spacing: LadaGlass.Spacing.xxs) {
-                    ForEach(Profile.allCases, id: \.self) { profile in
-                        choice(profile.displayName, symbol: profile.symbolName, selected: state.profile == profile) {
-                            state.profile = profile
-                        }
+            VStack(spacing: LadaGlass.Spacing.xxs) {
+                ForEach(StudioState.Mode.allCases, id: \.self) { mode in
+                    choice(mode.displayName, symbol: mode.symbolName, selected: state.mode == mode) {
+                        state.mode = mode
                     }
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Mode")
 
             if state.mode == .create {
                 sizes
@@ -88,12 +80,18 @@ struct SidebarView: View {
     }
 }
 
-private extension Profile {
+private extension StudioState.Mode {
+    var displayName: String {
+        switch self {
+        case .create: return "Generate Image"
+        case .edit: return "Edit"
+        }
+    }
+
     var symbolName: String {
         switch self {
-        case .photo: return "camera"
-        case .artCartoon: return "paintpalette"
-        case .text: return "textformat"
+        case .create: return "sparkles"
+        case .edit: return "paintbrush"
         }
     }
 }

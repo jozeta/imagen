@@ -5,7 +5,8 @@ import Foundation
 /// marker from an earlier version, or a file changed since it was hashed) and stamps the ones that match the catalog.
 ///
 /// A component whose files don't all match loses its marker, so it counts as not installed and is offered for download
-/// again; its files are never deleted here (a download replaces only a file that fails its hash).
+/// again, the failed file counted in full (`ModelStore.recordFailed`); its files are never deleted here (a download
+/// replaces only a file that fails its hash).
 public enum ModelCheck {
     private static let chunk = 8 << 20
 
@@ -37,18 +38,23 @@ public enum ModelCheck {
             // The stamp is taken before hashing: a file that changes meanwhile won't match it, so it is hashed again.
             let before = store.currentStamps(of: component)
             var matched = before != nil
+            var failed: [String: ModelStore.Stamp] = [:]
             for file in component.files where matched {
                 let digest = try hash(store.fileURL(file, of: component)) { bytes in
                     progress(min(1, Double(done.add(bytes)) / Double(total)))
                 }
                 try Task.checkCancellation()
                 matched = digest == file.sha256
+                if !matched, let stamp = before?[file.installRelativePath] { failed[file.installRelativePath] = stamp }
             }
             if matched, store.currentStamps(of: component) == before {
                 try store.writeMarker(for: component, stamps: before)
             } else {
                 allMatched = false
-                if !matched { try removeMarker(of: component, in: store) }
+                if !matched {
+                    try removeMarker(of: component, in: store)
+                    if !failed.isEmpty { try store.recordFailed(failed, for: component) }
+                }
             }
         }
         progress(1)

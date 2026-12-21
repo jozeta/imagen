@@ -84,13 +84,14 @@ struct SettingsView: View {
     private var modelFolderDescription: String {
         let path = Self.display(services.store.root)
         if services.modelFolderFromEnvironment { return "\(path)\nSet by \(AppSettings.modelsRootVariable)." }
-        if services.isBusy { return "\(path)\nCan change when the image being made is finished." }
+        if services.isBusy { return "\(path)\nCan't change while an image is being made or models are being checked." }
         return "\(path)\nModels already in a new folder are used; nothing is moved."
     }
 
     private var models: some View {
         LGSettingsSection("Models on disk",
-                          footer: services.isBusy ? "Models can't be deleted while an image is being made." : nil) {
+                          footer: services.isBusy
+                              ? "Models can't be deleted while an image is being made or models are being checked." : nil) {
             if services.installed.isEmpty {
                 LGSettingsRow("No models yet",
                               description: "imagen downloads a model the first time it needs one, after asking.") {

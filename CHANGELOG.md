@@ -4,6 +4,17 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- One **Generate Image** section in place of the Photo, Art & Cartoon and Text profiles, with **Edit** under it in
+  the sidebar (the Create/Edit tabs at the top are gone). One Style menu holds every style in sections — Photo,
+  Painting & drawing, Cartoon & anime, Comic, 3D & game, Design, Text — and is used by Generate Image, Replace and
+  Instruct; the default is Photo Standard. Ten new Text styles: Clean typography, Neon sign, Hand-lettered script,
+  Chalkboard, Graffiti, 3D block letters, Vintage sign painting, Embossed metal, Embroidered patch and Retro 70s type
+  (Logo / icon, Sticker and Poster moved into Text). Every Text style is made at up to 1024 × 1024. The last chosen
+  style is remembered (an earlier profile choice is read once); history items keep their style. PNG metadata
+  records the section and style ("Text / Neon sign") and no longer a profile.
+- A finished model check gives way at once to the image's next step instead of showing "Checking models…" through
+  the model load. A model file that failed its check counts in full in the download question.
+- Settings says the models folder and model deletes are locked while models are being checked, too.
 - An image is kept when the history can't be written: a note under it says where it was saved (and, when the
   history file can't be read or replaced, names that file) instead of the job failing.
 - Model files are checked against SHA-256 when downloaded and when a models folder is first used (a folder chosen in
@@ -14,7 +25,7 @@ All notable changes to imagen are listed here, newest first.
   memory need.
 - Small edits are scaled up for the model instead of refused; images under 64 × 64 pixels are refused with a clear
   message, and so are areas too long and thin to edit. A long, thin brushed area gets more surrounding image.
-- Remove in the Photo profile keeps a photographic fill.
+- Remove with a Photo style keeps a photographic fill.
 - The download question shows only what is still missing, counting a stopped download's progress.
 - History previews are read under the same file checks and size limits as opening an image.
 - Pixel art images are finished into real square pixels.

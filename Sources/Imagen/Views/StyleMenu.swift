@@ -1,8 +1,8 @@
 import ImagenCore
 import SwiftUI
 
-/// The chosen profile's styles in a compact menu, with a section per group when it has more than one. Sits between the
-/// description field and the action button; absent for a profile with a single style (Text).
+/// Every style in one compact menu, a section per `StyleGroup`. Sits between the description field and the action
+/// button (Generate Image, and Replace and Instruct in Edit).
 struct StyleMenu: View {
     @Bindable var state: StudioState
 
@@ -10,32 +10,24 @@ struct StyleMenu: View {
     static let maxWidth: CGFloat = 180
 
     var body: some View {
-        let profile = state.profile
-        if profile.hasStyleMenu {
-            Picker("Style", selection: $state.style) {
-                ForEach(profile.groups, id: \.self) { group in
-                    if profile.groups.count > 1 {
-                        Section(group.displayName) { items(group) }
-                    } else {
-                        items(group)
+        Picker("Style", selection: $state.style) {
+            ForEach(StyleGroup.allCases, id: \.self) { group in
+                Section(group.displayName) {
+                    ForEach(group.styles, id: \.self) { style in
+                        Text(style.displayName).tag(style)
                     }
                 }
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .font(LadaGlass.Typography.body)
-            .tint(LadaGlass.accent.color)
-            .frame(maxWidth: Self.maxWidth)
-            .fixedSize(horizontal: true, vertical: false)
-            .layoutPriority(-1)
-            .accessibilityLabel("Style")
-            .accessibilityValue(state.style.displayName)
         }
-    }
-
-    private func items(_ group: StyleGroup) -> some View {
-        ForEach(group.styles, id: \.self) { style in
-            Text(style.displayName).tag(style)
-        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .font(LadaGlass.Typography.body)
+        .tint(LadaGlass.accent.color)
+        .frame(maxWidth: Self.maxWidth)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(-1)
+        .accessibilityLabel("Style")
+        .accessibilityValue(state.style.displayName)
+        .help(state.style.recordedName)
     }
 }

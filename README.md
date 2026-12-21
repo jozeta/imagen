@@ -1,7 +1,8 @@
 # imagen
 
 A simple, local AI image generator and editor for Apple Silicon Macs. Pick what kind of image you
-want (photo, cartoon, manga, art or text), type a prompt, and get an image. Or open a picture and
+want from one Style menu (photos, painting, cartoon and anime, comics, 3D and game art, or lettering), type a prompt,
+and get an image. Or open a picture and
 change it, by brushing over a part and describing what goes there, or by typing an instruction.
 
 imagen sets itself up. It picks the right model for what you're making, sizes it to your Mac's
@@ -20,28 +21,27 @@ model files, no sampler settings, no account.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/create-result.png" alt="The Create screen showing a photo of a lighthouse at dusk made from the description “a lighthouse at dusk”"><br>Create: pick a profile, a style and a size, describe the image, and press Create (made at the Large tier: 1536 × 1536)</td>
+    <td width="50%"><img src="docs/screenshots/create-result.png" alt="Generate Image showing a photo of a lighthouse at dusk made from the description “a lighthouse at dusk”"><br>Generate Image: pick a size, describe the image, choose a style and press Create (made at the Large tier: 1536 × 1536)</td>
     <td width="50%"><img src="docs/screenshots/edit.png" alt="The Edit screen with a photo of a park bench, the bench brushed over and “a small wooden boat” typed in"><br>Edit: brush over a part and describe what goes there (Replace), or erase it (Remove)</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/consent.png" alt="The download question: FLUX.2 Klein 4B (bf16), 12.2 GB, licence Apache-2.0, with Not now and Download buttons"><br>The first time a model is needed, imagen asks first and shows its size and licence</td>
-    <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Create screen with the three profiles, three sizes, and the Style menu next to the Create button"><br>The three profiles and three sizes, with the Style menu beside Create; the caption under the sizes gives the pixel size on this Mac</td>
+    <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Generate Image screen: Generate Image and Edit in the sidebar, three sizes, and the Style menu between the description and the Create button"><br>Generate Image and Edit in the sidebar, three sizes, and the Style menu between the description and Create; the caption under the sizes gives the pixel size on this Mac</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/settings.png" alt="The Settings window: folders, theme, models on disk, this Mac's memory and the Tier menu set to Automatic (Extra large)"><br>Settings: folders, theme, models on disk, this Mac's memory and the tier to work at</td>
     <td width="50%"><img src="docs/screenshots/about.png" alt="The About window: version 0.1.0 and the licences of imagen and its models"><br>About: the version and the licences of the app and its models</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/styles.png" alt="Create with the Art &amp; Cartoon profile and the style 90s dark antihero: a black dog in a tattered cape and chain on a night street, drawn as a gritty comic"><br>Styles: Art &amp; Cartoon with 90s dark antihero, one of 28 styles in the Style menu</td>
-    <td width="50%"></td>
+    <td width="50%"><img src="docs/screenshots/styles.png" alt="The Style menu open, listing its sections Photo, Painting &amp; drawing, Cartoon &amp; anime, Comic, 3D &amp; game, Design and Text, with 90s dark antihero chosen"><br>The Style menu: 38 styles in seven sections, here with 90s dark antihero chosen</td>
+    <td width="50%"><img src="docs/screenshots/edit-empty.png" alt="Edit with no image open: “Open an image to edit it”, a drop hint and an Open an image button"><br>Edit with no image yet: open one with the button, Command-O or by dropping it on the canvas</td>
   </tr>
 </table>
 
 ## Features
 
-- **Create:** text to image with three profiles, Photo, Art & Cartoon and Text (lettering in the image), and a
-  Style menu with 28 looks, from cinematic photos to watercolour, comics, pixel art and stickers (see
-  [Profiles and styles](#profiles-and-styles)). Square, landscape or portrait.
+- **Generate Image:** text to image with one Style menu of 38 looks in sections, from cinematic photos to
+  watercolour, comics, pixel art and neon-sign lettering (see [Styles](#styles)). Square, landscape or portrait.
 - **Replace:** brush over part of an image and type what should be there instead.
 - **Remove:** brush over an object and it's erased, with the background filled in. Naming the object is optional.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
@@ -74,7 +74,7 @@ memory:
 | 64 GB or more | Extra large | FLUX.2 Klein 4B (bf16) | 12.2 GB | 2048×2048 | 1536×1536 |
 
 The sizes are for square images; landscape and portrait (about 19:13) have about the same number of pixels.
-Images that often carry lettering (the Text profile, and the Logo / icon, Sticker and Poster styles) are made at up
+Images in a Text style (lettering, including Logo / icon, Sticker and Poster) are made at up
 to 1024×1024 on every Mac, because larger sizes garble
 the letters. Replace and Remove work on the brushed area at these sizes and blend the result into the full-size
 photo. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
@@ -136,9 +136,9 @@ Settings (Command-comma):
 | Setting | Default | What it does |
 |---|---|---|
 | Output folder | `~/Pictures/imagen` | where finished images are saved, as PNG (made on the first save). The next image uses a newly chosen folder |
-| Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made |
+| Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made or models are being checked |
 | Theme | Dark | the dark or light theme, switched at once |
-| Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete… removes one after asking (parts another model uses stay). Not while an image is being made or a cancelled one is still stopping |
+| Models on disk | | the downloaded models with their sizes (and how much deleting frees when parts are shared); Delete… removes one after asking (parts another model uses stay). Not while an image is being made or models are being checked, or while a cancelled image is still stopping |
 | This Mac | | "Mac memory: 64 GB (Extra large tier)": the memory tier decides the model and image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small, Medium, Large or Extra large, lower or higher than this Mac's own. It sets the model and image sizes of the next image; a model that isn't on this Mac yet is downloaded only after asking. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
 
@@ -158,7 +158,7 @@ Other places and switches:
 
 | Keys | What they do |
 |---|---|
-| Command-Return | Create, Replace, Remove or Instruct (the button next to the text field) |
+| Command-Return | Create, Replace, Remove or Instruct (the button next to the text field and the Style menu) |
 | Esc | cancel the image being made or downloaded; "Not now" in the download question |
 | Command-O | open an image to edit |
 | `[` and `]` | smaller and larger brush (typed as your keyboard types them; on many non-US layouts with Option, e.g. Option-8 and Option-9 on a Swedish one) |
@@ -166,27 +166,36 @@ Other places and switches:
 | Command-Z | undo the last brush stroke (while you type in a text field, it undoes typing; brushing on the image brings it back) |
 | Command-comma | Settings |
 
-## Profiles and styles
+## Styles
 
 Every style runs on the same model, so a new style downloads nothing. A style adds a description of its look
-(medium, lines, colour, light) after your own words; no style names an artist, character or brand, but you can type
-such names yourself. Each profile remembers its last style, and imagen remembers the last profile, across launches.
+(medium, lines, colour, light) after your own words; no style names an artist, character, brand or font, but you can
+type such names yourself. imagen remembers the last style across launches (the default is Photo · Standard).
 
-| Profile | Styles (Style menu) |
+| Section | Styles (Style menu) |
 |---|---|
 | Photo | Standard (default), Portrait, Cinematic, Product shot, Vintage film, Black & white |
-| Art & Cartoon | **Cartoon:** Cartoon (default), Manga/Anime, 3D animation · **Comics:** Modern superhero, 90s dark antihero, Silver Age, Noir graphic novel, Ligne claire, Indie comics · **Painting & drawing:** Art, Watercolour, Oil painting, Pencil sketch, Line art · **Game:** Pixel art, Isometric, Low poly · **Design:** Logo / icon, Sticker, Poster, Concept art |
-| Text | one style, no menu: clean, correctly spelled lettering |
+| Painting & drawing | Art, Watercolour, Oil painting, Pencil sketch, Line art |
+| Cartoon & anime | Cartoon, Manga/Anime |
+| Comic | Modern superhero, 90s dark antihero, Silver Age, Noir graphic novel, Ligne claire, Indie comics |
+| 3D & game | 3D animation, Pixel art, Isometric, Low poly |
+| Design | Concept art |
+| Text | Text, Clean typography, Neon sign, Hand-lettered script, Chalkboard, Graffiti, 3D block letters, Vintage sign painting, Embossed metal, Embroidered patch, Retro 70s type, Logo / icon, Sticker, Poster |
+
+For lettering, put the words in quotes: `the word "imagen"`, `a cafe sign that says "Open late"`. Text styles
+letter the quoted text and are made at up to 1024×1024, where the letters stay legible. Spelling isn't guaranteed:
+ordinary words usually come out right, while short made-up words or names are more reliable in capitals
+(`"IMAGEN"` rather than `"imagen"`); make another if a letter is wrong.
 
 Replace and Edit by instruction use the chosen style; Remove ignores it and fills the area with the surrounding
-scene. Text and the Logo / icon, Sticker and Poster styles are made at up to 1024×1024.
+scene (photographic for a Photo style).
 
 ## How to
 
-**Create an image.** Choose **Create** at the top of the sidebar, then a profile (Photo, Art & Cartoon or Text),
-and a size (square, landscape or portrait; the caption under the size buttons shows the pixel size on this
-Mac). Describe the image in the text field, pick its look in the **Style** menu between the text field and the Create button (Text has no
-menu), and press **Create** (Command-Return). The first time, imagen asks to
+**Create an image.** Choose **Generate Image** at the top of the sidebar, then a size (square, landscape or
+portrait; the caption under the size buttons shows the pixel size on this Mac). Describe the image in the text field,
+pick its look in the **Style** menu between the text field and the Create button, and press **Create**
+(Command-Return). For lettering, choose a Text style and put the words in quotes. The first time, imagen asks to
 download the model (see below). A progress bar shows while the image is made; **Cancel** (Esc) stops it. The finished
 image shows on the canvas with **Show in Finder** and **Edit this**, is saved in the output folder and appears in the
 history. If your Mac is short of free memory, a "Made smaller to fit free memory" note says the image was made at a
@@ -196,14 +205,17 @@ smaller size or with a smaller model.
 download size and its licence (with a link). **Download** fetches it once from Hugging Face, with progress and
 Cancel; it resumes if interrupted. **Not now** cancels the image and downloads nothing.
 
-**Open an image to edit.** Press Command-O, drop an image on the canvas, choose **Edit this** on a finished image
+**Open an image to edit.** Choose **Edit** in the sidebar and **Open an image…**, press Command-O, drop an image on
+the canvas, choose **Edit this** on a finished image
 (or in a history thumbnail's context menu), use Finder's **Open With**, or start the app with a path. Images up to
 100 megapixels and 300 MB open.
 
+Opening an image always switches to Edit.
+
 **Replace something.** In Edit, choose **Replace** and brush over the part to change (the mask shows as a light
 tint). Use `[` and `]` or the slider for the brush size, **E** or the Brush button for the eraser, Command-Z or
-**Undo** to take back a stroke, and **Clear** to start over. Describe what goes there ("a small wooden boat") and
-press **Replace** (Command-Return). Only the brushed area changes, and the result keeps the photo's full size.
+**Undo** to take back a stroke, and **Clear** to start over. Describe what goes there ("a small wooden boat"), pick a style in the
+**Style** menu next to it, and press **Replace** (Command-Return). Only the brushed area changes, and the result keeps the photo's full size.
 
 **Remove something.** Choose **Remove** and brush over the object, a little beyond its edges. The text field ("What
 are you removing? (optional — naming it works best)") takes a name ("bench"), which often removes it more cleanly; leave it empty to fill the
@@ -231,7 +243,7 @@ use, and the licence of imagen (MIT) and of each installed model, with a link to
 Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, after you agree, from
 revisions pinned in the app. Every model file is checked against its SHA-256 hash when downloaded and when a models
 folder is first used; re-checked if a file changes. There is no
-telemetry, no account and no token. Each saved PNG stores its prompt, profile and style, model and seed in its metadata, so you
+telemetry, no account and no token. Each saved PNG stores its prompt, style, model and seed in its metadata, so you
 can tell how it was made; strip the metadata before sharing if you'd rather not share the prompt. The threat model is
 in [SECURITY.md](SECURITY.md).
 
@@ -245,8 +257,9 @@ The imagen code is MIT-licensed. Each model has its own licence, which imagen sh
 ### Upcoming release (0.1.0, the first version)
 
 - Choose the tier in Settings; Automatic picks it from this Mac's memory.
-- Create images from a description with three profiles, Photo, Art & Cartoon and Text, each with a style menu:
-  28 styles in all, from cinematic photos to watercolour, comics, pixel art and stickers.
+- Generate Image: make images from a description with one Style menu of 38 styles in seven sections, from
+  cinematic photos to watercolour, comics, pixel art and lettering (neon signs, chalkboards, embroidered patches);
+  Edit sits under it in the sidebar.
 - Pixel art images are finished into real square pixels.
 - Edit an opened image: Replace and Remove with a brush, Edit by instruction without one; brushed edits keep the
   photo's full resolution.
@@ -296,9 +309,10 @@ shows only the state's own image:
 | `IMAGEN_SCREENSHOT_STATE` | Shows |
 |---|---|
 | `edit-mask` | Edit, Replace: the image `IMAGEN_SCREENSHOT_IMAGE` names, brushed over its lower middle, with a description |
-| `consent` | Create with a description, and the download question for the model this Mac would download (use an empty `IMAGEN_MODELS_ROOT` to see the full size) |
-| `done` | Create showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
-| `styles` | Create with Art & Cartoon and the 90s dark antihero style, showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
+| `edit-empty` | Edit with no image open |
+| `consent` | Generate Image with a description, and the download question for the model this Mac would download (use an empty `IMAGEN_MODELS_ROOT` to see the full size) |
+| `done` | Generate Image showing the finished image `IMAGEN_SCREENSHOT_IMAGE` names |
+| `styles` | Generate Image with the 90s dark antihero style, showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
 `IMAGEN_SCREENSHOT_PROMPT` sets the description. For example:
 

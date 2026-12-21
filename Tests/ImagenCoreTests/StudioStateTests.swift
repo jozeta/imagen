@@ -339,39 +339,29 @@ extension StudioStateTests {
         XCTAssertEqual(StudioState.sizeCaption(.square, style: .standard, tier: .unsupported), "Square")
     }
 
-    // MARK: - Profiles and styles
+    // MARK: - Style
 
-    func testEachProfileRemembersItsOwnStyle() {
+    func testOneStyleForCreateAndEditReportedWhenItChanges() {
         let state = StudioState(run: FakeJob().runner)
-        XCTAssertEqual(state.profile, .photo)
         XCTAssertEqual(state.style, .standard)
-
-        state.style = .watercolour
-        XCTAssertEqual(state.profile, .artCartoon, "a style selects its profile")
-        state.profile = .photo
-        XCTAssertEqual(state.style, .standard)
-        state.style = .cinematic
-        state.profile = .artCartoon
-        XCTAssertEqual(state.style, .watercolour)
-        state.profile = .photo
-        XCTAssertEqual(state.style, .cinematic)
-        state.profile = .text
-        XCTAssertEqual(state.style, .text)
-    }
-
-    func testRestoredChoicesAndReportedChanges() {
-        let state = StudioState(run: FakeJob().runner)
-        state.restoreChoices(profile: .artCartoon, styles: [.photo: .portrait, .artCartoon: .pixelArt])
-        XCTAssertEqual(state.style, .pixelArt)
-        state.profile = .photo
-        XCTAssertEqual(state.style, .portrait)
-
         var reported: [Style] = []
         state.onChoiceChange = { reported.append($0) }
-        state.style = .sticker
-        state.profile = .text
-        state.profile = .photo
-        XCTAssertEqual(reported, [.sticker, .text, .portrait])
+        state.style = .watercolour
+        state.mode = .edit
+        XCTAssertEqual(state.style, .watercolour, "Edit uses the same style")
+        state.style = .watercolour
+        state.style = .neonSign
+        XCTAssertEqual(reported, [.watercolour, .neonSign])
+    }
+
+    func testRestoredChoiceIsNotReported() {
+        let state = StudioState(run: FakeJob().runner)
+        var reported: [Style] = []
+        state.onChoiceChange = { reported.append($0) }
+        state.restoreStyle(.pixelArt)
+        XCTAssertEqual(state.style, .pixelArt)
+        XCTAssertEqual(reported, [])
+        XCTAssertNotNil(state.onChoiceChange)
     }
 
     func testCreateSendsTheChosenStyle() async throws {

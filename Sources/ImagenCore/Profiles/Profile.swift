@@ -1,90 +1,77 @@
-/// The look the user asks for: a profile and one of its styles. The UI offers profiles, styles and tasks, never model
+/// The look the user asks for: one style from one Style menu, in sections. The UI offers styles and tasks, never model
 /// names; every style runs on the same model.
-public enum Profile: String, Codable, CaseIterable, Sendable {
-    case photo, artCartoon, text
-
-    public var displayName: String {
-        switch self {
-        case .photo: return "Photo"
-        case .artCartoon: return "Art & Cartoon"
-        case .text: return "Text"
-        }
-    }
-
-    /// The style a profile starts with, and falls back to when a stored one can't be read.
-    public var defaultStyle: Style {
-        switch self {
-        case .photo: return .standard
-        case .artCartoon: return .cartoon
-        case .text: return .text
-        }
-    }
-
-    /// The profile's style groups, in menu order.
-    public var groups: [StyleGroup] { StyleGroup.allCases.filter { $0.profile == self } }
-
-    /// The profile's styles, in menu order.
-    public var styles: [Style] { groups.flatMap(\.styles) }
-
-    /// Text has one style, so it shows no style menu.
-    public var hasStyleMenu: Bool { styles.count > 1 }
+///
+/// What a style's section means for the logic: Photo styles keep a photographic Remove fill, the others a neutral one;
+/// every Text style carries lettering, so it is made at no more than 1024 (`WorkSizes`).
+public enum StyleFamily: Sendable {
+    case photo, art, text
 }
 
-/// A section of a profile's style menu.
+/// A section of the Style menu.
 public enum StyleGroup: String, CaseIterable, Sendable {
-    case photo, cartoon, comics, paintingDrawing, game, design, text
+    case photo, paintingDrawing, cartoonAnime, comic, game3D, design, text
 
     public var displayName: String {
         switch self {
         case .photo: return "Photo"
-        case .cartoon: return "Cartoon"
-        case .comics: return "Comics"
         case .paintingDrawing: return "Painting & drawing"
-        case .game: return "Game"
+        case .cartoonAnime: return "Cartoon & anime"
+        case .comic: return "Comic"
+        case .game3D: return "3D & game"
         case .design: return "Design"
         case .text: return "Text"
         }
     }
 
-    public var profile: Profile {
+    public var family: StyleFamily {
         switch self {
         case .photo: return .photo
-        case .cartoon, .comics, .paintingDrawing, .game, .design: return .artCartoon
+        case .paintingDrawing, .cartoonAnime, .comic, .game3D, .design: return .art
         case .text: return .text
         }
     }
 
-    /// The group's styles, in menu order (the order of `Style`'s cases).
+    /// The section's styles, in menu order (the order of `Style`'s cases).
     public var styles: [Style] { Style.allCases.filter { $0.group == self } }
 }
 
-/// One look within a profile. A new case doesn't compile until it has a group, a name, a preset
-/// (`ProfilePreset.style(for:)`) and a size rule (`carriesLettering`).
+/// One look. A new case doesn't compile until it has a section, a name and a preset (`ProfilePreset.style(for:)`).
+/// Raw values are stored (settings, history): never change an existing one.
 public enum Style: String, Codable, CaseIterable, Sendable {
     // Photo
     case standard, portrait, cinematic, productShot, vintageFilm, blackAndWhite
-    // Art & Cartoon
-    case cartoon, mangaAnime, animation3D
-    case modernSuperhero, darkAntihero, silverAge, noirGraphicNovel, ligneClaire, indieComics
+    // Painting & drawing
     case art, watercolour, oilPainting, pencilSketch, lineArt
-    case pixelArt, isometric, lowPoly
-    case logoIcon, sticker, poster, conceptArt
+    // Cartoon & anime
+    case cartoon, mangaAnime
+    // Comic
+    case modernSuperhero, darkAntihero, silverAge, noirGraphicNovel, ligneClaire, indieComics
+    // 3D & game
+    case animation3D, pixelArt, isometric, lowPoly
+    // Design
+    case conceptArt
     // Text
-    case text
+    case text, cleanTypography, neonSign, handLettered, chalkboard, graffiti, blockLetters3D, vintageSignPainting
+    case embossedMetal, embroideredPatch, retro70s, logoIcon, sticker, poster
+
+    /// The style the app starts with, and falls back to when a stored one can't be read.
+    public static let defaultStyle: Style = .standard
 
     public var group: StyleGroup {
         switch self {
         case .standard, .portrait, .cinematic, .productShot, .vintageFilm, .blackAndWhite: return .photo
-        case .cartoon, .mangaAnime, .animation3D: return .cartoon
-        case .modernSuperhero, .darkAntihero, .silverAge, .noirGraphicNovel, .ligneClaire, .indieComics: return .comics
         case .art, .watercolour, .oilPainting, .pencilSketch, .lineArt: return .paintingDrawing
-        case .pixelArt, .isometric, .lowPoly: return .game
-        case .logoIcon, .sticker, .poster, .conceptArt: return .design
-        case .text: return .text
+        case .cartoon, .mangaAnime: return .cartoonAnime
+        case .modernSuperhero, .darkAntihero, .silverAge, .noirGraphicNovel, .ligneClaire, .indieComics: return .comic
+        case .animation3D, .pixelArt, .isometric, .lowPoly: return .game3D
+        case .conceptArt: return .design
+        case .text, .cleanTypography, .neonSign, .handLettered, .chalkboard, .graffiti, .blockLetters3D,
+             .vintageSignPainting, .embossedMetal, .embroideredPatch, .retro70s, .logoIcon, .sticker, .poster:
+            return .text
         }
     }
 
-    public var profile: Profile { group.profile }
+    public var family: StyleFamily { group.family }
 
     public var displayName: String {
         switch self {
@@ -94,46 +81,48 @@ public enum Style: String, Codable, CaseIterable, Sendable {
         case .productShot: return "Product shot"
         case .vintageFilm: return "Vintage film"
         case .blackAndWhite: return "Black & white"
+        case .art: return "Art"
+        case .watercolour: return "Watercolour"
+        case .oilPainting: return "Oil painting"
+        case .pencilSketch: return "Pencil sketch"
+        case .lineArt: return "Line art"
         case .cartoon: return "Cartoon"
         case .mangaAnime: return "Manga/Anime"
-        case .animation3D: return "3D animation"
         case .modernSuperhero: return "Modern superhero"
         case .darkAntihero: return "90s dark antihero"
         case .silverAge: return "Silver Age"
         case .noirGraphicNovel: return "Noir graphic novel"
         case .ligneClaire: return "Ligne claire"
         case .indieComics: return "Indie comics"
-        case .art: return "Art"
-        case .watercolour: return "Watercolour"
-        case .oilPainting: return "Oil painting"
-        case .pencilSketch: return "Pencil sketch"
-        case .lineArt: return "Line art"
+        case .animation3D: return "3D animation"
         case .pixelArt: return "Pixel art"
         case .isometric: return "Isometric"
         case .lowPoly: return "Low poly"
+        case .conceptArt: return "Concept art"
+        case .text: return "Text"
+        case .cleanTypography: return "Clean typography"
+        case .neonSign: return "Neon sign"
+        case .handLettered: return "Hand-lettered script"
+        case .chalkboard: return "Chalkboard"
+        case .graffiti: return "Graffiti"
+        case .blockLetters3D: return "3D block letters"
+        case .vintageSignPainting: return "Vintage sign painting"
+        case .embossedMetal: return "Embossed metal"
+        case .embroideredPatch: return "Embroidered patch"
+        case .retro70s: return "Retro 70s type"
         case .logoIcon: return "Logo / icon"
         case .sticker: return "Sticker"
         case .poster: return "Poster"
-        case .conceptArt: return "Concept art"
-        case .text: return "Text"
         }
     }
 
-    /// Styles that often carry lettering are made at no more than 1024 (`WorkSizes`): larger sizes garble it.
-    public var carriesLettering: Bool {
-        switch self {
-        case .text, .logoIcon, .sticker, .poster: return true
-        case .standard, .portrait, .cinematic, .productShot, .vintageFilm, .blackAndWhite, .cartoon, .mangaAnime,
-             .animation3D, .modernSuperhero, .darkAntihero, .silverAge, .noirGraphicNovel, .ligneClaire, .indieComics,
-             .art, .watercolour, .oilPainting, .pencilSketch, .lineArt, .pixelArt, .isometric, .lowPoly, .conceptArt:
-            return false
-        }
-    }
+    /// Every Text style carries lettering, so it is made at no more than 1024 (`WorkSizes`): larger sizes garble it.
+    public var carriesLettering: Bool { family == .text }
 
-    /// "Art & Cartoon / Watercolour", or only the profile when it has one style ("Text"): what history and PNG
-    /// metadata record.
+    /// "Painting & drawing / Watercolour", or only the section when the style has its name ("Text"): what history and
+    /// PNG metadata record.
     public var recordedName: String {
-        profile.hasStyleMenu ? "\(profile.displayName) / \(displayName)" : profile.displayName
+        displayName == group.displayName ? displayName : "\(group.displayName) / \(displayName)"
     }
 
     /// The style an earlier version's profile value stands for (it had five profiles and no styles); nil for others.

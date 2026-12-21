@@ -83,7 +83,7 @@ final class ModelSelectorTests: XCTestCase {
         }
     }
 
-    func testEveryProfileTaskTierResolvesWithBundledCatalog() throws {
+    func testEveryStyleTaskTierResolvesWithBundledCatalog() throws {
         for style in Style.allCases {
             for task in ImageTask.allCases {
                 for tier in supported {
@@ -96,7 +96,9 @@ final class ModelSelectorTests: XCTestCase {
     }
 
     /// The styles that carry lettering, written out: capped at 1024 for Create.
-    static let lettering: Set<Style> = [.text, .logoIcon, .sticker, .poster]
+    static let lettering: Set<Style> = [.text, .cleanTypography, .neonSign, .handLettered, .chalkboard, .graffiti,
+                                        .blockLetters3D, .vintageSignPainting, .embossedMetal, .embroideredPatch,
+                                        .retro70s, .logoIcon, .sticker, .poster]
 
     /// The Global Constraints table, hardcoded.
     static func specSide(_ tier: MemoryTier, _ task: ImageTask, _ style: Style) -> Int {

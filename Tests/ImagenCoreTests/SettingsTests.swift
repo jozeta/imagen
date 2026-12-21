@@ -191,32 +191,39 @@ final class SettingsTests: XCTestCase {
                        ["flux2-klein-4b-q4", "flux2-klein-4b-bf16"])
     }
 
-    // MARK: - Profile and styles
+    // MARK: - Style
 
-    func testProfileAndStylesDefaultAndRoundTrip() {
+    func testStyleDefaultsToPhotoStandardAndRoundTrips() {
         let store = defaults()
         var settings = AppSettings(defaults: store)
-        XCTAssertEqual(settings.profile, .photo)
-        for profile in Profile.allCases { XCTAssertEqual(settings.style(for: profile), profile.defaultStyle) }
-
-        settings.profile = .artCartoon
-        settings.setStyle(.noirGraphicNovel)
-        settings.setStyle(.vintageFilm)
-        let reread = AppSettings(defaults: store)
-        XCTAssertEqual(reread.profile, .artCartoon)
-        XCTAssertEqual(reread.style(for: .artCartoon), .noirGraphicNovel)
-        XCTAssertEqual(reread.style(for: .photo), .vintageFilm)
-        XCTAssertEqual(reread.style(for: .text), .text)
+        XCTAssertEqual(settings.style, .standard)
+        settings.style = .neonSign
+        XCTAssertEqual(AppSettings(defaults: store).style, .neonSign)
+        XCTAssertEqual(store.string(forKey: "style"), "neonSign")
     }
 
-    func testUnknownProfileOrStyleFallsBack() {
+    /// The three-profile version stored the last profile and each profile's own last style.
+    func testTheEarlierProfileChoiceIsReadOnce() {
+        let cases: [([String: String], Style)] = [
+            (["profile": "artCartoon", "style.artCartoon": "noirGraphicNovel", "style.photo": "vintageFilm"],
+             .noirGraphicNovel),
+            (["profile": "photo", "style.photo": "vintageFilm"], .vintageFilm),
+            (["profile": "artCartoon"], .cartoon),
+            (["profile": "text"], .text),
+            (["profile": "purple", "style.photo": "portrait"], .standard),
+            (["profile": "artCartoon", "style.artCartoon": "spiderman"], .cartoon),
+            (["style": "spiderman"], .standard),
+        ]
+        for (stored, expected) in cases {
+            let store = defaults()
+            for (key, value) in stored { store.set(value, forKey: key) }
+            XCTAssertEqual(AppSettings(defaults: store).style, expected, "\(stored)")
+        }
         let store = defaults()
-        store.set("purple", forKey: "profile")
-        store.set("spiderman", forKey: "style.artCartoon")
-        store.set("watercolour", forKey: "style.photo")      // a style of another profile
-        let settings = AppSettings(defaults: store)
-        XCTAssertEqual(settings.profile, .photo)
-        XCTAssertEqual(settings.style(for: .artCartoon), .cartoon)
-        XCTAssertEqual(settings.style(for: .photo), .standard)
+        store.set("photo", forKey: "profile")
+        store.set("portrait", forKey: "style.photo")
+        var settings = AppSettings(defaults: store)
+        settings.style = .chalkboard
+        XCTAssertEqual(AppSettings(defaults: store).style, .chalkboard, "a new choice wins over the earlier one")
     }
 }

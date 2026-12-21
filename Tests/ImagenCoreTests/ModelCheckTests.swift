@@ -88,6 +88,25 @@ final class ModelCheckTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: weightsURL(store)), tampered, "never deleted silently")
     }
 
+    /// A file whose hash failed is downloaded again in full, so the download question counts it in full; a file in
+    /// place that was never checked still counts as nothing (a download keeps it if it verifies).
+    func testAFileThatFailedItsHashCountsInFullForTheDownload() async throws {
+        let store = ModelStore(root: try Fixture.temporaryRoot(self))
+        try Fixture.install(component, contents: [weights, config], in: store, marker: component.revision)
+        let variant = try XCTUnwrap(try catalog.variants.first)
+        XCTAssertEqual(store.bytesToDownload(variant, in: try catalog), 0)
+        try Fixture.bytes(40, seed: 99).write(to: weightsURL(store))
+
+        let passed = try await ModelCheck.run(store.uncheckedComponents(in: try catalog), in: store) { _ in }
+
+        XCTAssertFalse(passed)
+        XCTAssertEqual(store.bytesToDownload(variant, in: try catalog), Int64(weights.count),
+                       "the failed file in full; the matching config nothing")
+        // Replaced (a new date), it counts as a file in place again.
+        try setModified(weightsURL(store), Date(timeIntervalSinceNow: 60))
+        XCTAssertEqual(store.bytesToDownload(variant, in: try catalog), 0)
+    }
+
     func testTouchedFileIsHashedAgain() async throws {
         let store = ModelStore(root: try Fixture.temporaryRoot(self))
         try Fixture.install(component, contents: [weights, config], in: store)

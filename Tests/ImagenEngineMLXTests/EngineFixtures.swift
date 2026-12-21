@@ -210,7 +210,8 @@ struct EngineTestModels {
             let directory = store.directory(for: component)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data("abc".utf8).write(to: directory.appendingPathComponent("weights.bin"))
-            try Data(component.revision.utf8).write(to: directory.appendingPathComponent(ModelStore.markerName))
+            // As a download leaves it: a marker with each file's verified size and date.
+            try store.writeVerifiedMarker(for: component)
         }
     }
 

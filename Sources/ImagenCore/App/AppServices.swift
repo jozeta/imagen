@@ -72,13 +72,9 @@ public enum SettingsError: Error, Equatable, Sendable {
                 throw error
             }
         }, loadHistory: { await history.all() })
-        studio.restoreChoices(profile: settings.profile,
-                              styles: Dictionary(uniqueKeysWithValues: Profile.allCases.map { ($0, settings.style(for: $0)) }))
+        studio.restoreStyle(settings.style)
         studio.onJobStart = { slot.begin() }
-        studio.onChoiceChange = { [weak self] style in
-            self?.settings.profile = style.profile
-            self?.settings.setStyle(style)
-        }
+        studio.onChoiceChange = { [weak self] style in self?.settings.style = style }
         rebuildRunner()
         refreshInstalled()
         checkModels()

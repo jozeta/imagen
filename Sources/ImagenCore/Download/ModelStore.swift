@@ -35,6 +35,9 @@ public struct ModelStore: Sendable {
     }
 
     public static let markerName = ".imagen-complete"
+    /// The stamps of files whose SHA-256 failed `ModelCheck`, by `installRelativePath`: they are downloaded again in
+    /// full (`remainingBytes`) until replaced.
+    static let failedName = ".imagen-failed"
     static let partialSuffix = ".partial"
 
     public let root: URL
@@ -67,6 +70,25 @@ public struct ModelStore: Sendable {
 
     func markerURL(of component: ModelComponent) -> URL {
         directory(for: component).appendingPathComponent(Self.markerName, isDirectory: false)
+    }
+
+    func failedURL(of component: ModelComponent) -> URL {
+        directory(for: component).appendingPathComponent(Self.failedName, isDirectory: false)
+    }
+
+    /// Records the files whose hash failed, with the stamp they had when hashed.
+    func recordFailed(_ stamps: [String: Stamp], for component: ModelComponent) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(stamps).write(to: failedURL(of: component), options: .atomic)
+    }
+
+    /// The file is the one whose hash failed: same size and date as when `ModelCheck` hashed it.
+    func failedHash(_ file: ModelFile, of component: ModelComponent) -> Bool {
+        guard let data = try? Data(contentsOf: failedURL(of: component)),
+              let failed = try? JSONDecoder().decode([String: Stamp].self, from: data),
+              let stamp = failed[file.installRelativePath] else { return false }
+        return Self.stamp(at: fileURL(file, of: component)) == stamp
     }
 
     public func isInstalled(_ component: ModelComponent) -> Bool {
@@ -119,6 +141,7 @@ public struct ModelStore: Sendable {
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(Marker(revision: component.revision, files: stamps))
         try data.write(to: markerURL(of: component), options: .atomic)
+        try? FileManager.default.removeItem(at: failedURL(of: component))
     }
 
     /// The size and modification date of a regular file (symbolic links are not followed), or nil.
@@ -153,9 +176,12 @@ public struct ModelStore: Sendable {
             .reduce(0, +)
     }
 
-    /// A partial file larger than the file is started again, so it counts in full.
+    /// A partial file larger than the file is started again, and a file in place whose hash failed is replaced, so
+    /// both count in full.
     func remainingBytes(_ file: ModelFile, of component: ModelComponent) -> Int64 {
-        if Self.regularFileSize(at: fileURL(file, of: component)) == file.size { return 0 }
+        if Self.regularFileSize(at: fileURL(file, of: component)) == file.size {
+            return failedHash(file, of: component) ? file.size : 0
+        }
         guard let partial = Self.regularFileSize(at: partialURL(file, of: component)),
               partial <= file.size else { return file.size }
         return file.size - partial

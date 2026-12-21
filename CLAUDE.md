@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A simple local AI image generator and editor for Apple Silicon Macs: text to image with profiles
-(Photo, Art & Cartoon, Text), each with a style menu (`Style`, 28 in all, one model), and editing an opened image
+A simple local AI image generator and editor for Apple Silicon Macs: text to image (Generate Image)
+with one Style menu (`Style`, 38 in all, in `StyleGroup` sections, one model), and editing an opened image
 (Replace and Remove with a brush mask, Edit by instruction). The app picks, sizes and downloads models itself, so the
 user never configures models. Public and open source (MIT code); images are for non-commercial use.
 
@@ -41,7 +41,7 @@ IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end throu
 ```
 
 README screenshots (debug builds only; release builds don't contain it): `IMAGEN_SCREENSHOT_STATE` = `edit-mask`,
-`consent` or `done` opens the window in that state without starting a job (`ScreenshotScene`), with
+`edit-empty`, `consent`, `done` or `styles` opens the window in that state without starting a job (`ScreenshotScene`), with
 `IMAGEN_SCREENSHOT_IMAGE` and `IMAGEN_SCREENSHOT_PROMPT`; capture only the app window (`screencapture -o -l <id>`).
 
 Swift tools 6.0 (Xcode 16+); all targets build in Swift 5 language mode. `swift build` compiles MLX's
@@ -69,8 +69,9 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   (AppKit's own handling of command-line files is off: it would launch with no window)
 - `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
   `HardwareProfile` (RAM → tier), `ModelCatalog` (bundled JSON, pinned revisions + SHA-256),
-  `ModelSelector` (style × task × tier → model variant: the core rule), `Profile` → `StyleGroup` → `Style`
-  (a new `Style` case won't compile without a group, name, preset in `ProfilePreset` and lettering rule),
+  `ModelSelector` (style × task × tier → model variant: the core rule), `StyleGroup` (a Style menu section,
+  with its `StyleFamily`: photo / art / text) → `Style` (a new case won't compile without a section, name and preset in
+  `ProfilePreset`; every Text-section style carries lettering; raw values are stored, never rename one),
   `DownloadManager`, the `ImageEngine` protocol, `Mask` and mask compositing
 - `Sources/ImagenEngineMLX/`: `MLXImageEngine` (the `ImageEngine` on flux-2-swift-mlx; one instance
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
@@ -83,7 +84,7 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
 
 ## Architecture rules
 
-- The UI never names a model. It asks for a task with a style (of a profile); `ModelSelector` picks the model and
+- The UI never names a model. It asks for a task with a style; `ModelSelector` picks the model and
   `ImageEngine` runs it. Engine packages stay swappable behind that protocol.
 - Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; M1 runs only FLUX.2 Klein 4B (q4 / q8 / bf16 by tier).
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
@@ -97,13 +98,13 @@ Replace/Remove check also takes `IMAGEN_CHECK_SOURCE`, `IMAGEN_CHECK_MASK`, `IMA
   (… → 1024 → 768 → 512), then a smaller variant, or stop with a message. Peaks are for a fresh load, so when the
   preferred plan doesn't fit, `ImageEngine.releaseMemory()` frees the model kept from the previous job and the guard
   decides again. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
-  1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; lettering styles (Text, Logo / icon, Sticker,
-  Poster) 1024 max everywhere. Style presets never name artists, characters, studios or brands (a test checks).
+  1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
+  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks).
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
-- Milestones: M1 = profiles + Create, Replace, Remove, Edit by instruction, automatic model setup,
+- Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
   history, settings, About, signed/notarized DMG. M2 = extend canvas, upscale, click-to-select, Qwen-Image / Qwen-Image-Edit.
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
   (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.

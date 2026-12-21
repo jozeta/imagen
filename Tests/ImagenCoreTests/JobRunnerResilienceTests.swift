@@ -131,7 +131,9 @@ extension JobRunnerTests {
         _ = try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { recorder.record($0) }
 
         XCTAssertEqual(recorder.events.first, .checking(0))
-        XCTAssertTrue(recorder.events.contains(.checking(1)))
+        let done = try XCTUnwrap(recorder.events.lastIndex(of: .checking(1)))
+        XCTAssertEqual(recorder.events[done + 1], .generating(0),
+                       "the finished check gives way to the job's next phase instead of staying up through the load")
         XCTAssertEqual(recorder.confirmations, [], "files that verify aren't downloaded")
         let variant = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-bf16"))
         XCTAssertTrue(fixture.store.isInstalled(variant, in: fixture.catalog))
