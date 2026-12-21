@@ -135,12 +135,14 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution.
-- Content limits (owner rule, always on, `Safety/ContentLimits.swift`, one tested word list, English + basic Swedish):
+- Content limits (owner rule, always on, `Safety/ContentLimits.swift`, ages in `ContentLimits+Age.swift`, tested
+  word lists in English and basic Swedish, German, French, Spanish):
   sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
   (`Imaging/FaceDetector`, Apple Vision, on-device; only run when the text would be refused with a face); minors with
   sexual or nude words are always refused (minors terms, or an age 0–17 in digits or spelled out, `mentionsMinorAge`;
   English bare "girl"/"boy" stay off on purpose; fails closed: only valid number compounds make an adult age, and a
-  bare year word after a number counts unless it is an "ago" form). `JobRunner` checks them before anything loads, and Improve checks the
+  bare year word after a number counts unless it is an "ago" form with no age word such as "old" and no punctuation;
+  Improve holds back a trailing number and year word while streaming, `withoutTrailingAgeWords`). `JobRunner` checks them before anything loads, and Improve checks the
   user's text and its answer (a refusal after streaming discards the streamed text).
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,

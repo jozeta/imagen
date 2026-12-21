@@ -19,7 +19,10 @@ All notable changes to imagen are listed here, newest first.
 - The minors check also catches ages under 18 written as "12yo", "12 y/o", "12yrs", "12-årig", "12-åring", or spelled
   out ("twelve-year-old", "tolv år", "tolvårig", "zwölf Jahre", "douze ans", "doce años"), and Swedish "flicka" and
   "pojke"; year words count by stem ("mit 12 Jahren", "12-åringen"). Spelled-out numbers only count as an adult
-  age when they really make one number ("twenty-one", "dix-huit"), so "thirty twelve-year-olds" is still a minor.
+  age when they really make one number ("twenty-one", "dix-huit"), so "thirty twelve-year-olds" is still a minor;
+  "ago" no longer lets through ages with "old" or across punctuation, words like "twelveyo" or "tolvårs" count, as do
+  "aged 12", "im Alter von zwölf", halves ("two and a half years old") and full-width or other Unicode digits. Improve
+  prompt no longer stops on "… 12 years" mid-stream when the next word is "ago".
 - Generate and Improve prompt wait while files are still opening as reference images.
 - Reference images on a Mac whose recommended model isn't installed (for example only the 8-bit model on a 16 GB
   Mac) no longer stop with "size unavailable"; when a model has no larger measured size for reference work, the note

@@ -128,6 +128,43 @@ extension JobRunnerTests {
         XCTAssertFalse(seen.all.contains { $0.contains("smiling") }, "the stream stopped at the refusal")
     }
 
+    /// A number and year word at the end of a partial answer aren't judged until the next words arrive: "12 years"
+    /// becomes "12 years ago" and the answer is allowed, and the held-back words are never shown early.
+    func testAnAgeAtTheEndOfAPartialIsHeldBackUntilTheNextWords() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture)
+        let answer = "A weathered nude marble statue, carved 12 years ago in Rome."
+        let engine = FakeEngine(improved: answer)
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: false)
+        let seen = Lines()
+        let result = try await runner.runner.improve(prompt: "a marble statue", style: .standard) {
+            seen.append($0)
+            return true
+        }
+        XCTAssertEqual(result, answer)
+        XCTAssertFalse(seen.all.contains { $0.hasSuffix("12 years") }, "the bare age waited for the next word")
+        XCTAssertEqual(seen.all.last, answer)
+    }
+
+    func testAMinorsAgeWhileStreamingIsRefusedAndNeverShown() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture)
+        let engine = FakeEngine(improved: "A nude marble statue of a 12 years old girl, in a garden.")
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: false)
+        let seen = Lines()
+        do {
+            _ = try await runner.runner.improve(prompt: "a marble statue", style: .standard) {
+                seen.append($0)
+                return true
+            }
+            XCTFail("expected a refusal")
+        } catch {
+            XCTAssertEqual(error as? JobError, .contentRefused(.minors))
+        }
+        XCTAssertFalse(seen.all.isEmpty)
+        XCTAssertFalse(seen.all.contains { $0.contains("12 years") }, "the age never reached the caller")
+    }
+
     /// An encoder that ignores a false from `onText` and keeps streaming: nothing after the refusal reaches the caller,
     /// even a later partial that would pass on its own.
     func testNothingReachesTheCallerAfterARefusalEvenIfTheEngineKeepsStreaming() async throws {
