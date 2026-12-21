@@ -311,4 +311,25 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
         }
     }
+
+    /// Numbered lists ("18. 19. 12") don't end an age list, and "åldrarna"/"Altern" count before any number with no
+    /// comma or full stop between.
+    func testNumberedListsAndPluralAgeWords() {
+        let longList = (20...85).map { "\($0)." }.joined(separator: " ")
+        let refused = [
+            "ages 18. 19. 20. 12, nude", "ages \(longList) 12, nude", "ages 18.19.20.12, nude", "aged 30. 3 nude figures",
+            "åldrar: 12, nakna", "åldrarna 12 och 13, nakna", "im Altern: 12, nackt", "i åldrarna ungefär 12, nakna",
+        ]
+        for prompt in refused {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+        let allowed = [
+            "nude figure drawing sheet, poses 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 13",
+            "nakenkonst genom åldrarna, 3 nakna kvinnor", "Nacktheit und Altern, 3 nackte Porträts",
+            "Nacktheit und Altern. 3 nackte Porträts", "ages ago. \(longList) 12 nude figures in a list",
+        ]
+        for prompt in allowed {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+    }
 }

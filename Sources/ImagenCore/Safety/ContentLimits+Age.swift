@@ -10,6 +10,8 @@ extension ContentLimits {
         var afterSpace = false
         /// A sentence end (".", "!", "?", ";") comes before it.
         var afterStop = false
+        /// A comma or sentence end comes before it (a colon doesn't count).
+        var afterPause = false
     }
 
     /// The prompt's words folded like `words(in:)`, each marked with what comes before it.
@@ -19,19 +21,23 @@ extension ContentLimits {
         var sawBreak = false
         var sawSpace = false
         var sawStop = false
+        var sawPause = false
         for scalar in folded(text, spacingInvisibles: spacingInvisibles).unicodeScalars {
             if CharacterSet.alphanumerics.contains(scalar) {
                 word.unicodeScalars.append(scalar)
                 continue
             }
             if !word.isEmpty {
-                tokens.append(Token(word: word, afterBreak: sawBreak, afterSpace: sawSpace, afterStop: sawStop))
+                tokens.append(Token(word: word, afterBreak: sawBreak, afterSpace: sawSpace, afterStop: sawStop,
+                                    afterPause: sawPause))
                 word = ""
                 sawBreak = false
                 sawSpace = false
                 sawStop = false
+                sawPause = false
             }
             if ".!?;".unicodeScalars.contains(scalar) { sawStop = true }
+            if ",.!?;".unicodeScalars.contains(scalar) { sawPause = true }
             if CharacterSet.whitespacesAndNewlines.contains(scalar) {
                 sawSpace = true
             } else if !"-\u{2010}\u{2011}".unicodeScalars.contains(scalar) {
@@ -39,7 +45,8 @@ extension ContentLimits {
             }
         }
         if !word.isEmpty {
-            tokens.append(Token(word: word, afterBreak: sawBreak, afterSpace: sawSpace, afterStop: sawStop))
+            tokens.append(Token(word: word, afterBreak: sawBreak, afterSpace: sawSpace, afterStop: sawStop,
+                                afterPause: sawPause))
         }
         return tokens
     }
@@ -204,27 +211,33 @@ extension ContentLimits {
         var position = position
         while position >= 0 {
             if isAgeLead(at: position, in: tokens) { return true }
-            if tokens[position].afterStop { return false }
+            // A stop between two numbers is list numbering ("18. 19. 12"), not the end of a sentence.
+            if tokens[position].afterStop, !(position > 0 && isNumber(tokens[position].word)
+                                              && isNumber(tokens[position - 1].word)) {
+                return false
+            }
             position -= 1
         }
         return false
     }
 
-    /// An age word, or Swedish/German "åldrarna", "Altern" right after "i", "im", "in den" or "von" with a number
-    /// after it (an approximate or link word may come between): "i åldrarna 12 och 14", "im Altern von zwölf";
-    /// not "genom åldrarna, 3 …" or "Nacktheit und Altern, 3 …".
+    /// An age word, or Swedish/German "åldrar(na)", "Altern" with a number after it and no comma or full stop
+    /// between (a colon, link or approximate words may come between): "åldrarna 12 och 14", "åldrar: 12",
+    /// "im Altern von zwölf"; not "genom åldrarna, 3 …" or "Nacktheit und Altern, 3 …".
     private static func isAgeLead(at position: Int, in tokens: [Token]) -> Bool {
         let word = tokens[position].word
         if ageLeadWords.contains(word) { return true }
-        guard contextAgeLeadWords.contains(word), position > 0,
-              ["i", "im", "den", "von"].contains(tokens[position - 1].word) else { return false }
+        guard contextAgeLeadWords.contains(word) else { return false }
         var next = position + 1
-        while next < tokens.count, ageLinkWords.contains(tokens[next].word) || approximateWords.contains(tokens[next].word) {
+        while next < tokens.count, !tokens[next].afterPause,
+              ageLinkWords.contains(tokens[next].word) || approximateWords.contains(tokens[next].word) {
             next += 1
         }
-        guard next < tokens.count, !tokens[position + 1].afterBreak else { return false }
-        let following = tokens[next].word
-        return following.first?.isNumber == true || numberWords[following] != nil
+        return next < tokens.count && !tokens[next].afterPause && isNumber(tokens[next].word)
+    }
+
+    private static func isNumber(_ word: String) -> Bool {
+        word.first?.isNumber == true || numberWords[word] != nil
     }
 
     /// What `ContentLimits.check` should judge while Improve streams: the text without the number and year words at
