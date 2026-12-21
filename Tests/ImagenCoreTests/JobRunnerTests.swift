@@ -324,7 +324,7 @@ extension JobRunnerTests {
         try install("flux2-klein-4b-bf16", in: fixture)
         let engine = FakeEngine()
         let (runner, _) = makeRunner(fixture, engine: engine)
-        let source = Self.solid(600, 400, red: 0, green: 1, blue: 0)
+        let source = Self.solid(300, 200, red: 0, green: 1, blue: 0)
 
         _ = try await runner.run(JobRequest(task: .instruct, style: .standard, prompt: "make it night", source: source,
                                             removeTarget: "bench")) { _ in }

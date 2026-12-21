@@ -49,6 +49,24 @@ public enum Compositor {
         return CGSize(width: fit(crop.width, limit: crop.width), height: fit(crop.height, limit: crop.height))
     }
 
+    /// The smallest side the model is run at; a smaller size is scaled up to it.
+    public static let minimumModelSide = 256
+    /// Source images under this size on a side are not edited at all.
+    public static let minimumSourceSide = 64
+
+    /// `size` scaled up (aspect kept, sides rounded up to multiples of 16) so that its short side is at least
+    /// `minimumModelSide`; unchanged when it already is. Nil when that would take it over the `side²` pixel budget.
+    public static func upscaledForModel(_ size: CGSize, side: Int) -> CGSize? {
+        let floor = CGFloat(minimumModelSide)
+        let short = min(size.width, size.height)
+        guard short > 0 else { return nil }
+        guard short < floor else { return size }
+        let scale = floor / short
+        func up(_ length: CGFloat) -> CGFloat { max(floor, (length * scale / 16).rounded(.up) * 16) }
+        let result = CGSize(width: up(size.width), height: up(size.height))
+        return Double(result.width) * Double(result.height) <= Double(side) * Double(side) ? result : nil
+    }
+
     /// Blends `patch` (scaled to `crop` if it has another size) into `original` where `mask` is set, with a soft edge.
     /// Works in 8-bit RGBA sRGB and writes only pixels whose feathered mask is above zero, which lie within `featherPixels`
     /// of the mask, so every other pixel is byte-identical to the original. Throws `CompositeError.failed` when nothing can be

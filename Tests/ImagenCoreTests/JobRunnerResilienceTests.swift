@@ -193,14 +193,50 @@ extension JobRunnerTests {
         XCTAssertFalse(started)
     }
 
-    func testAModelSizeUnder256PixelsIsRefusedBeforeTheEngineRuns() async throws {
+    func testASmallReplaceIsScaledUpForTheModelAndSavedAtItsOwnSize() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine(.solid(red: 1, green: 1, blue: 1))
+        let (runner, _) = makeRunner(fixture, engine: engine)
+        let source = Self.solid(200, 150, red: 0, green: 0, blue: 0)
+        let stroke = BrushStroke(points: [CGPoint(x: 100, y: 75)], radius: 30, erases: false)
+
+        let url = try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a lamp", source: source,
+                                                  strokes: [stroke], seed: 1)) { _ in }
+
+        let sentRequests = await engine.requests
+        let sent = try XCTUnwrap(sentRequests.first)
+        XCTAssertGreaterThanOrEqual(min(sent.width, sent.height), 256)
+        XCTAssertEqual(sent.width % 16, 0)
+        XCTAssertEqual(sent.height % 16, 0)
+        let saved = try ImageLoader.load(url)
+        XCTAssertEqual([saved.width, saved.height], [200, 150])
+        XCTAssertEqual(pixel(saved, 100, 75), [255, 255, 255, 255], "the patch is blended in")
+        XCTAssertEqual(pixel(saved, 2, 2), [0, 0, 0, 255])
+    }
+
+    func testASmallInstructIsGeneratedAndSavedScaledUp() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine)
+        let url = try await runner.run(JobRequest(task: .instruct, style: .art, prompt: "make it night",
+                                                  source: Self.solid(120, 80, red: 0, green: 1, blue: 0))) { _ in }
+        let sentRequests = await engine.requests
+        let sent = try XCTUnwrap(sentRequests.first)
+        XCTAssertGreaterThanOrEqual(min(sent.width, sent.height), 256)
+        let saved = try ImageLoader.load(url)
+        XCTAssertEqual([saved.width, saved.height], [sent.width, sent.height])
+    }
+
+    func testASourceUnder64PixelsIsRefusedBeforeTheEngineRuns() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
         let engine = FakeEngine()
         let (runner, history) = makeRunner(fixture, engine: engine)
-        let tiny = Self.solid(200, 200, red: 0, green: 1, blue: 0)   // the whole image is 192 × 192 at the model
         await assertJobError(.sizeUnavailable) {
-            try await runner.run(JobRequest(task: .instruct, style: .art, prompt: "make it night", source: tiny)) { _ in }
+            try await runner.run(JobRequest(task: .instruct, style: .art, prompt: "make it night",
+                                            source: Self.solid(50, 50, red: 0, green: 1, blue: 0))) { _ in }
         }
         let started = await engine.started
         XCTAssertFalse(started)

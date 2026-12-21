@@ -108,10 +108,6 @@ public actor JobRunner {
         }
     }
 
-    /// The smallest side the model is run at: smaller crops (a tiny image, or a sliver of one) give it too little to work
-    /// from, and no size of that work was measured.
-    static let minimumModelSide = 256
-
     /// Runs image work (rendering the mask, cropping, blending, pixelating: seconds on a big photo) on a background
     /// thread so the actor stays free to answer other calls. Cancellation is checked before it starts and after it ends,
     /// and cancelling the job cancels the work in flight.
@@ -142,9 +138,6 @@ public actor JobRunner {
 
         let seed = request.seed ?? UInt64.random(in: .min ... .max)
         let work = try await Self.offActor { try edit?.engineWork(side: plan.side) ?? .create(request.aspect.size(side: plan.side)) }
-        guard work.width >= Self.minimumModelSide, work.height >= Self.minimumModelSide else {
-            throw JobError.sizeUnavailable
-        }
         let engineRequest = EngineRequest(variant: plan.variant, modelDirectory: store.root, input: work.input,
                                           prompt: prompt, width: work.width, height: work.height,
                                           steps: plan.variant.defaultSteps, seed: seed)
@@ -267,6 +260,10 @@ private struct EditInput {
     init?(_ request: JobRequest) throws {
         guard request.task != .create else { return nil }
         guard let source = request.source else { throw JobError.missingSource }
+        // Too little image to edit sensibly (the model needs at least 256 px, so smaller crops are scaled up, but not from nothing).
+        guard source.width >= Compositor.minimumSourceSide, source.height >= Compositor.minimumSourceSide else {
+            throw JobError.sizeUnavailable
+        }
         self.source = source
         instructOnCrop = request.task == .remove && ProfilePreset.removeInstructionTarget(request.removeTarget) != nil
         mask = request.task == .instruct ? nil
@@ -278,14 +275,20 @@ private struct EditInput {
         let imageSize = CGSize(width: source.width, height: source.height)
         guard let mask else {
             // Instruct: the whole image within a side² pixel budget; the result is saved at that size.
-            let size = Compositor.modelSize(for: imageSize, side: side)
+            // An image under 256 px on a side is generated, and saved, scaled up to 256 on its short side.
+            guard let size = Compositor.upscaledForModel(Compositor.modelSize(for: imageSize, side: side), side: side) else {
+                throw JobError.sizeUnavailable
+            }
             guard let scaled = Scaler.rgba(source, size: size) else { throw CompositeError.failed }
             return EngineWork(input: .instruct(image: scaled), size: size) { $0 }
         }
         // Replace and Remove: the crop around the mask at the model size; the patch is blended back at full size.
         guard let bounds = Mask.bounds(of: mask) else { throw MaskError.empty }
         let crop = Compositor.cropRect(maskBounds: bounds, imageSize: imageSize)
-        let size = Compositor.modelSize(for: crop.size, side: side)
+        // A crop under 256 px is scaled up for the model; the patch is scaled back down to the crop when blended.
+        guard let size = Compositor.upscaledForModel(Compositor.modelSize(for: crop.size, side: side), side: side) else {
+            throw JobError.sizeUnavailable
+        }
         guard let image = source.cropping(to: crop).flatMap({ Scaler.rgba($0, size: size) }),
               let cropMask = mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {
             throw CompositeError.failed
