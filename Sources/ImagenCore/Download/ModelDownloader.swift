@@ -41,7 +41,7 @@ public actor ModelDownloader {
     private let session: URLSession
     /// The user's Hugging Face token, read once per download of a model marked `needsAccount`.
     private let token: @Sendable () -> String?
-    private let diskSpace: @Sendable (URL) -> Int64
+    let diskSpace: @Sendable (URL) -> Int64
     private let writeChunk: @Sendable (FileHandle, Data) throws -> Void
     let unpack: ArchiveUnpack
     /// Component installs in progress, by component ID. Variants share components (every one shares the VAE), so a

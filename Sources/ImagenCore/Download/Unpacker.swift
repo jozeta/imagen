@@ -8,10 +8,13 @@ import Foundation
 ///    run with a fixed argument list and no shell;
 /// 3. the unpacked tree is walked without following links: only regular files and folders, exactly the expected ones;
 /// 4. every inner file's size and SHA-256 must match the catalog;
-/// 5. the top folder moves into place by `rename`, or `renamex_np(RENAME_SWAP)` over an older one, which is then removed.
+/// 5. the top folder moves into place by `rename`, or `renamex_np(RENAME_SWAP)` over an older one, which is then removed;
+///    a volume without the swap (exFAT, SMB) gets the older one moved into the temporary folder first, then the new one
+///    renamed into place.
 ///
-/// The temporary folder is removed on every path, and ones left by a crash are removed first. Nothing is written
-/// outside the component's folder.
+/// The temporary folder is removed on every path, and ones left by a crash are removed first; before a tree is removed
+/// its real folders (never links) get owner rwx back, so a folder a zip made read-only can't block that. Nothing is
+/// written outside the component's folder.
 enum Unpacker {
     static let tempPrefix = ".imagen-unpack-"
 
@@ -19,7 +22,8 @@ enum Unpacker {
     /// Throws `ArchiveError` for anything wrong with the archive and `DownloadError.cancelled` when the task is
     /// cancelled between steps.
     static func unpack(_ archive: URL, file: ModelFile, into folder: URL,
-                       ditto: (URL, URL) throws -> Void = Unpacker.runDitto) throws {
+                       ditto: (URL, URL) throws -> Void = Unpacker.runDitto,
+                       swap: (String, String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_SWAP)) }) throws {
         guard let inner = file.unpack, let top = file.unpackTopFolder else { throw ArchiveError.unexpected(file.path) }
         removeStaleTempFolders(in: folder)
         try checkCancellation()
@@ -27,9 +31,10 @@ enum Unpacker {
         try checkCancellation()
 
         let temp = folder.appendingPathComponent(tempPrefix + UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: temp) }
+        // Not an archive problem when it fails (a full disk, a folder that can't be written): passed on as it is.
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
+        defer { removeTree(temp) }
         do {
-            try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
             try ditto(archive, temp)
         } catch let error as ArchiveError {
             throw error
@@ -42,7 +47,7 @@ enum Unpacker {
         try requireHashes(temp, expected: inner)
         try checkCancellation()
         try moveIntoPlace(temp.appendingPathComponent(top, isDirectory: true),
-                          to: folder.appendingPathComponent(top, isDirectory: true))
+                          to: folder.appendingPathComponent(top, isDirectory: true), temp: temp, swap: swap)
     }
 
     /// The arguments `runDitto` passes: extract a PKZip archive, without resource forks, extended attributes,
@@ -52,7 +57,8 @@ enum Unpacker {
     }
 
     /// Runs `/usr/bin/ditto` directly (no shell), with only a fixed `PATH` in its environment and its output discarded.
-    /// A non-zero exit is `ArchiveError.unreadable`.
+    /// A non-zero exit is `ArchiveError.unreadable`, or `POSIXError(.ENOSPC)` when the destination's volume has less
+    /// free space left than the archive's size (ditto doesn't say why it failed).
     static func runDitto(_ zip: URL, _ destination: URL) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -67,7 +73,13 @@ enum Unpacker {
             throw ArchiveError.unreadable
         }
         process.waitUntilExit()
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else { throw ArchiveError.unreadable }
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            let free = (try? destination.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                .volumeAvailableCapacityForImportantUsage
+            let size = (try? FileManager.default.attributesOfItem(atPath: zip.path)[.size] as? NSNumber)?.int64Value
+            if let free, let size, free < size { throw POSIXError(.ENOSPC) }
+            throw ArchiveError.unreadable
+        }
     }
 
     // MARK: - Steps
@@ -80,8 +92,22 @@ enum Unpacker {
     private static func removeStaleTempFolders(in folder: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names where name.hasPrefix(tempPrefix) {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            removeTree(folder.appendingPathComponent(name))
         }
+    }
+
+    /// Removes `root` (a link itself, never what it points to) after giving every real folder in it owner rwx, walked
+    /// with `lstat` so no link is followed.
+    static func removeTree(_ root: URL) {
+        var pending = [root]
+        while let url = pending.popLast() {
+            var info = stat()
+            guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { continue }
+            if info.st_mode & 0o700 != 0o700 { _ = chmod(url.path, (info.st_mode & 0o7777) | 0o700) }
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
+            pending.append(contentsOf: names.map { url.appendingPathComponent($0) })
+        }
+        try? FileManager.default.removeItem(at: root)
     }
 
     /// Walks `root` with `lstat`: a link anywhere is `.link`, anything but a regular file or folder, or a file or folder
@@ -144,13 +170,23 @@ enum Unpacker {
     }
 
     /// Renames `source` to `destination`; when something is already there it is swapped out atomically (so the
-    /// destination is never missing or half written) and then removed with the temporary folder `source` was in.
-    private static func moveIntoPlace(_ source: URL, to destination: URL) throws {
+    /// destination is never missing or half written) and then removed with `temp`, the folder `source` was in. Where
+    /// the volume has no swap, the old one moves into `temp` first and the new one follows (a moment without either);
+    /// if the second rename fails, the old one goes back.
+    private static func moveIntoPlace(_ source: URL, to destination: URL, temp: URL,
+                                      swap: (String, String) -> Int32) throws {
         var info = stat()
-        let exists = lstat(destination.path, &info) == 0
-        let result = exists
-            ? renamex_np(source.path, destination.path, UInt32(RENAME_SWAP))
-            : rename(source.path, destination.path)
-        guard result == 0 else { throw ArchiveError.unreadable }
+        guard lstat(destination.path, &info) == 0 else {
+            guard rename(source.path, destination.path) == 0 else { throw ArchiveError.unreadable }
+            return
+        }
+        if swap(source.path, destination.path) == 0 { return }
+        guard errno == ENOTSUP || errno == EINVAL else { throw ArchiveError.unreadable }
+        let old = temp.appendingPathComponent(".old-\(UUID().uuidString)")
+        guard rename(destination.path, old.path) == 0 else { throw ArchiveError.unreadable }
+        guard rename(source.path, destination.path) == 0 else {
+            _ = rename(old.path, destination.path)
+            throw ArchiveError.unreadable
+        }
     }
 }

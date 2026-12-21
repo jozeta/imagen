@@ -68,6 +68,25 @@ final class ArchiveDownloadTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: store.fileURL(fixture.archive, of: component)), fixture.zip)
     }
 
+    /// A full disk while unpacking is a disk problem, not a damaged archive.
+    func testAFullDiskWhileUnpackingIsNotEnoughDisk() async throws {
+        let unpack: ArchiveUnpack = { _, _, _ in throw POSIXError(.ENOSPC) }
+        do {
+            try await download(downloader(diskSpace: { _ in 1 << 50 }, unpack: unpack))
+            XCTFail("expected notEnoughDisk")
+        } catch let DownloadError.notEnoughDisk(needed, available) {
+            XCTAssertEqual(needed, fixture.inner.reduce(0) { $0 + $1.size })
+            XCTAssertEqual(available, 1 << 50)
+        }
+        let cocoa: ArchiveUnpack = { _, _, _ in throw CocoaError(.fileWriteOutOfSpace) }
+        do {
+            try await download(downloader(unpack: cocoa))
+            XCTFail("expected notEnoughDisk")
+        } catch {
+            guard case DownloadError.notEnoughDisk = error else { return XCTFail("\(error)") }
+        }
+    }
+
     func testAZipInPlaceIsUnpackedWithoutARequest() async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try fixture.zip.write(to: store.fileURL(fixture.archive, of: fixture.component))
