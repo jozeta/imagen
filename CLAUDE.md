@@ -139,7 +139,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
   (`Imaging/FaceDetector`, Apple Vision, on-device; only run when the text would be refused with a face); minors with
   sexual or nude words are always refused (minors terms, or an age 0–17 in digits or spelled out, `mentionsMinorAge`;
-  English bare "girl"/"boy" stay off on purpose). `JobRunner` checks them before anything loads, and Improve checks the
+  English bare "girl"/"boy" stay off on purpose; fails closed: only valid number compounds make an adult age, and a
+  bare year word after a number counts unless it is an "ago" form). `JobRunner` checks them before anything loads, and Improve checks the
   user's text and its answer (a refusal after streaming discards the streamed text).
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
