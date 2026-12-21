@@ -29,7 +29,7 @@ public struct CompiledModelCache: Sendable {
 
     /// `sourceFolder` is the package's folder name in the component (`RealESRGAN-x4plus.mlpackage`).
     public init(store: ModelStore, component: ModelComponent, sourceFolder: String,
-                osBuild: @escaping @Sendable () -> String = CompiledModelCache.currentOSBuild,
+                osBuild: @escaping @Sendable () -> String = { CompiledModelCache.currentOSBuild() },
                 compile: @escaping Compile) {
         self.store = store
         self.component = component
