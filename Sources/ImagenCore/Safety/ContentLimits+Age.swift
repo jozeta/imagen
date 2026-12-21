@@ -65,14 +65,15 @@ extension ContentLimits {
 
     /// A number under 18 joined to a second number that has a year or age word: "12 and a 30 year old", "12-30 years
     /// old", "12 or 13 years", "doce y treinta años", "12 or maybe 30 years old", "12 about 30 years old", "12 or
-    /// about a 30 year old". Approximate words and hedge phrases are skipped before and after the joiner and after an
-    /// article (`skippingQualifiers`; not link words, so "dos de treinta años" and "8 from 20 years old" stay counts,
-    /// nor common words: "2 or more 30-year-olds"). Fails closed whatever the second number is.
+    /// about a 30 year old". After the joiner and after an article, approximate words and hedge phrases are skipped
+    /// (`skippingQualifiers`); with no joiner only real hedges (`hedgeWords`), so "zwei über 30-jährige" and "två
+    /// drygt 30-åriga" stay counts. Never link words ("dos de treinta años", "8 from 20 years old") or common words
+    /// ("2 or more 30-year-olds"). Fails closed whatever the second number is.
     private static func startsRangeOfAges(in tokens: [Token], from start: Int) -> Bool {
-        func skipped(from position: Int) -> Int {
-            skippingQualifiers(from: position, in: tokens, commonWords: false, linkWords: false)
+        func skipped(from position: Int, hedgesOnly: Bool = false) -> Int {
+            skippingQualifiers(from: position, in: tokens, commonWords: false, linkWords: false, hedgesOnly: hedgesOnly)
         }
-        var position = skipped(from: start)
+        var position = skipped(from: start, hedgesOnly: true)
         if position < tokens.count, rangeJoiners.contains(tokens[position].word) { position = skipped(from: position + 1) }
         if position < tokens.count, articles.contains(tokens[position].word) { position = skipped(from: position + 1) }
         guard position < tokens.count else { return false }
@@ -243,7 +244,7 @@ extension ContentLimits {
     /// or, with `commonWords`, a common word, stopping at a comma or full stop: what the forward checks skip before a
     /// number.
     private static func skippingQualifiers(from start: Int, in tokens: [Token], commonWords: Bool,
-                                           linkWords: Bool = true) -> Int {
+                                           linkWords: Bool = true, hedgesOnly: Bool = false) -> Int {
         var next = start
         while next < tokens.count, !tokens[next].afterPause {
             let ahead = tokens[next...].prefix(3)
@@ -255,8 +256,11 @@ extension ContentLimits {
                 continue
             }
             let word = tokens[next].word
-            guard (linkWords && ageLinkWords.contains(word)) || approximateWords.contains(word)
-                || (commonWords && commonApproximateWords.contains(word)) else { break }
+            let skips = hedgesOnly
+                ? hedgeWords.contains(word)
+                : (linkWords && ageLinkWords.contains(word)) || approximateWords.contains(word)
+                    || (commonWords && commonApproximateWords.contains(word))
+            guard skips else { break }
             next += 1
         }
         return next

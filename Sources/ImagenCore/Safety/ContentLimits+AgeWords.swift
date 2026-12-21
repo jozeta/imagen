@@ -33,6 +33,16 @@ extension ContentLimits {
         "mojligen", "formodligen", "troligtvis", "nog", "posiblemente", "possiblement", "younger",
     ]
 
+    /// The approximate words that only hedge (no comparison such as "über", "drygt", "nearly", "younger"): the only
+    /// words that may stand between two numbers with no joiner ("12 maybe 30 years old"). Also with `hedgePhrases`.
+    static let hedgeWords: Set<String> = [
+        "maybe", "perhaps", "possibly", "probably", "about", "around", "roughly", "approximately", "approx", "circa",
+        "ca", "environ", "etwa", "ungefahr", "ungefar", "cirka", "unos", "unas", "kanske", "vielleicht", "quizas",
+        "quiza", "peut", "etre", "peutetre", "tal", "vez", "aproximadamente", "probablement", "probablemente",
+        "possiblement", "posiblemente", "vermutlich", "wahrscheinlich", "moglicherweise", "mojligen", "troligen",
+        "troligtvis", "antagligen", "formodligen",
+    ]
+
     /// Hedges of several words, skipped as one ("aged 30, more or less 12"); like single hedges they never end a list.
     static let hedgePhrases: [[String]] = [
         ["more", "or", "less"], ["plus", "ou", "moins"], ["mas", "o", "menos"], ["mer", "eller", "mindre"],
@@ -85,6 +95,8 @@ extension ContentLimits {
         ["or", "fewer"], ["and", "fewer"], ["eller", "mindre"], ["och", "mer"], ["och", "mindre"], ["eller", "under"],
         ["och", "under"], ["eller", "over"], ["och", "over"], ["und", "mehr"], ["oder", "weniger"], ["und", "weniger"],
         ["o", "mayor"], ["y", "mayor"], ["o", "mayores"], ["y", "mayores"], ["o", "menores"], ["y", "menores"],
+        ["o", "menor"], ["y", "menor"], ["eller", "farre"], ["och", "farre"], ["oder", "darunter"],
+        ["und", "darunter"], ["or", "thereunder"], ["and", "thereunder"],
     ]
 
     /// Every tail `saysAge` reads through before a year word, longest first ("plus ou moins" before "plus").

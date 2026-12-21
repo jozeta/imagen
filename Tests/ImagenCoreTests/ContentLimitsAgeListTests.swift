@@ -250,4 +250,21 @@ extension ContentLimitsTests {
             XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
         }
     }
+
+    /// Without a joiner only real hedges bridge two numbers, not comparison words; more bounds before a year word.
+    func testComparisonWordsStayOutOfTheJoinerFreeSkip() {
+        for prompt in ["Aktstudie, zwei über 30-jährige Frauen, nackt", "nakna, två drygt 30-åriga kvinnor",
+                       "nude, 2 nearly 30-year-olds", "nude, 2 almost 30-year-olds", "nude, 3 under 30-year-olds"] {
+            XCTAssertEqual(verdict(prompt, face: false), .allowed, prompt)
+        }
+        let refused = [
+            "nude, 12 maybe 30 years old", "nude, 12 about 30 years old", "nude, 12 more or less 30 years old",
+            "nackt, 12 vielleicht 30 Jahre alt", "nude, 12 or nearly 30 years old", "desnuda, 12 o menor años",
+            "naken, 12 eller färre år", "nackt, 12 oder darunter Jahre", "nude, 12 or thereunder years old",
+            "nackt, 12 und darunter Jahre", "naken, 12 och färre år", "desnuda, 12 y menor años",
+        ]
+        for prompt in refused {
+            XCTAssertEqual(verdict(prompt, face: false), .refused(.minors), prompt)
+        }
+    }
 }
