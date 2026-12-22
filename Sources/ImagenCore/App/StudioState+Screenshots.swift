@@ -63,6 +63,7 @@ public extension StudioState {
         sourceName = name
         self.strokes = strokes
         updateExtendLayout(keepingChoice: false)
+        updateUpscaleFactor()
     }
 
     /// Five horizontal strokes over the lower middle of the image.

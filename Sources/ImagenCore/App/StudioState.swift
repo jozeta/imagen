@@ -71,12 +71,14 @@ import os
 
     // MARK: Edit
 
-    /// Replace, Remove, Instruct or Extend (Create is not an edit).
+    /// Replace, Remove, Instruct, Extend or Upscale (Create is not an edit).
     public var editTask: ImageTask = .replace
     /// Extend's layout: one the opened image allows at `extendSide` (`chooseExtendLayout`), nil when none does.
     public internal(set) var extendLayout: ExtendLayout?
     /// The work size Extend's layouts are judged at: the tier's edit size (`AppServices` keeps it current).
     public internal(set) var extendSide = 1024
+    /// Upscale's factor: one the opened image allows (`chooseUpscaleFactor`), nil when none does.
+    public internal(set) var upscaleFactor: UpscaleFactor?
     /// What goes in the mask (Replace) or the instruction (Instruct).
     public var editPrompt = ""
     /// What Remove takes away (optional).
@@ -123,21 +125,6 @@ import os
 
     public var isRunning: Bool { jobID != nil }
 
-    /// Generate is enabled; it waits while files are still opening as references.
-    public var canGenerate: Bool {
-        mode == .create && !isRunning && !isImproving && !isAddingReferences && isAvailable(.generate)
-            && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// The edit button is enabled: the edit's model is installed, an image is open and, except for Remove and Extend,
-    /// there is text; Extend needs a layout the image allows. A missing mask is reported by `edit()` instead, so the
-    /// user learns what to do.
-    public var canEdit: Bool {
-        mode == .edit && !isRunning && !isImproving && !isOpening && source != nil && isAvailable(currentFeature)
-            && (editTask == .extend ? extendLayout != nil
-                : editTask == .remove || !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-
     public func refreshHistory() async {
         history = await loadHistory()
     }
@@ -156,6 +143,7 @@ import os
         guard canEdit, let source else { return }
         let task = editTask == .create ? .replace : editTask
         if task == .extend { return startExtend(source) }
+        if task == .upscale { return startUpscale(source) }
         if task != .instruct, !strokes.contains(where: { !$0.erases }) {
             phase = .failed(Self.message(for: .mask(.empty)))
             return
@@ -222,6 +210,7 @@ import os
                 self.sourceName = url.lastPathComponent
                 self.strokes = []
                 self.updateExtendLayout(keepingChoice: false)
+                self.updateUpscaleFactor()
                 if !jobRunning {
                     self.editResult = nil
                     self.phase = .idle

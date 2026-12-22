@@ -7,6 +7,27 @@ public extension StudioState {
         mode == .create ? .generate : AppFeature(task: editTask == .create ? .replace : editTask)
     }
 
+    /// Generate is enabled; it waits while files are still opening as references.
+    var canGenerate: Bool {
+        mode == .create && !isRunning && !isImproving && !isAddingReferences && isAvailable(.generate)
+            && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The edit button is enabled: the edit's model is installed, an image is open and, except for Remove, Extend and
+    /// Upscale, there is text; Extend needs a layout and Upscale a factor the image allows. A missing mask is reported
+    /// by `edit()` instead, so the user learns what to do.
+    var canEdit: Bool {
+        guard mode == .edit, !isRunning, !isImproving, !isOpening, source != nil, isAvailable(currentFeature) else {
+            return false
+        }
+        switch editTask {
+        case .extend: return extendLayout != nil
+        case .upscale: return upscaleFactor != nil
+        case .remove: return true
+        default: return !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
     /// Model files are being hashed ("Checking models…").
     var isCheckingModels: Bool {
         if case .checking = phase { return true }

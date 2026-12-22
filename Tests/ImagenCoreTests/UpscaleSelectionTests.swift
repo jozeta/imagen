@@ -123,7 +123,7 @@ final class UpscaleSelectionTests: XCTestCase {
         let model = try XCTUnwrap(catalog.variant(id: upscaler))
         XCTAssertEqual(StudioState.unavailableMessage(.upscale, reason: .noModel(recommended: model),
                                                       downloadBytes: catalog.downloadSize(of: model)),
-                       "Upscale needs an image model. Download Real-ESRGAN x4plus, 31 MB, recommended for this Mac, to "
+                       "Upscale needs an upscaling model. Download Real-ESRGAN x4plus, 31 MB, recommended for this Mac, to "
                            + "turn it on.")
     }
 }

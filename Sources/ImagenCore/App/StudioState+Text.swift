@@ -22,6 +22,18 @@ public extension StudioState {
         }
     }
 
+    /// What an Upscale shows (canvas and history).
+    nonisolated static func upscaledCaption(_ factor: UpscaleFactor) -> String {
+        "Upscaled \(factor.displayName)"
+    }
+
+    /// Why a factor button is greyed out (its help and accessibility hint).
+    nonisolated static func upscaleUnavailableHelp(_ reason: UpscaleUnavailable) -> String {
+        switch reason {
+        case .tooLarge: return "The result would be over \(OutputLimits.maxPixels / 1_000_000) megapixels."
+        }
+    }
+
     /// Why a layout button is greyed out (its help and accessibility hint).
     nonisolated static func extendUnavailableHelp(_ layout: ExtendLayout, reason: ExtendUnavailable) -> String {
         switch (reason, layout) {
@@ -44,11 +56,14 @@ public extension StudioState {
         "The image will grow to \(Int(size.width)) × \(Int(size.height))."
     }
 
-    /// A history thumbnail's label: its text, or for an Extend without one the layout used.
+    /// A history thumbnail's label: its text, or for an Extend without one the layout used, or Upscale's factor.
     nonisolated static func historyLabel(_ item: HistoryItem) -> String {
         guard item.prompt.isEmpty else { return item.prompt }
-        guard item.task == .extend else { return "Image" }
-        return item.layout.map(extendedCaption) ?? "Extended"
+        switch item.task {
+        case .extend: return item.layout.map(extendedCaption) ?? "Extended"
+        case .upscale: return item.upscaleFactor.map(upscaledCaption) ?? "Upscaled"
+        default: return "Image"
+        }
     }
 
     /// The user-facing text for a failed job. Never includes the raw error. (One flat, exhaustive case per error reads
@@ -159,7 +174,8 @@ public extension StudioState {
                                                downloadBytes: Int64, forChosenTier: Bool = false) -> String {
         switch reason {
         case let .noModel(recommended):
-            return "\(feature.displayName) needs an image model. Download \(recommended.displayName), "
+            let kind = feature == .upscale ? "an upscaling model" : "an image model"
+            return "\(feature.displayName) needs \(kind). Download \(recommended.displayName), "
                 + "\(diskSize(downloadBytes)), recommended for \(forChosenTier ? "the chosen tier" : "this Mac"), to "
                 + "turn it on."
         case .unsupportedMac:
