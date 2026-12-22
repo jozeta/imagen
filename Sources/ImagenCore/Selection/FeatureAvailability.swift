@@ -42,7 +42,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .improve: return "Improve prompt"
         case .upscale: return "Upscale"
         case .select: return "Click to select"
-        case .adult: return "Adult styles"
+        case .adult: return "Adult content"
         }
     }
 

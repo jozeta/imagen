@@ -46,6 +46,7 @@ private struct GeneralSettingsView: View {
                     }
                 }
                 AccountSettingsSection(account: services.account)
+                AdultContentSettingsSection(services: services)
             }
             .padding(LadaGlass.Spacing.xl)
         }

@@ -24,11 +24,13 @@ struct ReferenceStrip: View {
                         .accessibilityLabel("Opening images")
                 }
             }
-            Text(Self.caption)
+            // With an Adult style the images stay listed, greyed, and are not sent.
+            Text(state.adultBlockReason ?? Self.caption)
                 .font(LadaGlass.Typography.body)
                 .foregroundStyle(LadaGlass.Colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .opacity(state.adultBlockReason == nil ? 1 : 0.5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Reference images")

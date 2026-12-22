@@ -32,7 +32,7 @@ extension StudioState {
     /// Starts Upscale with the chosen factor; the canvas and history show "Upscaled ×N".
     func startUpscale(_ source: CGImage) {
         guard let upscaleFactor else { return }
-        start(JobRequest(task: .upscale, style: style, prompt: "", source: source, upscaleFactor: upscaleFactor),
+        start(JobRequest(task: .upscale, style: editStyle, prompt: "", source: source, upscaleFactor: upscaleFactor),
               shownPrompt: Self.upscaledCaption(upscaleFactor))
     }
 }

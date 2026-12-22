@@ -13,7 +13,7 @@ public extension StudioState {
     var showsReferences: Bool { mode == .create }
 
     /// Another reference fits.
-    var canAddReferences: Bool { references.count < Self.maxReferences && !isAddingReferences }
+    var canAddReferences: Bool { !style.isAdult && references.count < Self.maxReferences && !isAddingReferences }
 
     /// Whether the file's name says it is an image (a drop of anything else is skipped without a message).
     nonisolated static func isImageFile(_ url: URL) -> Bool {
@@ -84,13 +84,13 @@ public extension StudioState {
     func useAgain(_ item: HistoryItem) {
         guard !isImproving, !isRunning, item.task == .create else { return }
         mode = .create
-        style = item.style
+        style = allowed(item.style)
         aspect = item.width > item.height ? .landscape : item.width < item.height ? .portrait : .square
         prompt = item.prompt
         improvement = item.originalPrompt.flatMap { $0 == item.prompt ? nil : Improvement(original: $0, improved: item.prompt) }
         referenceGeneration += 1
         references = []
-        referenceMessage = nil
+        referenceMessage = item.style == style ? nil : Self.adultStylesOffNote
         let urls = item.references.prefix(Self.maxReferences).compactMap(referenceURL)
         let missing = item.references.count - urls.count
         guard !urls.isEmpty || missing > 0 else { return }

@@ -194,7 +194,7 @@ public extension StudioState {
         case .notAvailableYet:
             return "\(feature.displayName) isn't available yet. It's planned for a later version."
         case let .needsMoreMemory(tier):
-            return "\(feature.displayName) need a Mac with at least \(tier.minimumMemoryGB ?? 16) GB of memory."
+            return "\(feature.displayName) needs a Mac with at least \(tier.minimumMemoryGB ?? 16) GB of memory."
         }
     }
 

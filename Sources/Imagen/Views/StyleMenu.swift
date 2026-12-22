@@ -5,13 +5,15 @@ import SwiftUI
 /// button (Generate Image, and Replace and Instruct in Edit).
 struct StyleMenu: View {
     @Bindable var state: StudioState
+    /// The sections listed: Generate Image's (Adult only while Adult content is on) or the edits' (never Adult).
+    var groups: [StyleGroup]?
 
     /// The widest the menu grows: the description field keeps the rest of the row.
     static let maxWidth: CGFloat = 180
 
     var body: some View {
         Picker("Style", selection: $state.style) {
-            ForEach(StyleGroup.allCases, id: \.self) { group in
+            ForEach(groups ?? StyleGroup.menuGroups(adultContent: state.adultContent), id: \.self) { group in
                 Section(group.displayName) {
                     ForEach(group.styles, id: \.self) { style in
                         Text(style.displayName).tag(style)

@@ -219,6 +219,14 @@ final class SettingsTests: XCTestCase {
 
     // MARK: - Style
 
+    func testAdultContentDefaultsOff() {
+        let stored = defaults()
+        var settings = AppSettings(defaults: stored)
+        XCTAssertFalse(settings.adultContent)
+        settings.adultContent = true
+        XCTAssertTrue(AppSettings(defaults: stored).adultContent)
+    }
+
     func testStyleDefaultsToPhotoStandardAndRoundTrips() {
         let store = defaults()
         var settings = AppSettings(defaults: store)

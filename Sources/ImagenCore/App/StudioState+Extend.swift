@@ -57,7 +57,7 @@ extension StudioState {
     func startExtend(_ source: CGImage) {
         guard let extendLayout else { return }
         let text = editPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        start(JobRequest(task: .extend, style: style, prompt: text, source: source, layout: extendLayout),
+        start(JobRequest(task: .extend, style: editStyle, prompt: text, source: source, layout: extendLayout),
               shownPrompt: text.isEmpty ? Self.extendedCaption(extendLayout) : text)
     }
 }

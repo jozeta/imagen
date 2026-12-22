@@ -4,12 +4,13 @@ import Foundation
 public extension StudioState {
     /// The feature the window is set to: Generate Image, or the chosen edit.
     var currentFeature: AppFeature {
-        mode == .create ? .generate : AppFeature(task: editTask == .create ? .replace : editTask)
+        if mode == .create { return style.isAdult ? .adult : .generate }
+        return AppFeature(task: editTask == .create ? .replace : editTask)
     }
 
     /// Generate is enabled; it waits while files are still opening as references, and for a click to finish.
     var canGenerate: Bool {
-        mode == .create && !isRunning && !isImproving && !isSelecting && !isAddingReferences && isAvailable(.generate)
+        mode == .create && !isRunning && !isImproving && !isSelecting && !isAddingReferences && isAvailable(currentFeature)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -17,7 +18,9 @@ public extension StudioState {
     /// Upscale, there is text; Extend needs a layout and Upscale a factor the image allows. A missing mask is reported
     /// by `edit()` instead, so the user learns what to do.
     var canEdit: Bool {
-        guard mode == .edit, !isRunning, !isImproving, !isOpening, !isSelecting, source != nil,
+        // Replace and Instruct never take an Adult style (the edit toolbar's style list leaves it out); the other edits
+        // ignore it (`editStyle`).
+        guard mode == .edit, !(style.isAdult && editTakesStyle), !isRunning, !isImproving, !isOpening, !isSelecting, source != nil,
               isAvailable(currentFeature) else {
             return false
         }
@@ -28,6 +31,12 @@ public extension StudioState {
         default: return !editPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
+
+    /// The chosen edit uses the style (Replace and Instruct); Remove, Extend and Upscale take their look from the photo.
+    var editTakesStyle: Bool { [.create, .replace, .instruct].contains(editTask) }
+
+    /// The style an edit job gets: an Adult style, which edits never take, is the default style.
+    var editStyle: Style { style.isAdult ? .defaultStyle : style }
 
     /// Model files are being hashed ("Checking models…").
     var isCheckingModels: Bool {

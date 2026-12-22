@@ -42,6 +42,9 @@ public enum StyleGroup: String, CaseIterable, Sendable {
     public static func menuGroups(adultContent: Bool) -> [StyleGroup] {
         allCases.filter { adultContent || $0 != .adult }
     }
+
+    /// The edit toolbar's style list: edits never take an Adult style.
+    public static var editGroups: [StyleGroup] { menuGroups(adultContent: false) }
 }
 
 /// One look. A new case doesn't compile until it has a section, a name and a preset (`ProfilePreset.style(for:)`).

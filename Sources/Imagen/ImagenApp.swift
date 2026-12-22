@@ -2,6 +2,7 @@ import AppKit
 import ImagenCore
 import ImagenEngineCoreML
 import ImagenEngineMLX
+import ImagenEngineZImage
 import SwiftUI
 
 @main
@@ -35,7 +36,10 @@ struct ImagenApp: App {
         let catalog = ModelCatalog.bundled
         let environment = ProcessInfo.processInfo.environment
         _services = State(initialValue: AppServices(catalog: catalog, settings: AppSettings(), environment: environment,
-                                                    memory: SystemMemoryProbe(), engine: MLXImageEngine(catalog: catalog),
+                                                    memory: SystemMemoryProbe(),
+                                                    // FLUX for every style but the Adult ones, which run on Z-Image.
+                                                    engine: RoutingImageEngine(flux: MLXImageEngine(catalog: catalog),
+                                                                               zImage: ZImageEngine(catalog: catalog)),
                                                     upscaler: CoreMLUpscaleEngine(catalog: catalog),
                                                     segmenter: CoreMLSegmentEngine(),
                                                     history: HistoryStore(file: HistoryStore.defaultFile),

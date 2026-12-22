@@ -130,7 +130,7 @@ private struct CanvasView: View {
             }
         default:
             LGStateView(.empty, title: "Describe an image to create it",
-                        message: state.isAvailable(.generate)
+                        message: state.isAvailable(state.currentFeature)
                             ? "Pick a size, type a description below, choose a style and press Create."
                             : "Download the model above to turn Generate Image on.")
         }

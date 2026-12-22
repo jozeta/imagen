@@ -24,16 +24,17 @@ struct PromptBar: View {
                 .accessibilityHint(addHelp)
                 field
                     .layoutPriority(1)
+                // Open whenever any style can run, so an Adult style without its model can be changed back.
                 StyleMenu(state: state)
-                    .disabled(!available || state.isImproving)
+                    .disabled(!anyStyleAvailable || state.isImproving)
                 Button("Create") { state.generate() }
                     .buttonStyle(.lg(.primary))
                     .fixedSize()
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!state.canGenerate)
-                    .help(available ? "" : StudioState.unavailableHelp(.generate))
+                    .help(available ? "" : StudioState.unavailableHelp(state.currentFeature))
                     .accessibilityHint(available ? "Makes an image from the description. Command-Return."
-                                                 : StudioState.unavailableHelp(.generate))
+                                                 : StudioState.unavailableHelp(state.currentFeature))
             }
         }
         .lgPanel()
@@ -135,16 +136,22 @@ struct PromptBar: View {
     }
 
     /// Generate Image has a model (otherwise the banner above the canvas says why).
-    private var available: Bool { state.isAvailable(.generate) }
+    private var available: Bool { state.isAvailable(state.currentFeature) }
+
+    private var anyStyleAvailable: Bool {
+        state.isAvailable(.generate) || state.adultContent && state.isAvailable(.adult)
+    }
 
     private var improveHelp: String {
-        state.isAvailable(.improve)
+        if let reason = state.adultBlockReason { return reason }
+        return state.isAvailable(.improve)
             ? "Rewrites your description into a fuller one for the chosen style. Command-I."
             : StudioState.unavailableHelp(.improve)
     }
 
     private var addHelp: String {
-        state.canAddReferences || state.isAddingReferences
+        if let reason = state.adultBlockReason { return reason }
+        return state.canAddReferences || state.isAddingReferences
             ? "Adds up to \(StudioState.maxReferences) of your own images to use in the description"
             : StudioState.referenceLimitMessage
     }

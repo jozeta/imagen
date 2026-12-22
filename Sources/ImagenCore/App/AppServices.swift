@@ -103,6 +103,7 @@ public enum SettingsError: Error, Equatable, Sendable {
                              removeHistory: { try await history.remove(id: $0) },
                              improve: Self.improve(through: slot), referenceURL: { history.referenceURL($0) },
                              select: Self.select(through: slot))
+        studio.setAdultContent(settings.adultContent)
         studio.restoreStyle(settings.style)
         studio.restoreMaskTool(settings.maskTool)
         studio.onJobStart = { slot.begin() }
@@ -207,7 +208,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// Settings → Models: every catalog model with its size, memory, badges and action.
     public var modelRows: [ModelRow] {
         ModelTable.rows(catalog: catalog, store: store, physicalMemory: physicalMemory, tier: tier, downloads: downloads,
-                        signedIn: account.isSignedIn)
+                        signedIn: account.isSignedIn, adultContent: settings.adultContent)
     }
 
     /// Bytes still to download for the model (what is shared with an installed model, or already fetched, is not).
@@ -357,5 +358,21 @@ public enum SettingsError: Error, Equatable, Sendable {
         slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, store: store,
                                 engine: engine, upscaler: upscaler, segmenter: segmenter,
                                 outputFolder: settings.outputFolder, history: history)
+    }
+}
+
+extension AppServices {
+    /// Settings → General → Adult content. Turning it off hides Z-Image's row and the Adult styles, stops a Z-Image
+    /// download (what it fetched stays) and frees Z-Image's kept model; the studio falls back to the default style.
+    public func setAdultContent(_ isOn: Bool) {
+        settings.adultContent = isOn
+        studio.setAdultContent(isOn)
+        guard !isOn else { return }
+        for (id, running) in downloadTasks where catalog.variant(id: id)?.isAdult == true { running.task.cancel() }
+        let engine = engine, catalog = catalog
+        Task {
+            guard let held = await engine.heldModel(), catalog.variant(id: held.variantID)?.isAdult == true else { return }
+            await engine.releaseMemory()
+        }
     }
 }

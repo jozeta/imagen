@@ -58,7 +58,7 @@ final class AdultSelectionTests: XCTestCase {
     }
 
     func testAdultFeatureGreysOutWithoutZImage() throws {
-        XCTAssertEqual(AppFeature.adult.displayName, "Adult styles")
+        XCTAssertEqual(AppFeature.adult.displayName, "Adult content")
         let zImage = try XCTUnwrap(ModelCatalog.bundled.variant(id: Self.zImage))
         let tier = try XCTUnwrap(WorkSizes.recommendedTier(for: zImage))
         XCTAssertEqual(FeatureAvailability.of(.adult, tier: tier, installed: [], catalog: .bundled),
@@ -122,7 +122,7 @@ extension AdultSelectionTests {
     @MainActor
     func testNeedsMoreMemorySaysHowMuch() {
         XCTAssertEqual(StudioState.unavailableMessage(.adult, reason: .needsMoreMemory(.medium), downloadBytes: 0),
-                       "Adult styles need a Mac with at least 24 GB of memory.")
+                       "Adult content needs a Mac with at least 24 GB of memory.")
         XCTAssertEqual(StudioState.message(for: .selection(.needsMoreMemory(.large))),
                        "This needs a Mac with at least 48 GB of memory.")
     }

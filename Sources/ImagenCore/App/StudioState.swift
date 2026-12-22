@@ -14,6 +14,8 @@ import os
     public var style: Style = .defaultStyle {
         didSet { if style != oldValue { onChoiceChange?(style) } }
     }
+    /// Settings → Adult content (`AppServices` keeps it current through `setAdultContent`): the Adult styles show.
+    public internal(set) var adultContent = false
     /// Told the new style whenever it changes (the app saves it).
     @ObservationIgnored public var onChoiceChange: ((Style) -> Void)?
     /// Called synchronously when a job's task is created, before it runs a line (the app counts the job as live).
@@ -173,8 +175,10 @@ import os
     public func generate() {
         guard canGenerate else { return }
         let original = improvement?.original
-        start(JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect, references: references.map(\.image),
-                         originalPrompt: original), shownPrompt: prompt)
+        // Adult styles make images from text only: references stay listed (greyed) for another style, but aren't sent.
+        start(JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect,
+                         references: style.isAdult ? [] : references.map(\.image), originalPrompt: original),
+              shownPrompt: prompt)
     }
 
     /// Starts the chosen edit on the open image; does nothing if `canEdit` is false. Replace and Remove without a painted
@@ -189,7 +193,7 @@ import os
             return
         }
         // Remove takes no text: the job names what was brushed (`ObjectNamer`).
-        let request = JobRequest(task: task, style: style, prompt: task == .remove ? "" : editPrompt, source: source,
+        let request = JobRequest(task: task, style: editStyle, prompt: task == .remove ? "" : editPrompt, source: source,
                                  maskLayers: task == .instruct ? [] : maskLayers)
         start(request, shownPrompt: task == .remove ? "Removed part of the image" : editPrompt)
     }

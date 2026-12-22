@@ -6,7 +6,7 @@ import os
 /// edit starts while it runs, nor it while one runs or a click does; it cancels a warm-up.
 public extension StudioState {
     var canImprove: Bool {
-        mode == .create && improveRun != nil && !isRunning && !isImproving && !isSelecting && !isAddingReferences
+        mode == .create && !style.isAdult && improveRun != nil && !isRunning && !isImproving && !isSelecting && !isAddingReferences
             && isAvailable(.improve)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

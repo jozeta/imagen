@@ -83,17 +83,21 @@ struct EditToolbar: View {
                 }
                 // Remove uses its own fill; Extend takes its look from the opened image.
                 if ![.remove, .extend, .upscale].contains(state.editTask) {
-                    StyleMenu(state: state)
+                    StyleMenu(state: state, groups: StyleGroup.editGroups)
                         .disabled(!available)
                 }
                 Button(actionTitle) { state.edit() }
                     .buttonStyle(.lg(.primary))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!state.canEdit)
-                    .help(available ? "" : StudioState.unavailableHelp(state.currentFeature))
-                    .accessibilityHint(available ? actionHint : StudioState.unavailableHelp(state.currentFeature))
+                    .help(blockedHelp ?? "")
+                    .accessibilityHint(blockedHelp ?? actionHint)
             }
-            if state.editTask == .replace {
+            if state.editTakesStyle, let reason = state.adultBlockReason {
+                Text(reason + " Choose another style to edit.")
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.warnText)
+            } else if state.editTask == .replace {
                 Text(StudioState.replaceNote(style: state.style))
                     .font(LadaGlass.Typography.body)
                     .foregroundStyle(LadaGlass.Colors.muted)
@@ -111,6 +115,12 @@ struct EditToolbar: View {
 
     /// The chosen edit has a model (otherwise the banner above the canvas says why).
     private var available: Bool { state.isAvailable(state.currentFeature) }
+
+    /// Why the edit button is greyed out: no model, or an Adult style on an edit that takes a style.
+    private var blockedHelp: String? {
+        if !available { return StudioState.unavailableHelp(state.currentFeature) }
+        return state.editTakesStyle ? state.adultBlockReason : nil
+    }
 
     /// One edit in the picker, greyed out with a tooltip when it has no model.
     private func segment(_ title: String, _ task: ImageTask) -> some View {

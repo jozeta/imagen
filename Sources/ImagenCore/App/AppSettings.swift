@@ -16,6 +16,7 @@ public struct AppSettings {
         static let earlierTier = "forcedTier"
         static let style = "style"
         static let maskTool = "maskTool"
+        static let adultContent = "adultContent"
         /// Written by the three-profile version: the last profile, and each profile's own last style.
         static let legacyProfile = "profile"
         static func legacyStyle(_ profile: String) -> String { "style.\(profile)" }
@@ -86,6 +87,13 @@ public struct AppSettings {
             return legacyStyle ?? .defaultStyle
         }
         set { defaults.set(newValue.rawValue, forKey: Key.style) }
+    }
+
+    /// Settings → General → Adult content: shows the Adult styles (Z-Image). Default off; turning it on is confirmed in
+    /// Settings first.
+    public var adultContent: Bool {
+        get { defaults.bool(forKey: Key.adultContent) }
+        set { defaults.set(newValue, forKey: Key.adultContent) }
     }
 
     /// How Replace and Remove mark the mask. Default the brush; a value that can't be read is the brush.
