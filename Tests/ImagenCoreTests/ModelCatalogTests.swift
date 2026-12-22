@@ -60,7 +60,7 @@ final class ModelCatalogTests: XCTestCase {
         let flux = catalog.variants.filter { $0.engine == .flux2 }
         let fourB = flux.filter { $0.family == .klein4B }
         XCTAssertEqual(fourB.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"])
-        XCTAssertEqual(catalog.variants.filter { $0.engine != .flux2 }.map(\.id), ["realesrgan-x4plus"])
+        XCTAssertEqual(catalog.variants.filter { $0.engine != .flux2 }.map(\.id), ["realesrgan-x4plus", "sam2-1-tiny"])
         for variant in flux {
             XCTAssertEqual(variant.tasks, Set(ImageTask.allCases.filter { $0.engine == .flux2 }))
             XCTAssertEqual(variant.tasks, [.create, .replace, .remove, .instruct, .extend])

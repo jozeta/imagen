@@ -129,7 +129,7 @@ final class ModelSelectorTests: XCTestCase {
             switch task {
             case .create: return lettering.contains(style) ? 1024 : 2048
             case .replace, .remove, .instruct, .extend: return 1536
-            case .upscale: return 0
+            case .upscale, .select: return 0
             }
         }
     }

@@ -108,6 +108,8 @@ public extension StudioState {
             return "The image couldn't be saved. Check that the output folder exists and has free space."
         case .cancelled:
             return "Cancelled."
+        case .unsupportedTask:
+            return "That can't be run as a job."
         }
     }
 

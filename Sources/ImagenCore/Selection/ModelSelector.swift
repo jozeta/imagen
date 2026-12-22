@@ -2,7 +2,8 @@
 /// (of the ~square pixel budget) it may work at. Styles that carry lettering (`Style.carriesLettering`: Text, Logo / icon,
 /// Sticker, Poster) create at 1024 at most, because larger sizes garble lettering. Create with reference images works at
 /// 768 / 1024 / 1024 / 1536 (small → extra large; post-M1 spike), and so does Extend, for every style (its work canvas's
-/// long side; Extend spike). ✨ Improve makes no image, and Upscale has no work size (fixed tiles): side 0 on every tier.
+/// long side; Extend spike). ✨ Improve makes no image, Upscale has no work size (fixed tiles) and Select always encodes
+/// 1024²: side 0 on every tier.
 ///
 /// Every other FLUX variant in the catalog (FLUX.2 Klein 9B) is a larger model outside the ladder: it needs a Hugging
 /// Face account, so no tier recommends it, but a tier that lists it (`largerModelIDs`) prefers it over 4B once it is
@@ -63,7 +64,7 @@ public enum WorkSizes {
     public static func maxSide(tier: MemoryTier, kind: WorkKind, style: Style) -> Int? {
         switch (tier, kind) {
         case (.unsupported, _): return nil
-        case (_, .improve), (_, .upscale): return 0
+        case (_, .improve), (_, .upscale), (_, .select): return 0
         case (.small, _): return 768
         case (.medium, _): return 1024
         case (.large, .create): return style.carriesLettering ? 1024 : 1536

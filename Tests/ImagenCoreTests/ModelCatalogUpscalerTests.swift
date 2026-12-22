@@ -7,9 +7,11 @@ extension ModelCatalogTests {
         XCTAssertEqual(ImageTask.upscale.rawValue, "upscale")
         XCTAssertEqual(ImageTask.upscale.workKind, .upscale)
         XCTAssertEqual(ImageTask.upscale.engine, .coreMLUpscaler)
-        for task in ImageTask.allCases where task != .upscale { XCTAssertEqual(task.engine, .flux2, "\(task)") }
+        for task in ImageTask.allCases where task != .upscale && task != .select {
+            XCTAssertEqual(task.engine, .flux2, "\(task)")
+        }
         XCTAssertEqual(WorkKind.upscale.rawValue, "upscale")
-        XCTAssertEqual(WorkKind.allCases.filter(\.isSizeless), [.improve, .upscale])
+        XCTAssertEqual(WorkKind.allCases.filter(\.isSizeless), [.improve, .upscale, .select])
         XCTAssertEqual(ModelEngine.coreMLUpscaler.rawValue, "coreml-upscaler")
         XCTAssertEqual(Quantization.fp16.rawValue, "fp16")
         XCTAssertEqual(ComponentRole.upscaler.rawValue, "upscaler")

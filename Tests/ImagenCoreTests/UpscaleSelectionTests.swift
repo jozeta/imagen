@@ -103,8 +103,7 @@ final class UpscaleSelectionTests: XCTestCase {
         for (memory, tier) in [(16, MemoryTier.small), (36, .medium), (64, .xlarge)] {
             let rows = ModelTable.rows(catalog: catalog, store: store, physicalMemory: UInt64(memory) << 30, tier: tier,
                                        downloads: [:])
-            let row = try XCTUnwrap(rows.last)
-            XCTAssertEqual(row.id, upscaler)
+            let row = try XCTUnwrap(rows.first { $0.id == upscaler })
             XCTAssertEqual(row.features, [.upscale])
             XCTAssertEqual(row.featuresText, "Upscale")
             XCTAssertEqual(row.usedFor, "Editing images")
@@ -116,7 +115,8 @@ final class UpscaleSelectionTests: XCTestCase {
         }
         let unsupported = ModelTable.rows(catalog: catalog, store: store, physicalMemory: 8 << 30, tier: .unsupported,
                                           downloads: [:])
-        XCTAssertEqual(unsupported.last?.badges, [.needsMoreMemory], "as the smallest FLUX model on a Mac under 16 GB")
+        XCTAssertEqual(unsupported.first { $0.id == upscaler }?.badges, [.needsMoreMemory],
+                       "as the smallest FLUX model on a Mac under 16 GB")
     }
 
     func testTheGreyedOutMessageNamesTheUpscalerAndItsSize() throws {

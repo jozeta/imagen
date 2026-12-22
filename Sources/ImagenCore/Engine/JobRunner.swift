@@ -100,6 +100,8 @@ public enum JobError: Error, Equatable {
     case missingUpscaleFactor
     /// The image could not be written.
     case save(String)
+    /// The task isn't a job (`select`: click-to-select runs through `JobRunner.select`).
+    case unsupportedTask(ImageTask)
     case cancelled
 }
 
@@ -195,6 +197,7 @@ public actor JobRunner {
     }
 
     private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
+        if request.task == .select { throw JobError.unsupportedTask(.select) }
         if request.task == .upscale { return try await performUpscale(request, events: events) }
         let referenced = request.usedReferences
         guard referenced.count <= ReferenceScaling.maxCount else {

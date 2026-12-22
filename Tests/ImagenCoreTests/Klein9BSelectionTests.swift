@@ -83,7 +83,8 @@ final class Klein9BSelectionTests: XCTestCase {
         XCTAssertEqual(row.recommendedMemoryText, "48 GB")
         XCTAssertEqual(row.action, .needsAccount)
         XCTAssertEqual(row.memoryNote, "Memory use estimated")
-        XCTAssertEqual(medium.filter { $0.id != nineB }.map(\.memoryNote), [nil, nil, nil, nil], "the upscaler's is measured")
+        XCTAssertEqual(medium.filter { $0.id != nineB }.map(\.memoryNote), [nil, nil, nil, nil, nil],
+                       "the upscaler's and the segmenter's are not marked estimated")
         XCTAssertEqual(medium.first { $0.badges.contains(.recommended) }?.id, q8)
         let large = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 48 * gib, tier: .large, downloads: [:])
         XCTAssertEqual(large.first { $0.id == nineB }?.badges, [.needsAccount], "enough memory: no warning")

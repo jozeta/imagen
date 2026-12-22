@@ -25,9 +25,10 @@ public struct ModelFile: Codable, Equatable, Sendable {
     }
 }
 
-/// What a component is to its engine. FLUX uses the first three, the Core ML upscaler only `upscaler`.
+/// What a component is to its engine. FLUX uses the first three, the Core ML upscaler only `upscaler`, the Core ML
+/// segmenter only `segmenter`.
 public enum ComponentRole: String, Codable, Sendable {
-    case transformer, vae, textEncoder, upscaler
+    case transformer, vae, textEncoder, upscaler, segmenter
 }
 
 /// A set of files from one Hugging Face repo at a pinned commit. Variants share components.
@@ -65,12 +66,17 @@ public enum ModelEngine: String, Codable, Sendable {
     case flux2
     /// A fixed-shape image upscaler on Core ML (`ImagenEngineCoreML`).
     case coreMLUpscaler = "coreml-upscaler"
+    /// A click-to-select segmenter (SAM 2.1) on Core ML (`ImagenEngineCoreML`).
+    case coreMLSegmenter = "coreml-segmenter"
+
+    /// Runs on Core ML: one pass (steps 1) from exactly one component.
+    public var isCoreML: Bool { self != .flux2 }
 
     /// The quantizations its variants may have.
     var quantizations: Set<Quantization> {
         switch self {
         case .flux2: return [.q4, .q8, .bf16]
-        case .coreMLUpscaler: return [.fp16]
+        case .coreMLUpscaler, .coreMLSegmenter: return [.fp16]
         }
     }
 
@@ -79,6 +85,7 @@ public enum ModelEngine: String, Codable, Sendable {
         switch self {
         case .flux2: return [.transformer, .vae, .textEncoder]
         case .coreMLUpscaler: return [.upscaler]
+        case .coreMLSegmenter: return [.segmenter]
         }
     }
 }
@@ -317,14 +324,14 @@ public struct ModelCatalog: Sendable {
         }
     }
 
-    /// FLUX variants run FLUX tasks with q4/q8/bf16 weights and FLUX parts; the upscaler runs Upscale alone, in one
-    /// pass, from exactly one fp16 `upscaler` component.
+    /// FLUX variants run FLUX tasks with q4/q8/bf16 weights and FLUX parts; the upscaler runs Upscale alone and the
+    /// segmenter Select alone, each (every Core ML engine) in one pass from exactly one fp16 component of its own role.
     private static func validateEngine(of variant: ModelVariant, components: [ModelComponent]) throws {
         let engine = variant.engine
         let roles = variant.componentIDs.compactMap { id in components.first { $0.id == id }?.role }
         var fits = variant.tasks.allSatisfy { $0.engine == engine } && engine.quantizations.contains(variant.quantization)
             && roles.allSatisfy { engine.roles.contains($0) }
-        if engine == .coreMLUpscaler { fits = fits && variant.defaultSteps == 1 && Set(variant.componentIDs).count == 1 }
+        if engine.isCoreML { fits = fits && variant.defaultSteps == 1 && Set(variant.componentIDs).count == 1 }
         guard fits else { throw CatalogError.wrongEngine(variant.id) }
     }
 
@@ -339,7 +346,7 @@ public struct ModelCatalog: Sendable {
         try validateEngine(of: variant, components: components)
         var cells = Set<String>()
         for peak in variant.peaks {
-            // Improve and Upscale have no work size: their one peak is at side 0, and only theirs.
+            // Improve, Upscale and Select have no work size: their one peak is at side 0, and only theirs.
             let sideIsValid = peak.kind.isSizeless ? peak.side == 0 : peak.side > 0
             guard sideIsValid, peak.bytes > 0, cells.insert("\(peak.kind.rawValue)/\(peak.side)").inserted else {
                 throw CatalogError.malformed

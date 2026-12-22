@@ -2,7 +2,7 @@
 /// catalog entry lists. New features (Upscale…) are added here with their task. ✨ Improve prompt runs the text encoder
 /// of the model Generate Image would use, so it counts as a `.create` feature (`init(task:)` never gives it).
 public enum AppFeature: String, CaseIterable, Sendable {
-    case generate, replace, remove, instruct, extend, improve, upscale
+    case generate, replace, remove, instruct, extend, improve, upscale, select
 
     public init(task: ImageTask) {
         switch task {
@@ -12,6 +12,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .instruct: self = .instruct
         case .extend: self = .extend
         case .upscale: self = .upscale
+        case .select: self = .select
         }
     }
 
@@ -23,6 +24,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .instruct: return .instruct
         case .extend: return .extend
         case .upscale: return .upscale
+        case .select: return .select
         }
     }
 
@@ -36,6 +38,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .extend: return "Extend"
         case .improve: return "Improve prompt"
         case .upscale: return "Upscale"
+        case .select: return "Click to select"
         }
     }
 

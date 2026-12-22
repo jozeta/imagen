@@ -111,7 +111,7 @@ final class Klein9BPeakTests: XCTestCase {
         let input: EngineInput
         var prompt = lighthouse
         switch kind {
-        case .improve, .upscale:
+        case .improve, .upscale, .select:
             preconditionFailure("\(kind) runs without a FLUX image request")
         case .create:
             input = .text
