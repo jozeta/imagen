@@ -7,15 +7,19 @@ extension JobRunner {
     /// (edits), only when the text would be refused with a face.
     func checkLimits(_ request: JobRequest, references: [CGImage]) async throws {
         let text = [request.prompt, request.removeTarget ?? ""].joined(separator: " ")
-        try Self.requireAllowed(text, hasFace: false)
-        guard case .refused = ContentLimits.check(prompt: text, referencesHaveFace: true) else { return }
+        // An Adult style's look is sexual on its own: its prompt is judged as if it said so.
+        let adult = request.style.isAdult
+        try Self.requireAllowed(text, hasFace: false, sexualContext: adult)
+        guard case .refused = ContentLimits.check(prompt: text, referencesHaveFace: true, sexualContext: adult) else {
+            return
+        }
         var images = references
         if request.task != .create, let source = request.source {
             images.append(try await Self.offActor { ReferenceScaling.scaled(source) })
         }
         let hasFace = await anyFace(in: images)
         try Task.checkCancellation()
-        try Self.requireAllowed(text, hasFace: hasFace)
+        try Self.requireAllowed(text, hasFace: hasFace, sexualContext: adult)
     }
 
     func anyFace(in references: [CGImage]) async -> Bool {
@@ -23,8 +27,9 @@ extension JobRunner {
         return false
     }
 
-    static func requireAllowed(_ text: String, hasFace: Bool) throws {
-        if case let .refused(reason) = ContentLimits.check(prompt: text, referencesHaveFace: hasFace) {
+    static func requireAllowed(_ text: String, hasFace: Bool, sexualContext: Bool = false) throws {
+        if case let .refused(reason) = ContentLimits.check(prompt: text, referencesHaveFace: hasFace,
+                                                           sexualContext: sexualContext) {
             throw JobError.contentRefused(reason)
         }
     }

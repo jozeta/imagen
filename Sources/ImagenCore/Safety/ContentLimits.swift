@@ -37,12 +37,13 @@ public enum ContentLimits {
 
     /// Every invisible character is read both as nothing and as a word break, in every mix: the word lists match on a
     /// `WordLattice` ("nu\u{00AD}de\u{200B}child" holds "nude" and "child"), and ages are read with invisible characters
-    /// removed and as spaces.
-    public static func check(prompt: String, referencesHaveFace: Bool) -> Verdict {
+    /// removed and as spaces. `sexualContext`: the request is sexual whatever its words say (an Adult style, whose look
+    /// adds nudity), so every minor term, age under 18 or hidden character is refused.
+    public static func check(prompt: String, referencesHaveFace: Bool, sexualContext: Bool = false) -> Verdict {
         // The lattice, and the reading with every invisible character removed as a second check.
         let lattice = WordLattice(prompt)
         let removed = WordLattice(words: words(in: prompt))
-        guard sexual.matches(lattice) || sexual.matches(removed) else { return .allowed }
+        guard sexualContext || sexual.matches(lattice) || sexual.matches(removed) else { return .allowed }
         // An invisible character inside a word, with nudity, is refused outright: no reading has to be found.
         if hidesCharacterInsideWord(prompt) || minors.matches(lattice) || minors.matches(removed) || [false, true].contains(where: {
             mentionsMinorAge(tokens(in: prompt, spacingInvisibles: $0))

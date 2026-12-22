@@ -40,7 +40,9 @@ extension JobRunner {
         }
         let scaled = try await Self.offActor { references.prefix(ReferenceScaling.maxCount).map { ReferenceScaling.scaled($0) } }
         let hasFace = await anyFace(in: scaled)
-        try Self.requireAllowed(text, hasFace: hasFace)
+        // An Adult style's look is sexual on its own (`ContentLimits.check`'s `sexualContext`).
+        let adult = style.isAdult
+        try Self.requireAllowed(text, hasFace: hasFace, sexualContext: adult)
         // The model Generate Image would use: reference work when references come with the text.
         let plan = try await choosePlan(style: style, task: .create, kind: .improve,
                                         improving: scaled.isEmpty ? .create : .reference, events: { _ in })
@@ -48,7 +50,7 @@ extension JobRunner {
                                      systemPrompt: PromptImprovement.systemPrompt(for: style), prompt: text,
                                      maxTokens: PromptImprovement.maxTokens, seed: UInt64.random(in: .min ... .max))
         let refusal = OSAllocatedUnfairLock<ContentLimits.Reason?>(initialState: nil)
-        let checked = Self.checkedStream(hasFace: hasFace, refusal: refusal, onText: onText)
+        let checked = Self.checkedStream(hasFace: hasFace, sexualContext: adult, refusal: refusal, onText: onText)
         let improved: String
         do {
             improved = try await engine.improve(request, onText: checked)
@@ -61,13 +63,13 @@ extension JobRunner {
         if let reason = refusal.withLock({ $0 }) { throw JobError.contentRefused(reason) }
         let answer = PromptImprovement.cleaned(improved)
         guard !answer.isEmpty else { return text }
-        try Self.requireAllowed(answer, hasFace: hasFace)
+        try Self.requireAllowed(answer, hasFace: hasFace, sexualContext: adult)
         return answer
     }
 
     /// Every partial answer is checked before it is shown: the first refused one stops the encoder and is dropped,
     /// and its reason goes in `refusal`.
-    private static func checkedStream(hasFace: Bool, refusal: OSAllocatedUnfairLock<ContentLimits.Reason?>,
+    private static func checkedStream(hasFace: Bool, sexualContext: Bool, refusal: OSAllocatedUnfairLock<ContentLimits.Reason?>,
                                       onText: @escaping @Sendable (String) -> Bool) -> @Sendable (String) -> Bool {
         { partial in
             // Once refused, nothing more is shown, even from an encoder that keeps streaming after a false.
@@ -75,11 +77,13 @@ extension JobRunner {
             // A last word with nothing after it may be unfinished ("sed" of "sedan"): it is neither judged nor shown
             // until the next chunk. The final answer is judged whole.
             let finished = ContentLimits.withoutUnfinishedWord(partial)
-            if case let .refused(reason) = ContentLimits.check(prompt: finished, referencesHaveFace: hasFace) {
+            if case let .refused(reason) = ContentLimits.check(prompt: finished, referencesHaveFace: hasFace,
+                                                                   sexualContext: sexualContext) {
                 // A number and year word at the very end ("carved 12 years") may yet be "12 years ago": show the text
                 // before them if that passes, and judge them with the next words.
                 let held = ContentLimits.withoutTrailingAgeWords(finished)
-                if held != finished, ContentLimits.check(prompt: held, referencesHaveFace: hasFace) == .allowed {
+                if held != finished, ContentLimits.check(prompt: held, referencesHaveFace: hasFace,
+                                                                       sexualContext: sexualContext) == .allowed {
                     return onText(held)
                 }
                 refusal.withLock { $0 = $0 ?? reason }
