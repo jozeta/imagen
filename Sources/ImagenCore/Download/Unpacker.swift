@@ -67,10 +67,11 @@ enum Unpacker {
         if Task.isCancelled { throw DownloadError.cancelled }
     }
 
-    /// Removes `.imagen-unpack-*` left in `folder` by a run that crashed (a link among them is removed, not followed).
+    /// Removes `.imagen-unpack-*` and parked `.imagen-old-*` trees left in `folder` by a run that crashed (a link among
+    /// them is removed, not followed).
     private static func removeStaleTempFolders(in folder: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        for name in names where name.hasPrefix(tempPrefix) {
+        for name in names where name.hasPrefix(tempPrefix) || name.hasPrefix(oldPrefix) {
             removeTree(folder.appendingPathComponent(name))
         }
     }

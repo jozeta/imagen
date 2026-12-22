@@ -97,7 +97,8 @@ final class ModelCatalogTests: XCTestCase {
     }
 
     func testRejectsUnsafePath() {
-        for path in ["../x", "/etc/x", "a/../../b", "", "a//b", "./a"] {
+        // A combining mark after "/" or "\\" makes one character of it; the bytes still separate.
+        for path in ["../x", "/etc/x", "a/../../b", "", "a//b", "./a", "../\u{301}x", "/\u{301}etc", "a\\\u{301}b"] {
             assertRejects(.unsafePath(path), components: [component("c", files: [file(path)])])
             assertRejects(.unsafePath(path), components: [component("c", installPath: path)])
             assertRejects(.unsafePath(path), components: [component("c", files: [file("w", installName: path)])])

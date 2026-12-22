@@ -98,9 +98,9 @@ feature, the app picks the model; the model runs on the Neural Engine, so it doe
 - Unpack (`Unpacker`, in `ImagenCore/Download`), after the zip's SHA-256 matched:
   1. Read the zip's central directory and local records (`ZipDirectory`, a small reader: end record, central entries;
      no zip64, no encryption, no data descriptors, no comment, ≤ 64 entries; the directory ends at the end record; the
-     local records tile the archive up to the directory and agree with it on name, flags, method, CRC and sizes):
-     every name relative, UTF-8, no `..`, no `\`, no empty or `.` component, under the expected top folder (compared
-     as bytes); no entry with a symbolic-link or other non-regular mode, or unsafe permission bits, from any host; the
+     local records tile the archive up to the directory and agree with it on name, flags, method, CRC and sizes; extra
+     fields only 0x5455 and 0x7875, the two the pinned zip carries): every name relative, UTF-8, no `..`, no `\`, no
+     empty or `.` component, under the expected top folder (split and compared as bytes); no entry with a symbolic-link or other non-regular mode, or unsafe permission bits, from any host; the
      regular entries are exactly the catalog's inner files at their sizes; the uncompressed total equals theirs.
   2. `ZipExtractor` writes exactly those entries into `<temp>`, a new `.imagen-unpack-<UUID>` folder inside the
      component folder (same volume, so the final move is a rename): each entry's compressed bytes read at its data
@@ -115,7 +115,8 @@ feature, the app picks the model; the model runs on the Neural Engine, so it doe
      remove the swapped-out old tree; without the swap (exFAT, SMB) the old tree is parked as `.imagen-old-<UUID>`,
      the new one renamed in, then the old one removed (put back if the new one can't follow). Trees are removed after
      giving their real folders owner rwx (`fchmodat` without following links). Remove `<temp>` on every path (success, failure, cancel). Leftover
-     `.imagen-unpack-*` folders from a crash are removed at the next unpack of that component.
+     `.imagen-unpack-*` folders and parked `.imagen-old-*` trees from a crash are removed at the next unpack of that
+     component.
   Any failure is `DownloadError.badArchive(file:)` ("The downloaded model was damaged…") and the marker isn't
   written.
 - A component's marker is written only after its files are downloaded **and** unpacked and checked.

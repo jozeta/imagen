@@ -130,11 +130,14 @@ enum ZipDirectory {
 
     /// Relative, no `\`, no control characters, no empty, `.` or `..` component (a folder's one trailing slash aside).
     private static func requireSafeName(_ name: String) throws {
-        var parts = name.split(separator: "/", omittingEmptySubsequences: false)
-        if name.hasSuffix("/") { parts.removeLast() }
-        guard !name.isEmpty, !name.hasPrefix("/"), !name.contains("\\"),
+        // Bytes, not Characters: a combining mark after "/" or "\\" makes one Character of it, which a Character split
+        // or `contains` would miss, while the file system still sees the separator.
+        let bytes = Array(name.utf8)
+        var parts = bytes.split(separator: 0x2F, omittingEmptySubsequences: false)
+        if bytes.last == 0x2F { parts.removeLast() }
+        guard !bytes.isEmpty, bytes.first != 0x2F, !bytes.contains(0x5C),
               !name.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }),
-              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+              parts.allSatisfy({ !$0.isEmpty && !$0.elementsEqual([0x2E]) && !$0.elementsEqual([0x2E, 0x2E]) }) else {
             throw ArchiveError.unsafeName(name)
         }
     }
@@ -247,13 +250,17 @@ enum ZipDirectory {
         return String(data: bytes, encoding: .utf8)
     }
 
-    /// Well-formed extra fields, none of them zip64's (ID 1).
+    /// The extra fields the pinned zip carries: Info-ZIP's extended timestamp (0x5455) and Unix ids (0x7875). Anything
+    /// else (zip64 sizes, a Unicode path another unpacker would use instead of the name, …) refuses the archive.
+    static let allowedExtraFields: Set<UInt16> = [0x5455, 0x7875]
+
+    /// Well-formed extra fields, each of an allowed kind.
     private static func requirePlainExtra(_ extra: Data) throws {
         var cursor = Cursor(extra)
         while !cursor.isAtEnd {
             guard cursor.remaining >= 4 else { throw ArchiveError.unreadable }
             let id = cursor.u16(), size = Int(cursor.u16())
-            guard id != 1, cursor.remaining >= size else { throw ArchiveError.unreadable }
+            guard allowedExtraFields.contains(id), cursor.remaining >= size else { throw ArchiveError.unreadable }
             _ = cursor.bytes(size)
         }
     }

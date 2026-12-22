@@ -19,6 +19,8 @@ enum ZipFixture {
         var localName: String?
         /// Extra fields for the central directory entry.
         var extra = Data()
+        /// Extra fields for the local header.
+        var localExtra = Data()
         /// The "made by" host (high byte); nil: Unix with a mode, DOS without.
         var host: UInt8?
         /// The method in both headers (8: deflated, `data` then being the compressed bytes).
@@ -77,8 +79,9 @@ enum ZipFixture {
             out.append(le16(20)); out.append(le16(entry.flags)); out.append(le16(entry.method))   // version, flags, method
             out.append(le16(0)); out.append(le16(0x21))                                      // time, date
             out.append(le32(entry.localCRC ?? crc)); out.append(le32(size)); out.append(le32(uncompressed))
-            out.append(le16(UInt16(localName.count))); out.append(le16(0))
+            out.append(le16(UInt16(localName.count))); out.append(le16(UInt16(entry.localExtra.count)))
             out.append(localName)
+            out.append(entry.localExtra)
             out.append(entry.data)
             out.append(entry.trailing)
             if entry.hidden { continue }

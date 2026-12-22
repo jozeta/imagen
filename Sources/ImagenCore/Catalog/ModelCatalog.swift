@@ -360,9 +360,12 @@ public struct ModelCatalog: Sendable {
 
     /// A path inside the models root: relative, non-empty, and with no empty, `.` or `..` component.
     private static func requireSafePath(_ path: String) throws {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
-              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+        // Bytes, not Characters: a combining mark after "/" or "\\" makes one Character of it, which a Character split
+        // or `contains` would miss, while the file system still sees the separator.
+        let bytes = Array(path.utf8)
+        let parts = bytes.split(separator: 0x2F, omittingEmptySubsequences: false)
+        guard !bytes.isEmpty, bytes.first != 0x2F, !bytes.contains(0x5C),
+              parts.allSatisfy({ !$0.isEmpty && !$0.elementsEqual([0x2E]) && !$0.elementsEqual([0x2E, 0x2E]) }) else {
             throw CatalogError.unsafePath(path)
         }
     }

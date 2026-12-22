@@ -133,12 +133,32 @@ final class ZipDirectoryTests: XCTestCase {
         assertRefuses(entries, .unreadable)
     }
 
-    func testOtherExtraFieldsAreAllowedButMustBeWellFormed() {
+    /// The pinned zip carries only the extended timestamp (0x5455) and Unix ids (0x7875) fields, in both headers.
+    func testOnlyTimestampAndUnixIdExtraFieldsAreAllowed() {
+        let timestamp = ZipFixture.extraField(0x5455, Data([0x03, 1, 2, 3, 4]))
+        let ids = ZipFixture.extraField(0x7875, Data([1, 4, 0xF5, 1, 0, 0, 4, 0x14, 0, 0, 0]))
         var entries = goodEntries()
-        // The extended timestamp field (0x5455) real zips carry.
-        entries[4].extra = Data([0x55, 0x54, 0x05, 0x00, 0x03, 1, 2, 3, 4])
+        entries[4].extra = timestamp + ids
+        entries[4].localExtra = ZipFixture.extraField(0x5455, Data([0x03, 1, 2, 3, 4, 1, 2, 3, 4])) + ids
         XCTAssertNoThrow(try check(entries))
+        // A Unicode path field (which some unpackers use instead of the name) or an unknown one, in either header.
+        for field in [ZipFixture.extraField(0x7075, Data([1, 0, 0, 0, 0]) + Data("../x".utf8)),
+                      ZipFixture.extraField(0x9999, Data([1, 2]))] {
+            entries = goodEntries()
+            entries[4].extra = timestamp + field
+            assertRefuses(entries, .unreadable)
+            entries = goodEntries()
+            entries[4].localExtra = field + ids
+            assertRefuses(entries, .unreadable)
+        }
+    }
+
+    func testExtraFieldsMustBeWellFormed() {
+        var entries = goodEntries()
         entries[4].extra = Data([0x55, 0x54, 0x09, 0x00, 0x03])
+        assertRefuses(entries, .unreadable)
+        entries = goodEntries()
+        entries[4].localExtra = Data([0x55, 0x54, 0x09, 0x00, 0x03])
         assertRefuses(entries, .unreadable)
     }
 
@@ -168,8 +188,12 @@ final class ZipDirectoryTests: XCTestCase {
     // MARK: - Checking
 
     func testUnsafeNamesAreRefused() {
-        for name in ["../x", "/x", "\(top)/a\\b", "\(top)/./x", "\(top)/../x", "\(top)//x", "\(top)/x\u{0}y", ""] {
-            assertRefuses(goodEntries() + [.file(name, Data([1]))], .unsafeName(name))
+        for name in ["../x", "/x", "\(top)/a\\b", "\(top)/./x", "\(top)/../x", "\(top)//x", "\(top)/x\u{0}y", "",
+                     // A combining mark makes "/" and "\" part of a larger character; the bytes still separate.
+                     "\(top)/../\u{301}x", "/\u{301}x", "\(top)/a\\\u{301}b", "\(top)/./\u{301}"] {
+            var entry = ZipFixture.Entry.file(name, Data([1]))
+            if !name.allSatisfy(\.isASCII) { entry.flags = 0x800 }   // UTF-8 names say so
+            assertRefuses(goodEntries() + [entry], .unsafeName(name))
         }
     }
 

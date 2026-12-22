@@ -155,6 +155,14 @@ final class UnpackerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path), "removed on a failing run too")
     }
 
+    /// An old tree parked by a swap that crashed before removing it goes at the next unpack too.
+    func testStaleParkedTreesAreRemoved() throws {
+        let parked = folder.appendingPathComponent(".imagen-old-crashed", isDirectory: true)
+        try FileManager.default.createDirectory(at: parked.appendingPathComponent("x"), withIntermediateDirectories: true)
+        try unpack()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parked.path))
+    }
+
     func testABadDirectoryIsRefusedBeforeDittoRuns() throws {
         try ZipFixture.write([.folder(fixture.top), .file("\(fixture.top)/../x", Data([1]))], to: zipURL)
         var ran = false

@@ -23,8 +23,18 @@ public enum UpscaleError: Error, Equatable, Sendable {
 /// exists. The output buffer becomes the result's pixels without a copy (at 64 MP each copy is 256 MB). Synchronous:
 /// callers run it off the main actor.
 public enum TileUpscaler {
+    /// Makes the result's image over its pixels (tests stand in for it).
+    typealias MakeImage = (_ provider: CGDataProvider, _ width: Int, _ height: Int) -> CGImage?
+
     public static func run(_ image: CGImage, factor: UpscaleFactor, model: TileModel, isCancelled: () -> Bool,
                            progress: (Double) -> Void) throws -> CGImage {
+        try upscale(image, factor: factor, model: model, isCancelled: isCancelled, progress: progress)
+    }
+
+    /// `run`, with the image maker replaceable and `released` told when the output buffer is freed (tests count it).
+    static func upscale(_ image: CGImage, factor: UpscaleFactor, model: TileModel, isCancelled: () -> Bool,
+                        progress: (Double) -> Void, makeImage: MakeImage = Self.makeImage,
+                        released: (@Sendable () -> Void)? = nil) throws -> CGImage {
         let width = image.width, height = image.height
         let tile = model.tileSide, outTile = tile * factor.rawValue
         // A tile must be wider than the band its neighbours share, or the tiling never advances.
@@ -42,7 +52,12 @@ public enum TileUpscaler {
         let output = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: canvas.width * canvas.height * 4)
         output.initialize(repeating: 255)
         var handedOff = false
-        defer { if !handedOff { output.deallocate() } }
+        defer {
+            if !handedOff {
+                output.deallocate()
+                released?()
+            }
+        }
         let count = tiling.lefts.count * tiling.tops.count
         var done = 0
         // Each row of tiles is blended into a strip (ramps across x), and the strip over the output (ramps across y):
@@ -61,10 +76,12 @@ public enum TileUpscaler {
             canvas.blendDown(strip, rows: rows, at: top, into: output)
         }
         if hasAlpha { try finishTransparent(output, source: source, width: width, height: height, canvas: canvas) }
-        guard let result = Self.image(owning: output, width: canvas.width, height: canvas.height) else {
+        // From here the buffer is `image(owning:)`'s, which frees it on every path: never again here.
+        handedOff = true
+        guard let result = Self.image(owning: output, width: canvas.width, height: canvas.height, makeImage: makeImage,
+                                      released: released) else {
             throw UpscaleError.badImage
         }
-        handedOff = true
         progress(1)
         return result
     }
@@ -82,17 +99,39 @@ public enum TileUpscaler {
         return scaled
     }
 
-    /// An sRGB premultiplied RGBA image over `buffer`, which it takes over: the buffer is freed when the image's data
-    /// is released (and by the caller only when this returns nil).
-    static func image(owning buffer: UnsafeMutableBufferPointer<UInt8>, width: Int, height: Int) -> CGImage? {
-        guard let base = buffer.baseAddress, buffer.count == width * height * 4,
-              let provider = CGDataProvider(dataInfo: nil, data: base, size: buffer.count, releaseData: { _, data, _ in
-                  data.deallocate()
-              }) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    /// An sRGB premultiplied RGBA image over `buffer`, which it always takes over: the buffer is freed exactly once,
+    /// when the image's data is released, or at once when no image is made (the caller never frees it).
+    static func image(owning buffer: UnsafeMutableBufferPointer<UInt8>, width: Int, height: Int,
+                      makeImage: MakeImage = Self.makeImage, released: (@Sendable () -> Void)? = nil) -> CGImage? {
+        guard let base = buffer.baseAddress, buffer.count == width * height * 4 else {
+            buffer.deallocate()
+            released?()
+            return nil
+        }
+        let info = released.map { Unmanaged.passRetained(ReleaseHook($0)).toOpaque() }
+        guard let provider = CGDataProvider(dataInfo: info, data: base, size: buffer.count, releaseData: { info, data, _ in
+            data.deallocate()
+            if let info { Unmanaged<ReleaseHook>.fromOpaque(info).takeRetainedValue().call() }
+        }) else {
+            buffer.deallocate()
+            if let info { Unmanaged<ReleaseHook>.fromOpaque(info).takeRetainedValue().call() }
+            return nil
+        }
+        // If no image is made, the provider goes now and its release frees the buffer.
+        return makeImage(provider, width, height)
+    }
+
+    static func makeImage(_ provider: CGDataProvider, width: Int, height: Int) -> CGImage? {
+        CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    /// Carries `released` through the provider's `dataInfo`.
+    private final class ReleaseHook {
+        let call: @Sendable () -> Void
+        init(_ call: @escaping @Sendable () -> Void) { self.call = call }
     }
 
     // MARK: - Tiles

@@ -101,13 +101,13 @@ final class ZipExtractorTests: XCTestCase {
         assertUnreadable([long])
     }
 
-    /// Unicode-path extra fields (which some unpackers use instead of the name) are ignored: the listed name is used.
-    func testExtraFieldsNeverRenameAnEntry() throws {
+    /// A Unicode-path extra field (which some unpackers use instead of the name) refuses the archive: nothing is written.
+    func testAnExtraFieldThatCouldRenameAnEntryIsRefused() {
         let renamed = Data([1, 0, 0, 0, 0]) + Data("../renamed.bin".utf8)
         var entry = ZipFixture.Entry.deflated("\(top)/a.bin", content)
         entry.extra = ZipFixture.extraField(0x7075, renamed)
-        try extract([.folder(top), entry])
-        XCTAssertEqual(tree(), ["\(top)/", "\(top)/a.bin"])
+        XCTAssertThrowsError(try extract([.folder(top), entry]))
+        XCTAssertEqual(tree(), [])
     }
 
     func testNothingIsWrittenThroughALinkOrOverAFile() throws {

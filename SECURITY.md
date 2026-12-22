@@ -118,8 +118,10 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
   - *Before anything is written* (`ZipDirectory`): the plain zip format only (no zip64, encryption, data descriptors,
     archive comment or second disk; at most 64 entries); the central directory must end exactly at the end record,
     and the local records must lie back to back from the first byte to the directory, each agreeing with the directory
-    on name (compared as bytes), flags, method (stored or deflated), CRC-32 and sizes, with no extra fields beyond the
-    plain timestamps and Unix ids. Every name must be relative UTF-8 under the expected top folder, with no `..`, `.`,
+    on name (compared as bytes), flags, method (stored or deflated), CRC-32 and sizes. The only extra fields allowed, in
+    either header, are the two the pinned zip carries: Info-ZIP's extended timestamp (0x5455) and Unix ids (0x7875);
+    any other (zip64 sizes, a Unicode path another unpacker would use instead of the name, …) refuses the zip. Names
+    are split and compared as bytes, so a combining mark after `/` or `\` can't hide a separator. Every name must be relative UTF-8 under the expected top folder, with no `..`, `.`,
     empty component or `\`; no entry may carry a link or other non-regular mode, or setuid, setgid, sticky or group/other
     write bits, from any host. The regular entries must be exactly the catalog's inner files at their sizes, and the
     sizes must be possible for the data (no zip bombs).
@@ -128,6 +130,8 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
     byte, the output to be exactly the entry's size and its CRC-32 to match. Files are created with `O_CREAT | O_EXCL |
     O_NOFOLLOW` at 0644 and folders at 0755, each parent opened without following links, inside a new
     `.imagen-unpack-<UUID>` folder in the component's folder; the zip's own modes and extra fields are never applied.
+    Such folders, and an old tree parked as `.imagen-old-<UUID>` by a swap that didn't finish, are removed at the next
+    unpack.
     `/usr/bin/ditto` was used first and dropped: it follows the local records rather than the directory, so it unpacked
     a record hidden after a deflate stream that ended early, and it ignored CRCs and overruns.
   - *After unpacking:* the tree is walked without following links (only the expected files and their folders), every
@@ -146,7 +150,7 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
 
 | Risk | Mitigation |
 |---|---|
-| A tampered or swapped model file (a compromised mirror, CDN or network path, or a models folder from elsewhere) | Pinned revisions and SHA-256 for every file, checked when downloaded and when a models folder is first used, re-checked if a file changes; host allowlist for redirects; HTTPS only |
+| A tampered or swapped model file (a compromised mirror, CDN or network path, or a models folder from elsewhere) | Pinned revisions and SHA-256 for every file, checked when downloaded; host allowlist for redirects; HTTPS only. Files already in a models folder are hashed when they carry no matching stamp (a folder copied without its `.imagen-complete` markers, a marker from an earlier version, or a file whose size or modification date changed). A stamp records only size and date, so a models folder from someone else that comes with forged markers matching its files is trusted without being hashed again: use only your own models folders, or remove the markers to have every file checked |
 | A crafted image exploiting the image decoder | Size limits before decoding (300 MB, 100 MP), regular files only, the OS decoder (ImageIO) rather than our own parser |
 | Prompts or images leaving the Mac | No telemetry, analytics or crash reporting; the only requests are model downloads, which carry no user data, and the optional token check at Save |
 | The Hugging Face token leaking | Keychain only (data protection keychain with an application identifier, else the login keychain with a fresh item on every save); sent only to `https://huggingface.co` for models marked "Needs account" and its Save check; stripped on redirects to any other host; strict format check before saving; never logged or shown |
