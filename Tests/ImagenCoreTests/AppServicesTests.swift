@@ -275,6 +275,12 @@ final class AppServicesTests: XCTestCase {
     }
     #endif
 
+    func testTheStudioKnowsWhetherClickToSelectIsAvailable() throws {
+        let services = makeServices(try makeFixture())
+        XCTAssertEqual(services.studio.availability[.select], .unavailable(.notAvailableYet),
+                       "the fixture catalog has no segmenter")
+    }
+
     func testTheStudioStartsWithTheStoredStyleAndSavesNewOnes() throws {
         let fixture = try makeFixture()
         let services = makeServices(fixture) { settings in

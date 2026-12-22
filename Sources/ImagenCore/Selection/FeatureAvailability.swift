@@ -1,6 +1,7 @@
 /// A feature of the app that needs a model. Each runs one `ImageTask`; a model supports the features whose task its
 /// catalog entry lists. New features (Upscale…) are added here with their task. ✨ Improve prompt runs the text encoder
-/// of the model Generate Image would use, so it counts as a `.create` feature (`init(task:)` never gives it).
+/// of the model Generate Image would use, so it counts as a `.create` feature (`init(task:)` never gives it). Click to
+/// select (`select`) is a tool in Replace and Remove with its own model, not a job.
 public enum AppFeature: String, CaseIterable, Sendable {
     case generate, replace, remove, instruct, extend, improve, upscale, select
 
@@ -46,7 +47,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
     var makesImages: Bool { self == .generate }
 
     /// Whether the feature changes an opened image.
-    var editsImages: Bool { [.replace, .remove, .instruct, .extend, .upscale].contains(self) }
+    var editsImages: Bool { [.replace, .remove, .instruct, .extend, .upscale, .select].contains(self) }
 }
 
 /// Why a feature can't be used on this Mac right now.

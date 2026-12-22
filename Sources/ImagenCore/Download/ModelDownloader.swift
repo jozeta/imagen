@@ -137,9 +137,12 @@ public actor ModelDownloader {
         let needed = catalog.components(of: variant).filter { !store.isInstalled($0) }
         let remaining = store.bytesToDownload(variant, in: catalog)
         if !needed.isEmpty {
-            // An archive's files take room twice more: unpacked, and compiled for Core ML on first use.
+            // An archive's files take room twice more: unpacked, and compiled for Core ML on first use. A plain file in
+            // a Core ML package folder once more: compiled.
             let unpacked = needed.flatMap(\.files).flatMap { $0.unpack ?? [] }.reduce(Int64(0)) { $0 + $1.size }
-            let required = remaining + Self.diskMargin + 2 * unpacked
+            let compiled = needed.flatMap(\.files).filter { $0.installRelativePath.contains(".mlpackage/") }
+                .reduce(Int64(0)) { $0 + $1.size }
+            let required = remaining + Self.diskMargin + 2 * unpacked + compiled
             let available = diskSpace(store.root)
             guard available >= required else { throw DownloadError.notEnoughDisk(needed: required, available: available) }
         }

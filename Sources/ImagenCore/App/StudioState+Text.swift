@@ -176,7 +176,11 @@ public extension StudioState {
                                                downloadBytes: Int64, forChosenTier: Bool = false) -> String {
         switch reason {
         case let .noModel(recommended):
-            let kind = feature == .upscale ? "an upscaling model" : "an image model"
+            let kind = switch feature {
+            case .upscale: "an upscaling model"
+            case .select: "a selection model"
+            default: "an image model"
+            }
             return "\(feature.displayName) needs \(kind). Download \(recommended.displayName), "
                 + "\(diskSize(downloadBytes)), recommended for \(forChosenTier ? "the chosen tier" : "this Mac"), to "
                 + "turn it on."
