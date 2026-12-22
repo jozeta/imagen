@@ -7,6 +7,11 @@ All notable changes to imagen are listed here, newest first.
 - **History menu:** right-clicking a thumbnail in the sidebar now also offers Copy Image, Copy Prompt, Share…, Open,
   Remove from History (keeps the file) and Move to Trash.
 
+- **Replace matches the picture:** Replace no longer adds the chosen style's own words. With a Photo style the new
+  object is made as a photograph (black and white with Black & white); with any other style it is drawn in the
+  picture's own style, so a cartoon gets a cartoon object. A note under the field says which, and that changing what
+  a person holds or does is a job for Edit by instruction. The field's hint now reads "What goes in the brushed area".
+
 - **Stop while memory is freed:** pressing Stop while a job or a click frees other models' memory now stops it there
   and ends the job as stopped, rather than freeing the rest (the click-to-select model stays ready) and reporting
   "not enough memory".

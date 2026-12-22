@@ -87,6 +87,11 @@ struct EditToolbar: View {
                     .help(available ? "" : StudioState.unavailableHelp(state.currentFeature))
                     .accessibilityHint(available ? actionHint : StudioState.unavailableHelp(state.currentFeature))
             }
+            if state.editTask == .replace {
+                Text(StudioState.replaceNote(style: state.style))
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.muted)
+            }
             if state.editTask == .instruct, let instructNote {
                 Text(instructNote)
                     .font(LadaGlass.Typography.body)
@@ -124,7 +129,8 @@ struct EditToolbar: View {
         case .remove: return "What are you removing? (optional — naming it works best)"
         case .instruct: return "Describe the change, like “make it night”"
         case .extend: return "Describe the whole scene (optional)"
-        case .create, .replace, .upscale, .select: return "Describe what goes there"
+        case .replace: return "What goes in the brushed area, like “a hair dryer”"
+        case .create, .upscale, .select: return "Describe what goes there"
         }
     }
 

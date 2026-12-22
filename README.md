@@ -257,8 +257,10 @@ letter the quoted text and are made at up to 1024×1024, where the letters stay 
 ordinary words usually come out right, while short made-up words or names are more reliable in capitals
 (`"IMAGEN"` rather than `"imagen"`); make another if a letter is wrong.
 
-Replace and Edit by instruction use the chosen style; Remove ignores it and fills the area with the surrounding
-scene (photographic for a Photo style).
+Edit by instruction uses the chosen style. Replace uses only the style's section: a Photo style makes the new object
+as a photograph (black and white with Black & white), any other style draws it in the picture's own style, so a
+cartoon gets a cartoon object. Replace doesn't letter text; use Generate Image or Edit by instruction for lettering. Remove ignores the style and fills the area with the surrounding scene (photographic for a Photo
+style).
 
 ## How to
 
@@ -318,8 +320,11 @@ Opening an image always switches to Edit.
 
 **Replace something.** In Edit, choose **Replace** and brush over the part to change (the mask shows as a light
 tint). Use `[` and `]` or the slider for the brush size, **E** or the Brush button for the eraser, Command-Z or
-**Undo** to take back a stroke, and **Clear** to start over. Describe what goes there ("a small wooden boat"), pick a style in the
-**Style** menu next to it, and press **Replace** (Command-Return). Only the brushed area changes, and the result keeps the photo's full size.
+**Undo** to take back a stroke, and **Clear** to start over. Describe what goes there ("a small wooden boat", "a hair dryer"),
+choose a Photo style for a photo or any other style for a drawing or cartoon (the note under the field says which), and
+press **Replace** (Command-Return). Only the brushed area changes, and the result keeps the photo's full size. Replace
+paints only the brushed area, so to change what a person holds or does ("he is holding a hair dryer"), use **Edit by
+instruction** instead.
 
 **Remove something.** Choose **Remove** and brush over the object, a little beyond its edges. The text field ("What
 are you removing? (optional — naming it works best)") takes a name ("bench"), which often removes it more cleanly; leave it empty to fill the

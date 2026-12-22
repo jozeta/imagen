@@ -23,6 +23,18 @@ public enum ProfilePreset {
     /// outside the mask, where it is discarded (spike "Replace recipe").
     static let replacePlacement = "in the centre of the picture, matching the surrounding scene's light and perspective"
 
+    /// Replace never uses a style's own look: it describes the whole scene (a blurred backdrop, a colour grade,
+    /// lettering), which doesn't fit an object made in a crop and blended back (Replace spike, 2026-12-22). A Photo-
+    /// section style gets these photographic words (the M1 Replace recipe's, measured again in the spike) ...
+    static let photoReplaceLook = "photograph, natural light, sharp detail"
+
+    /// ... Black & white keeps a monochrome photo monochrome ...
+    static let monochromeReplaceLook = "black and white photograph, natural light, sharp detail"
+
+    /// ... and every other style the picture's own drawing (the Text style's "typography" words, or no match words,
+    /// gave a cartoon a photo-real object; on a photo these words make a drawing, so Photo styles don't get them).
+    static let drawnReplaceMatch = "in the same art style, line work and colours as the rest of the picture"
+
     /// The words that give a style its look (`Style.look`).
     static func style(for style: Style) -> String { style.look }
 
@@ -42,7 +54,8 @@ public enum ProfilePreset {
 
     /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
     /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
-    /// Remove ignores the chosen style: one fill prompt for the Photo section's styles, another for the rest.
+    /// Remove ignores the chosen style: one fill prompt for the Photo section's styles, another for the rest. Replace
+    /// likewise uses only the style's section (`replaceLook`).
     /// `hasReferences` (Create with reference images) adds `noLetteringWithReferences` to Comic and Manga / anime looks.
     /// Extend takes no style (the opened image carries the look) and may have no text: then it gets `extendScene`.
     public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
@@ -59,11 +72,17 @@ public enum ProfilePreset {
         case .upscale, .select: throw PromptError.empty
         case .extend: return text.isEmpty ? extendScene : "\(text), \(extendContinuity)"
         case _ where text.isEmpty: throw PromptError.empty
-        case .replace: return "\(text), \(replacePlacement), \(style)"
+        case .replace: return "\(text), \(replacePlacement), \(replaceLook(chosen))"
         case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):
             return "\(text), \(style), \(noLetteringWithReferences)"
         case .create, .instruct, .remove: return "\(text), \(style)"
         }
+    }
+
+    /// The words after Replace's placement, from the style's section only.
+    static func replaceLook(_ chosen: Style) -> String {
+        guard chosen.family == .photo else { return drawnReplaceMatch }
+        return chosen == .blackAndWhite ? monochromeReplaceLook : photoReplaceLook
     }
 
     /// The trimmed object name, cut to `maxRemoveTargetLength`; nil when there is none.

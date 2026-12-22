@@ -28,6 +28,17 @@ final class ProfilePresetTests: XCTestCase {
         XCTAssertTrue(styled.contains("matching the surrounding scene's light and perspective"))
     }
 
+    /// Replace never adds a style's own look (Replace spike, 2026-12-22): Photo styles get fixed photographic words
+    /// (Black & white monochrome ones), every other style the drawn match, so a cartoon gets a cartoon object.
+    func testReplaceMatchesThePictureBySectionOnly() throws {
+        for style in Style.allCases {
+            let styled = try ProfilePreset.styledPrompt("a sign saying \"OPEN\"", style: style, task: .replace)
+            let expected = style.family != .photo ? ProfilePreset.drawnReplaceMatch
+                : style == .blackAndWhite ? ProfilePreset.monochromeReplaceLook : ProfilePreset.photoReplaceLook
+            XCTAssertEqual(styled, "a sign saying \"OPEN\", \(ProfilePreset.replacePlacement), \(expected)", "\(style)")
+        }
+    }
+
     func testRemoveIgnoresUserTextAndUsesFillPrompt() throws {
         let styled = try ProfilePreset.styledPrompt("a dog", style: .standard, task: .remove)
         XCTAssertFalse(styled.contains("a dog"))
@@ -105,5 +116,16 @@ final class ProfilePresetTests: XCTestCase {
                 XCTAssertEqual(size.height % 16, 0)
             }
         }
+    }
+
+    @MainActor func testTheReplaceNoteFollowsTheStylesFamily() {
+        XCTAssertTrue(StudioState.replaceNote(style: .standard).hasPrefix("Made as a photograph."))
+        XCTAssertTrue(StudioState.replaceNote(style: .text).contains("Generate Image"))
+        for style in Style.allCases where style.family != .photo {
+            XCTAssertTrue(StudioState.replaceNote(style: style).contains("For a photo, choose a Photo style"), "\(style)")
+        }
+        let drawn = Style.allCases.first { $0.family != .photo }!
+        XCTAssertTrue(StudioState.replaceNote(style: drawn).hasPrefix("Drawn to match the picture."))
+        XCTAssertTrue(StudioState.replaceNote(style: drawn).hasSuffix("use Edit by instruction."))
     }
 }

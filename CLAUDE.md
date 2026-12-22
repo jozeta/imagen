@@ -210,7 +210,12 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   again when the decision doesn't reuse it (no plan, another variant or models folder) or the guard, given its bytes
   back, would make a different plan (`JobRunner.worthReleasing`). A model the job reuses as decided stays loaded. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
-  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
+  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one; Replace never
+  sends a style's own look (`ProfilePreset.replaceLook`: Photo styles `photoReplaceLook`, Black & white
+  `monochromeReplaceLook`, every other style `drawnReplaceMatch` "same art style, line work and colours"; Replace
+  spike of 2026-12-22: "typography" or no match words made a photo-real object in a cartoon, the drawn match made a
+  photo's object a drawing, a neutral match was too weak for a cartoon, a reference image of the crop copied back
+  what was brushed over, and scene looks such as a blurred backdrop don't fit a blended crop). Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
   in the catalog; q8/bf16 at 768 and 512 reuse their 1024 peak, a conservative unmeasured value): 768 / 1024 / 1024 /
   1536 by tier, each reference scaled to ≤ 0.5 MP (`ReferenceScaling`) by the job, which keeps its own copies. A size
   with no peak for a variant is skipped; when only that lowers the size, the guard says `.largestMeasured` and the
