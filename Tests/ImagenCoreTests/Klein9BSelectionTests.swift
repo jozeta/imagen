@@ -17,17 +17,29 @@ final class Klein9BSelectionTests: XCTestCase {
         return [selection.preferred.id] + selection.fallbacks.map(\.id)
     }
 
-    /// With the measured peaks: Generate Image at 768 needs 17.7 + 3.2 GB (more than Small's 16 GiB), at 1024
-    /// 21.3 + 3.2 GB (within Medium's 24 GiB, 25.8 GB).
-    func testTheRecommendedTierFollowsTheFullSizePeak() {
-        XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .medium)
-        XCTAssertEqual(WorkSizes.recommendedTier(for: ModelCatalog.bundled.variant(id: q8)!), .medium, "4B: the ladder")
+    /// Listed from Medium: Generate Image at 1024 needs 21.3 + 3.2 GB of Medium's 25.8 GB (at 768 on Small, 17.7 + 3.2
+    /// of 17.2). Recommended from Large: with the observed run-to-run spread (2.6 GB) on top, Medium's 1.2 GB to spare
+    /// is not enough.
+    func testTheListedAndRecommendedTiersFollowTheFullSizePeak() {
+        XCTAssertEqual(WorkSizes.listedTier(for: variant), .medium)
+        XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .large)
+        XCTAssertEqual(WorkSizes.spreadMarginBytes, 43_902_290_800 - 41_294_613_408, "9B create 2048, run 2 − run 1")
         var costlier = variant
         costlier.peaks = costlier.peaks.map { PeakMemory(kind: $0.kind, side: $0.side, bytes: $0.bytes * 3 / 2) }
-        XCTAssertEqual(WorkSizes.recommendedTier(for: costlier), .large, "the peaks decide")
+        XCTAssertEqual(WorkSizes.listedTier(for: costlier), .large, "the peaks decide")
         var unmeasured = variant
         unmeasured.peaks = []
+        XCTAssertNil(WorkSizes.listedTier(for: unmeasured))
         XCTAssertNil(WorkSizes.recommendedTier(for: unmeasured))
+    }
+
+    /// The 4B rows keep the ladder's tiers: the margin applies only to models outside it.
+    func testThe4BRowsKeepTheirTiers() {
+        for (id, tier) in [(q4, MemoryTier.small), (q8, .medium), (bf16, .large)] {
+            let fourB = ModelCatalog.bundled.variant(id: id)!
+            XCTAssertEqual(WorkSizes.recommendedTier(for: fourB), tier, id)
+            XCTAssertEqual(WorkSizes.listedTier(for: fourB), tier, id)
+        }
     }
 
     func testTheTiersThatList9B() {
@@ -76,21 +88,21 @@ final class Klein9BSelectionTests: XCTestCase {
 
     func testSettingsRowFor9B() throws {
         let store = ModelStore(root: URL(fileURLWithPath: "/nonexistent-imagen"))
-        let small = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 16 * gib, tier: .small, downloads: [:])
-        let row = try XCTUnwrap(small.last)
+        let medium = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 36 * gib, tier: .medium, downloads: [:])
+        let row = try XCTUnwrap(medium.last)
         XCTAssertEqual(row.id, nineB)
-        XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount])
-        XCTAssertEqual(row.recommendedMemoryText, "24 GB")
+        XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount], "listed on Medium, but recommended from 48 GB")
+        XCTAssertEqual(row.recommendedMemoryText, "48 GB")
         XCTAssertEqual(row.action, .needsAccount)
-        XCTAssertEqual(small.map(\.memoryNote), [nil, nil, nil, nil], "measured: no estimate note")
-        let medium = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 24 * gib, tier: .medium, downloads: [:])
-        XCTAssertEqual(medium.last?.badges, [.needsAccount], "enough memory: no warning")
+        XCTAssertEqual(medium.map(\.memoryNote), [nil, nil, nil, nil], "measured: no estimate note")
         XCTAssertEqual(medium.first { $0.badges.contains(.recommended) }?.id, q8)
+        let large = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 48 * gib, tier: .large, downloads: [:])
+        XCTAssertEqual(large.last?.badges, [.needsAccount], "enough memory: no warning")
     }
 
     @MainActor func testTheMemoryWarningNamesTheTierThatLists9B() {
-        XCTAssertTrue(StudioState.moreMemoryWarning(variant, physicalMemory: 16 * gib)
-            .contains("meant for Macs with 24 GB"))
+        XCTAssertTrue(StudioState.moreMemoryWarning(variant, physicalMemory: 36 * gib)
+            .contains("meant for Macs with 48 GB"))
     }
 
     /// Every (kind, side) the guard can reach with 9B on a tier where it is used has a peak.

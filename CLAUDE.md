@@ -131,7 +131,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   (`largerModelIDs`), preferring it over 4B once installed; never recommended; used only at the tier's full size
   (`Selection.fullSizeOnly`: if it doesn't fit there the guard judges 4B from the full size; a 9B-only Mac steps 9B
   down). Its peaks are measured (`scripts/measure-9b-peaks.sh` → `Klein9BPeakTests`, one process per cell, the higher
-  of two runs; `Klein9BCatalogTests`), which lists it from Medium (24 GB); `provisionalPeaks` ("Memory use estimated")
+  of two runs; `Klein9BCatalogTests`), which lists it from Medium (24 GB, `WorkSizes.listedTier`) and recommends it
+  from Large (48 GB, `recommendedTier(for:)` adds `WorkSizes.spreadMarginBytes`, the largest observed run-to-run
+  spread, 2.6 GB; ladder variants keep their tiers); `provisionalPeaks` ("Memory use estimated")
   stays for a future unmeasured model. Pins and peaks: `docs/superpowers/specs/2026-12-22-klein-9b.md`.
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.

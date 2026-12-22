@@ -6,7 +6,8 @@
 ///
 /// Every other catalog variant (FLUX.2 Klein 9B) is a larger model outside the ladder: it needs a Hugging Face account,
 /// so no tier recommends it, but a tier that lists it (`largerModelIDs`) prefers it over 4B once it is installed. A tier
-/// lists it when that tier's memory covers its full-size Generate Image peak (`recommendedTier(for:)`).
+/// lists it when that tier's memory covers its full-size Generate Image peak plus the guard's headroom (`listedTier`);
+/// the memory it is meant for (`recommendedTier(for:)`, Settings → Models) also keeps `spreadMarginBytes` to spare.
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -22,7 +23,7 @@ public enum WorkSizes {
 
     /// The larger models a tier prefers over the ladder when installed, best first.
     public static func largerModelIDs(tier: MemoryTier, catalog: ModelCatalog) -> [String] {
-        largerModels(in: catalog).filter { recommendedTier(for: $0).map { $0 <= tier } ?? false }.reversed().map(\.id)
+        largerModels(in: catalog).filter { listedTier(for: $0).map { $0 <= tier } ?? false }.reversed().map(\.id)
     }
 
     /// The larger models a tier doesn't list, smallest first: tried last, as a larger ladder variant is.
@@ -46,16 +47,32 @@ public enum WorkSizes {
         MemoryTier.allCases.sorted().first { preferredVariantID(tier: $0) == id }
     }
 
-    /// The memory a variant is meant for: a ladder variant's tier, or for a larger model the smallest tier whose memory
-    /// covers its Generate Image peak at that tier's full size plus the memory guard's headroom. Nil when no tier does
-    /// (or the peak is missing).
+    /// The largest run-to-run spread seen between two measurements of the same cell: FLUX.2 Klein 9B's create at 2048
+    /// peaked at 41,294,613,408 and then 43,902,290,800 bytes (docs/superpowers/specs/2026-12-22-klein-9b.md). The memory
+    /// a larger model is recommended for keeps this much to spare beyond its peak and the guard's headroom.
+    public static let spreadMarginBytes: Int64 = 2_607_677_392
+
+    /// The smallest tier that lists a variant: a ladder variant's tier, or for a larger model the smallest tier whose
+    /// memory covers its Generate Image peak at that tier's full size plus the memory guard's headroom. From there the
+    /// model is preferred once installed (and used whenever it fits at the full size). Nil when no tier does.
+    public static func listedTier(for variant: ModelVariant) -> MemoryTier? {
+        tier(for: variant, margin: 0)
+    }
+
+    /// The memory a variant is meant for (Settings → Models, the "needs more memory" warning): a ladder variant's tier,
+    /// or for a larger model as `listedTier` with `spreadMarginBytes` to spare as well, so the recommendation doesn't
+    /// hang on a run's luck. Nil when no tier does (or the peak is missing).
     public static func recommendedTier(for variant: ModelVariant) -> MemoryTier? {
+        tier(for: variant, margin: spreadMarginBytes)
+    }
+
+    private static func tier(for variant: ModelVariant, margin: Int64) -> MemoryTier? {
         if variantLadder.contains(variant.id) { return recommendedTier(forVariantID: variant.id) }
         return MemoryTier.allCases.sorted().first { tier in
             guard let gigabytes = tier.minimumMemoryGB,
                   let side = maxSide(tier: tier, kind: .create, style: .standard),
                   let peak = variant.peak(kind: .create, side: side) else { return false }
-            return peak + MemoryGuard.defaultHeadroomBytes <= Int64(gigabytes) << 30
+            return peak + MemoryGuard.defaultHeadroomBytes + margin <= Int64(gigabytes) << 30
         }
     }
 
