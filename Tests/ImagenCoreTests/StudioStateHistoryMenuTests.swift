@@ -213,4 +213,18 @@ final class StudioStateHistoryMenuTests: XCTestCase {
         XCTAssertTrue(state.isRunning)
         XCTAssertEqual(state.phase, .generating(0))
     }
+
+    /// Copy Image reads only a regular file, never through a link, and never more than the limit.
+    func testReadPlainFileRefusesLinksFoldersAndBigFiles() throws {
+        let target = folder.appendingPathComponent("t.png")
+        FileManager.default.createFile(atPath: target.path, contents: Data("12345".utf8))
+        let link = folder.appendingPathComponent("l.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        XCTAssertEqual(HistoryItem.readPlainFile(target), Data("12345".utf8))
+        XCTAssertNil(HistoryItem.readPlainFile(link))
+        XCTAssertNil(HistoryItem.readPlainFile(folder))
+        XCTAssertNil(HistoryItem.readPlainFile(target, maxBytes: 4))
+        XCTAssertNil(HistoryItem.readPlainFile(folder.appendingPathComponent("missing.png")))
+    }
 }

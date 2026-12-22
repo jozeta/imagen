@@ -88,11 +88,11 @@ enum HistoryActions {
         item.setString(file.absoluteString, forType: .fileURL)
         // One provider per copy, kept until the next copy replaces it: a finished earlier copy can't touch this one.
         let provider = PNGProvider(file: file)
-        PNGProvider.current = provider
         item.setDataProvider(provider, forTypes: [.png])
         let board = NSPasteboard.general
         board.clearContents()
         board.writeObjects([item])
+        PNGProvider.current = provider // only now: the previous copy's provider lives until its item is gone
     }
 
     static func copyText(_ text: String) {
@@ -148,10 +148,7 @@ private final class PNGProvider: NSObject, NSPasteboardItemDataProvider {
     }
 
     func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
-        guard HistoryItem.isPlainImageFile(file),
-              let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              Int64(size) <= ImageLoader.defaultMaxBytes,
-              let data = try? Data(contentsOf: file) else { return }
+        guard file.pathExtension.lowercased() == "png", let data = HistoryItem.readPlainFile(file) else { return }
         item.setData(data, forType: type)
     }
 }

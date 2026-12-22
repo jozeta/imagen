@@ -10,6 +10,19 @@ public extension HistoryItem {
         return info.st_mode & S_IFMT == S_IFREG
     }
 
+    /// The bytes of the regular file at `url`, opened once without following a link and checked on that open file, so
+    /// it can't be swapped between the check and the read; nil for anything else or anything over `maxBytes`.
+    static func readPlainFile(_ url: URL, maxBytes: Int64 = ImageLoader.defaultMaxBytes) -> Data? {
+        guard url.isFileURL else { return nil }
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, Int64(info.st_size) <= maxBytes,
+              let data = try? handle.read(upToCount: Int(maxBytes) + 1), Int64(data.count) <= maxBytes else { return nil }
+        return data
+    }
+
     /// Whether nothing (not even a dangling link) is at this file URL any more; false for other URLs.
     static func isGone(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
