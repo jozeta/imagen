@@ -42,6 +42,7 @@ struct ImagenApp: App {
                                                                                zImage: ZImageEngine(catalog: catalog)),
                                                     upscaler: CoreMLUpscaleEngine(catalog: catalog),
                                                     segmenter: CoreMLSegmentEngine(),
+                                                    inpainter: CoreMLInpaintEngine(catalog: catalog),
                                                     history: HistoryStore(file: HistoryStore.defaultFile),
                                                     account: HuggingFaceAccount(store: Self.tokenStore(environment)),
                                                     provenanceKeys: Self.provenanceKeys(environment)))

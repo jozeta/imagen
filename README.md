@@ -63,7 +63,7 @@ model files, no sampler settings, no account needed.
 - **Replace:** brush over part of an image and type what should be there instead; the new object stays inside the
   brushed area and is matched to the photo's colour.
 - **Remove:** brush over an object and it's erased, with the background filled in. Nothing to type: imagen works out
-  what you brushed, on your Mac.
+  what you brushed, on your Mac. With the optional LaMa model (217 MB) installed, it takes a fraction of a second.
 - **Zoom:** pinch or Command-scroll to zoom the image in and out, two-finger scroll to pan; Command-plus, Command-minus
   and Command-0 too.
 - **Click to select:** in Replace and Remove, click an object and its outline becomes the mask (SAM 2.1 on the
@@ -238,7 +238,7 @@ Settings (Command-comma) has two tabs.
 |---|---|---|
 | This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
-| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction, Extend, Upscale for the upscaler, or Click to select for SAM), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for ("Memory use estimated" under it while a model's memory use is an estimate rather than
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction, Extend, Upscale for the upscaler, Click to select for SAM, or Remove for LaMa), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for ("Memory use estimated" under it while a model's memory use is an estimate rather than
 measured), and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
@@ -368,6 +368,9 @@ instruction** instead.
 type: imagen names what you brushed with Apple's image classifier, on your Mac ("bench", or just "object" when it
 isn't sure), and asks the model to remove it. Press **Remove** (Command-Return). The result is blended in a little
 beyond your brush, so no outline of the object is left, and its colour is matched to the photo around it.
+With **LaMa** installed (Settings → Models, 217 MB, Apache-2.0), Remove fills the area from its surroundings instead:
+under a second after the first use, which takes a few seconds to prepare the model, and nothing new is painted in.
+A person is always removed whole by FLUX.2 Klein, so brushing over someone still needs that model.
 
 **Zoom in and out.** Pinch on the trackpad, or hold Command and scroll, to zoom the image (up to 16 times); while
 zoomed in, scroll with two fingers (or drag the finished result) to move around. The − and + buttons and the

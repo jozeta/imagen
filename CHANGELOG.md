@@ -4,6 +4,9 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Faster Remove with LaMa:** an optional 217 MB model (Settings → Models, Apache-2.0) fills the brushed area from
+  its surroundings in under a second instead of redrawing it with FLUX.2 Klein; Remove works with LaMa alone. A person
+  is still removed whole by FLUX.2 Klein.
 - **Model ranking:** Settings → Models ranks each model against the others that do the same job: ★ Good, ★★ Better,
   ★★★ Best. With several of a kind installed, imagen uses the best one that fits the Mac.
 - **More selection models:** SAM 2.1 Base+ (166 MB, Better) and Large (457 MB, Best, now recommended) join Tiny for

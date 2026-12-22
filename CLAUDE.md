@@ -315,7 +315,15 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   / `.transformer`); Beyond Reality's root files install under `transformer/` (`installName`) and its unused
   `norm_final.weight` is dropped on load (the one marked change in `Vendor/ZImage`). The better models are
   `fullSizeOnly`; the model meant for the least memory steps down. Other engines' selections have no fallbacks.
-- Engines in the catalog: each variant names its `engine` (`flux2`, `zimage`, `coreml-upscaler`, `coreml-segmenter`); `ModelSelector` picks FLUX
+- LaMa for Remove (`docs/superpowers/specs/2026-12-22-lama-remove.md`): engine `coreml-inpainter`, variant `lama`
+  (fp32, tasks `[remove]`, one sizeless `erase` peak, 1.32 GB measured × 1.25), `InpaintEngine` /
+  `CoreMLInpaintEngine` (`.all`, `.cpuOnly` once on a failed fill; the crop stretched to the model's 800² and back,
+  the mask binary). `JobRunner+Erase`: after naming and the limits, a Remove the job named itself whose name isn't
+  `ObjectNamer.personName` runs on LaMa when one is present (`.inpaint` over the grown blend mask, the usual finish);
+  else FLUX. Remove is available with LaMa alone (`FeatureAvailability`); a person then needs FLUX (`modelMissing`).
+  The guard frees the inpainter with the upscaler and segmenter. GPU check: `LaMaGPUTests` (`IMAGEN_LAMA_PACKAGE`).
+- Engines in the catalog: each variant names its `engine` (`flux2`, `zimage`, `coreml-upscaler`, `coreml-segmenter`,
+  `coreml-inpainter`); `ModelSelector` picks FLUX
   variants for every task but `upscale`/`select`, the upscaler only for `upscale` and the segmenter only for `select`
   (the catalog refuses a non-FLUX variant with another task or a FLUX variant that lists either). Upscale (`.upscale` task and work kind): `JobRunner+Upscale`
   drops any text first, never calls FLUX, checks the 64 MP cap and the content limits (nothing to refuse without text),
