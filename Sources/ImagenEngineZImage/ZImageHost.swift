@@ -28,8 +28,10 @@ actor ZImageHost {
         let driver = try await driver(for: request.variant.id, root: request.modelDirectory, folders: folders)
         let image: CGImage
         do {
+            let guidance = Float(request.variant.guidance ?? 0)
             let generation = ZImageGeneration(prompt: request.prompt, width: request.width, height: request.height,
-                                              steps: request.steps, seed: request.seed)
+                                              steps: request.steps, seed: request.seed, guidance: guidance,
+                                              negativePrompt: guidance > 1 ? Self.negativePrompt : nil)
             image = try await driver.generate(generation) { step, total in
                 progress(total > 0 ? min(1, Double(step) / Double(total)) : 0)
             }
@@ -87,8 +89,14 @@ actor ZImageHost {
     /// imagen's own (`ModelFolderCheck`): the core loads every shard it finds in a folder.
     private func folders(for variant: ModelVariant, root: URL) throws -> ZImageFolders {
         let store = ModelStore(root: root)
+        let components = catalog.components(of: variant)
+        let has = { (component: ModelComponent, folder: String) in
+            component.files.contains { $0.installRelativePath.hasPrefix(folder + "/") }
+        }
+        // A variant lists Turbo's whole snapshot first; a model's own transformer is the last component with one.
         guard store.isInstalled(variant, in: catalog),
-              let component = catalog.components(of: variant).first(where: { $0.role == .transformer }) else {
+              let snapshot = components.first,
+              let transformer = components.last(where: { has($0, "transformer") }) else {
             throw ZImageEngineError.modelsMissing(variantID: variant.id)
         }
         for component in catalog.components(of: variant) {
@@ -98,8 +106,13 @@ actor ZImageHost {
                 throw ZImageEngineError.unexpectedFile(variantID: variant.id, name: name)
             }
         }
-        return ZImageFolders(snapshot: store.directory(for: component), transformerBits: Self.bits(variant.quantization))
+        return ZImageFolders(snapshot: store.directory(for: snapshot), transformer: store.directory(for: transformer),
+                             transformerBits: Self.bits(variant.quantization))
     }
+
+    /// What a model with guidance (Base) is steered away from. Fixed for now; never shown.
+    static let negativePrompt = "low quality, worst quality, blurry, out of focus, jpeg artifacts, deformed hands, "
+        + "extra fingers, missing fingers, deformed face, distorted anatomy, extra limbs, watermark, text, signature"
 
     /// How a variant's quantization loads the bf16 transformer: 4 or 8 bits, or nil to keep it at bf16.
     static func bits(_ quantization: Quantization) -> Int? {

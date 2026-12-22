@@ -270,6 +270,9 @@ public struct ModelCatalog: Sendable {
         var fits = tasksFit && variant.isAdult == (engine == .zImage) && engine.quantizations.contains(variant.quantization)
             && roles.allSatisfy { engine.roles.contains($0) }
         if engine.isCoreML { fits = fits && variant.defaultSteps == 1 && Set(variant.componentIDs).count == 1 }
+        // Guidance and photo-only are Z-Image's; guidance is none or above 1 (classifier-free guidance) and at most 10.
+        if let guidance = variant.guidance { fits = fits && engine == .zImage && guidance > 1 && guidance <= 10 }
+        if variant.photoOnly != nil { fits = fits && engine == .zImage }
         guard fits else { throw CatalogError.wrongEngine(variant.id) }
     }
 

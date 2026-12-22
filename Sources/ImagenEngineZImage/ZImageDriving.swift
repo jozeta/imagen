@@ -5,7 +5,11 @@ import ImagenCore
 /// Where an installed Z-Image model's files are: one Hugging Face snapshot (`transformer/`, `text_encoder/`, `vae/`,
 /// `tokenizer/`, `scheduler/`), checked by `ZImageHost` before a driver ever sees it, and how to load its transformer.
 struct ZImageFolders: Equatable, Sendable {
+    /// The text encoder, VAE and tokenizer (Turbo's snapshot).
     var snapshot: URL
+    /// The folder whose `transformer/` (and `scheduler/`, when it has one) is loaded: the snapshot itself for Turbo, a
+    /// model's own folder for Base and the realism fine-tune.
+    var transformer: URL
     /// The bf16 transformer quantized to this many bits at load (the variant's `q4`/`q8`), or nil to keep it at bf16.
     var transformerBits: Int?
 }
@@ -17,6 +21,10 @@ struct ZImageGeneration: Equatable, Sendable {
     var height: Int
     var steps: Int
     var seed: UInt64
+    /// Classifier-free guidance; 0 runs without it (Turbo).
+    var guidance: Float = 0
+    /// Only with guidance above 1.
+    var negativePrompt: String?
 }
 
 /// One loaded Z-Image model. `ZImageHost` calls it one run at a time; `ZImagePackageDriver` is the only real one.

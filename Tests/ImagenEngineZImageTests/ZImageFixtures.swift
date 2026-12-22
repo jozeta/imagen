@@ -80,6 +80,8 @@ final class FakeZImageDriver: ZImageDriving, @unchecked Sendable { // guarded by
     private let failLoad: Bool
     private var loaded: [URL] = []
     private var bits: [Int?] = []
+    private var allFolders: [ZImageFolders] = []
+    private var allGenerations: [ZImageGeneration] = []
     private var recorded: [String] = []
     private var unloadCount = 0
     private var steps = 0
@@ -92,6 +94,8 @@ final class FakeZImageDriver: ZImageDriving, @unchecked Sendable { // guarded by
     var loads: [URL] { lock.withLock { loaded } }
     /// Each load's `transformerBits`.
     var loadBits: [Int?] { lock.withLock { bits } }
+    var folders: [ZImageFolders] { lock.withLock { allFolders } }
+    var generations: [ZImageGeneration] { lock.withLock { allGenerations } }
     var calls: [String] { lock.withLock { recorded } }
     var unloads: Int { lock.withLock { unloadCount } }
     var stepsRun: Int { lock.withLock { steps } }
@@ -101,6 +105,7 @@ final class FakeZImageDriver: ZImageDriving, @unchecked Sendable { // guarded by
         lock.withLock {
             loaded.append(folders.snapshot.standardizedFileURL)
             bits.append(folders.transformerBits)
+            allFolders.append(folders)
         }
         if failLoad { throw FakeZImageError.loadFailed }
     }
@@ -116,6 +121,7 @@ final class FakeZImageDriver: ZImageDriving, @unchecked Sendable { // guarded by
         try Task.checkCancellation()
         lock.withLock {
             recorded.append("\(generation.prompt) \(generation.width)x\(generation.height) steps \(total) seed \(generation.seed)")
+            allGenerations.append(generation)
         }
         return try XCTUnwrap(ZImageTestModels.blank(generation.width, generation.height))
     }

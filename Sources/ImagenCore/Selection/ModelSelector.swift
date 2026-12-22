@@ -164,7 +164,9 @@ public enum ModelSelector {
             return try otherEngine(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed)
         }
         // Upscale and Select (above) ignore the style; every FLUX task with an Adult style goes to Z-Image or nowhere.
-        if style.isAdult { return try adult(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed) }
+        if style.isAdult {
+            return try adult(style: style, task: task, kind: kind, tier: tier, catalog: catalog, installed: installed)
+        }
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
               let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: style) else {
@@ -188,11 +190,12 @@ public enum ModelSelector {
     }
 
     /// Adult styles: the catalog's adult variants (Z-Image), Generate Image from text only, on a tier they are meant for.
-    private static func adult(task: ImageTask, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
+    private static func adult(style: Style, task: ImageTask, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
                               installed: Set<String>?) throws -> Selection {
         guard task == .create, kind == .create else { throw SelectionError.featureUnavailable(task) }
         guard let maxSide = WorkSizes.adultSide(tier: tier) else { throw SelectionError.unsupportedMac }
-        let candidates = catalog.variants.filter(\.isAdult)
+        // A photo-only model (the realism fine-tune) makes Uncensored photos and nothing else.
+        let candidates = catalog.variants.filter { $0.isAdult && (!$0.isPhotoOnly || style == .adultPhoto) }
         guard !candidates.isEmpty else { throw SelectionError.featureUnavailable(task) }
         let usable = byQuality(installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates, tier: tier)
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
@@ -214,13 +217,17 @@ public enum ModelSelector {
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
     }
 
-    /// Models of one kind in the order to try them: those meant for this tier or less, best first; then those meant
-    /// for more memory, the smallest first. Ties keep the catalog's order.
+    /// Models of one kind in the order to try them: those meant for this tier or less, best first (a photo-only one
+    /// first among equals); then those meant for more memory, the smallest first. Other ties keep the catalog's order.
     static func byQuality(_ variants: [ModelVariant], tier: MemoryTier) -> [ModelVariant] {
         let needs = { (variant: ModelVariant) in WorkSizes.recommendedTier(for: variant) ?? .small }
         let fits = variants.filter { needs($0) <= tier }
         let larger = variants.filter { needs($0) > tier }
-        return stableSorted(fits) { ($0.quality ?? .good) > ($1.quality ?? .good) }
+        // Equal rank: a specialist (photo-only, only offered for its style) first.
+        return stableSorted(fits) { left, right in
+            let ranks = (left.quality ?? .good, right.quality ?? .good)
+            return ranks.0 != ranks.1 ? ranks.0 > ranks.1 : left.isPhotoOnly && !right.isPhotoOnly
+        }
             + stableSorted(larger) { needs($0) < needs($1) }
     }
 

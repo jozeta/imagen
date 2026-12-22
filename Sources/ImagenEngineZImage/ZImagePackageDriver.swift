@@ -12,18 +12,18 @@ import ZImage
 final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImageHost` calls it one run at a time
     private var generator: ZImageGenerator?
 
-    /// Turbo is distilled to run without classifier-free guidance.
-    private static let guidance: Float = 0
-
     func load(_ folders: ZImageFolders) async throws {
         let snapshot = folders.snapshot
-        let transformer = try ZImageWeights.loadTransformer(snapshotPath: snapshot.path, dtype: .bfloat16)
+        let transformer = try ZImageWeights.loadTransformer(snapshotPath: folders.transformer.path, dtype: .bfloat16)
         if let bits = folders.transformerBits { ZImageWeights.quantizeDiT(transformer, bits: bits) }
         let vae = try ZImageWeights.loadVAE(snapshotPath: snapshot.path, dtype: .float32)
         let encoder = try ZImageWeights.loadTextEncoder(snapshotPath: snapshot.path, dtype: .bfloat16)
         // Reads tokenizer.json and its configs from the folder; never the network.
         let tokenizer = try await AutoTokenizer.from(modelFolder: snapshot.appendingPathComponent("tokenizer"))
-        let scheduler = Self.schedulerConfig(snapshot)
+        // Base brings its own scheduler (shift 6); the realism fine-tune uses Turbo's.
+        let ownScheduler = folders.transformer.appendingPathComponent("scheduler/scheduler_config.json")
+        let scheduler = Self.schedulerConfig(FileManager.default.fileExists(atPath: ownScheduler.path)
+                                             ? folders.transformer : snapshot)
         generator = ZImageGenerator(transformer: transformer, vae: vae,
                                     textEncoder: ZImageTextEncoder(encoder: encoder, tokenizer: tokenizer),
                                     schedulerShift: scheduler.shift, schedulerDynamic: scheduler.dynamic,
@@ -33,9 +33,10 @@ final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImage
     func generate(_ generation: ZImageGeneration, onStep: @escaping @Sendable (Int, Int) -> Void) async throws -> CGImage {
         guard let generator else { throw ZImageEngineError.modelsMissing(variantID: "zimage") }
         // The core stops between steps when the Task is cancelled and skips the decode (empty pixels).
-        let output = generator.generate(prompt: generation.prompt, negativePrompt: nil, width: generation.width,
-                                        height: generation.height, steps: generation.steps,
-                                        guidanceScale: Self.guidance, seed: generation.seed, onStep: { onStep($0, $1) })
+        let output = generator.generate(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
+                                        width: generation.width, height: generation.height, steps: generation.steps,
+                                        guidanceScale: generation.guidance, seed: generation.seed,
+                                        onStep: { onStep($0, $1) })
         try Task.checkCancellation()
         guard let image = Self.image(rgb: output.pixels, width: output.width, height: output.height) else {
             throw ZImageEngineError.badPixels
