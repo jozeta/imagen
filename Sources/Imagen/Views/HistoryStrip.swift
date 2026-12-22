@@ -63,7 +63,10 @@ struct HistoryStrip: View {
             ShareLink("Share…", item: image)
         }
         Divider()
-        Button("Open") { if let image { NSWorkspace.shared.open(image) } }
+        Button("Open") {
+            // Checked again now: the file may have changed since the menu opened.
+            if let image, HistoryItem.isPlainImageFile(image) { NSWorkspace.shared.open(image) }
+        }
             .disabled(image == nil)
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
             .disabled(!item.file.isFileURL)
@@ -77,21 +80,17 @@ struct HistoryStrip: View {
 
 /// The pasteboard side of the history's menu.
 enum HistoryActions {
-    /// One pasteboard item with the file's PNG bytes (read off the main thread, not decoded, at most
-    /// `ImageLoader.defaultMaxBytes`) and the file itself, so it pastes once into image editors and into Finder.
+    /// Claims the pasteboard now with one item: the file, and its PNG bytes supplied only when something pastes them
+    /// (read then, checked again as a plain image file, at most `ImageLoader.defaultMaxBytes`, never decoded), so it
+    /// pastes once into image editors and into Finder, and a later copy is never overwritten.
     static func copyImage(_ file: URL) {
-        Task.detached(priority: .userInitiated) {
-            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? .max
-            let data = size <= ImageLoader.defaultMaxBytes ? try? Data(contentsOf: file) : nil
-            await MainActor.run {
-                let item = NSPasteboardItem()
-                if let data { item.setData(data, forType: .png) }
-                item.setString(file.absoluteString, forType: .fileURL)
-                let board = NSPasteboard.general
-                board.clearContents()
-                board.writeObjects([item])
-            }
-        }
+        let item = NSPasteboardItem()
+        item.setString(file.absoluteString, forType: .fileURL)
+        item.setDataProvider(PNGProvider.shared, forTypes: [.png])
+        PNGProvider.shared.files[ObjectIdentifier(item)] = file
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.writeObjects([item])
     }
 
     static func copyText(_ text: String) {
@@ -130,5 +129,24 @@ private struct Thumbnail: View {
     /// Under the same file checks and limits as opening an image: a history file may have been replaced since.
     private nonisolated static func thumbnail(of url: URL) -> CGImage? {
         ImageLoader.thumbnail(url, maxPixelSize: 192)
+    }
+}
+
+/// Supplies Copy Image's PNG bytes when a paste asks for them.
+private final class PNGProvider: NSObject, NSPasteboardItemDataProvider {
+    static let shared = PNGProvider()
+    /// The file of each pasteboard item still on the pasteboard.
+    var files: [ObjectIdentifier: URL] = [:]
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        guard let file = files[ObjectIdentifier(item)], HistoryItem.isPlainImageFile(file),
+              let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              Int64(size) <= ImageLoader.defaultMaxBytes,
+              let data = try? Data(contentsOf: file) else { return }
+        item.setData(data, forType: type)
+    }
+
+    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
+        files = [:]
     }
 }

@@ -35,16 +35,17 @@ public extension StudioState {
             return
         }
         history = await loadHistory()
-        if editResult == item.file { discardEditResult() }
+        if editResult == item.file { editResult = nil }
         if phase == .done(item.file) { phase = .idle }
-        guard trash else { return }
+        guard trash, !HistoryItem.isGone(item.file) else { return }
         do {
             guard let file = item.plainImageFile else { throw CocoaError(.fileWriteUnknown) }
             try trashFile(file)
         } catch where (error as? CocoaError)?.code == .fileNoSuchFile {
-            // Already gone.
+            // Gone meanwhile.
         } catch {
-            phase = .failed(Self.trashFailedMessage(item.file))
+            // A job started while the entry was removed keeps its progress on screen.
+            if !isRunning { phase = .failed(Self.trashFailedMessage(item.file)) }
         }
     }
 }

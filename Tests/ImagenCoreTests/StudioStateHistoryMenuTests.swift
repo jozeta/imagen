@@ -163,4 +163,54 @@ final class StudioStateHistoryMenuTests: XCTestCase {
         XCTAssertEqual(state.history, [first])
         XCTAssertEqual(history.trashed, [])
     }
+
+    /// A file already gone (deleted in Finder, or a second Move to Trash) is fine: no message.
+    func testTrashingAMissingFileSaysNothing() async throws {
+        let first = item("a")
+        try FileManager.default.removeItem(at: first.file)
+        let history = FakeHistory([first])
+        let state = await state(history)
+
+        await state.removeFromHistory(first, trash: true)
+
+        XCTAssertEqual(state.history, [])
+        XCTAssertEqual(state.phase, .idle)
+    }
+
+    /// Removing an earlier edit's result while another image is shown leaves that image on the canvas.
+    func testRemovingAnOldEditResultKeepsTheShownImage() async {
+        let old = item("old"), shown = item("shown")
+        let history = FakeHistory([old, shown])
+        let state = await state(history)
+        state.editResult = old.file
+        state.show(shown)
+
+        await state.removeFromHistory(old, trash: false)
+
+        XCTAssertNil(state.editResult)
+        XCTAssertEqual(state.phase, .done(shown.file))
+    }
+
+    /// A job started while the entry was being removed keeps its progress: a failed trash says nothing then.
+    func testAFailedTrashDoesntCoverAJobStartedMeanwhile() async {
+        let first = item("a")
+        let history = FakeHistory([first])
+        history.trashFailure = CocoaError(.fileWriteNoPermission)
+        let gate = Gate(), entered = Gate()
+        let state = StudioState(run: FakeJob().runner, loadHistory: { history.all },
+                                removeHistory: { _ in
+                                    await entered.open()
+                                    await gate.wait()
+                                }, trashFile: { try history.trash($0) })
+        await state.refreshHistory()
+        state.prompt = "a cat"
+        let removal = Task { await state.removeFromHistory(first, trash: true) }
+        await entered.wait() // the removal now waits for the history file
+        state.generate()
+        await gate.open()
+        await removal.value
+
+        XCTAssertTrue(state.isRunning)
+        XCTAssertEqual(state.phase, .generating(0))
+    }
 }

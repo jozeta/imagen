@@ -10,6 +10,13 @@ public extension HistoryItem {
         return info.st_mode & S_IFMT == S_IFREG
     }
 
+    /// Whether nothing (not even a dangling link) is at this file URL any more; false for other URLs.
+    static func isGone(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        var info = stat()
+        return lstat(url.path, &info) != 0 && errno == ENOENT
+    }
+
     /// This item's image, when it is a plain PNG file (`isPlainImageFile`).
     var plainImageFile: URL? { Self.isPlainImageFile(file) ? file : nil }
 }
