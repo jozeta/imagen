@@ -120,6 +120,8 @@ cp "$root/Resources/Info.plist" "$app/Contents/Info.plist"
     "$app/Contents/Info.plist"
 printf 'APPL????' >"$app/Contents/PkgInfo"
 cp "$root/Resources/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+# GPL-3.0 §4: the licence text travels with every copy, in the app and beside it in the DMG.
+cp "$root/LICENSE" "$app/Contents/Resources/LICENSE"
 # SwiftPM's resource bundles (the bundled VERSION and model catalog, MLX's shaders, the packages' own resources).
 # Bundle.module and MLX both look in Contents/Resources of an app.
 resource_bundles=()
@@ -162,7 +164,7 @@ expect_key CFBundleExecutable imagen
 expect_key CFBundleIdentifier io.github.jozeta.imagen
 expect_key LSMinimumSystemVersion 15.0
 expect_key LSApplicationCategoryType public.app-category.graphics-design
-expect_key NSHumanReadableCopyright "MIT licence"
+expect_key NSHumanReadableCopyright "Copyright © 2026 Johan Zetterström. GPL-3.0-or-later."
 expect_key CFBundleDocumentTypes:0:LSItemContentTypes:0 public.image
 expect_key CFBundleDocumentTypes:0:CFBundleTypeRole Viewer
 expect_key CFBundleDocumentTypes:0:LSHandlerRank Alternate
@@ -204,6 +206,7 @@ staging="$scratch/dmg"
 mkdir "$staging"
 ditto "$app" "$staging/imagen.app"
 ln -s /Applications "$staging/Applications"
+cp "$root/LICENSE" "$staging/LICENSE"
 hdiutil create -quiet -volname "imagen $version" -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"
 
 if ! $dry_run; then
@@ -221,6 +224,8 @@ hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount_point" "$dmg"
 [[ -x "$mount_point/imagen.app/Contents/MacOS/imagen" ]] || fail "the DMG has no imagen.app"
 [[ -L "$mount_point/Applications" && "$(readlink "$mount_point/Applications")" == /Applications ]] \
     || fail "the DMG has no Applications link"
+cmp -s "$mount_point/LICENSE" "$root/LICENSE" || fail "the DMG has no copy of LICENSE"
+cmp -s "$mount_point/imagen.app/Contents/Resources/LICENSE" "$root/LICENSE" || fail "the app has no copy of LICENSE"
 hdiutil detach -quiet "$mount_point"
 
 echo

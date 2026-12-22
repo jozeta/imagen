@@ -150,7 +150,8 @@ every Mac (recommended from 16 GB), listed in Settings → Models with its own D
 ### Download
 
 imagen comes as a signed, notarized DMG for macOS 15 or later on Apple Silicon (on GitHub Releases from the
-first public release):
+first public release). The DMG and the app carry the GPL licence text, and each release's source code is the matching
+version tag in this repository:
 
 1. Download `imagen-<version>.dmg` and open it.
 2. Drag **imagen** onto **Applications**.

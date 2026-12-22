@@ -3,6 +3,7 @@ import SwiftUI
 
 /// About imagen: the name and version, the use of images, and the licences of the app and of each installed model.
 struct AboutView: View {
+    private static let gplURL = URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!
     let services: AppServices
 
     var body: some View {
@@ -19,7 +20,18 @@ struct AboutView: View {
                     .textCase(.uppercase)
                     .padding(.top, LadaGlass.Spacing.xs)
                     .accessibilityAddTraits(.isHeader)
-                row("imagen") { Text("GPL-3.0-or-later").foregroundStyle(LadaGlass.Colors.text) }
+                row("imagen") {
+                    Link("GPL-3.0-or-later", destination: Self.gplURL)
+                        .help(Self.gplURL.absoluteString)
+                        .accessibilityLabel("imagen licence: GPL-3.0-or-later")
+                        .accessibilityHint("Opens the licence in your browser")
+                }
+                // GPL-3.0 §5(d): the copyright, that there is no warranty, and where the licence is.
+                Text("Copyright © 2026 Johan Zetterström. imagen is free software, and comes with ABSOLUTELY NO "
+                     + "WARRANTY. You may redistribute it under the GNU General Public License, version 3 or later.")
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(services.installed) { variant in
                     row(variant.displayName) {
                         if LGAboutLink.isSafe(variant.licenceURL) {
