@@ -24,6 +24,16 @@ final class ZImageCatalogTests: XCTestCase {
         }
     }
 
+    /// Measured (`scripts/measure-zimage-peaks.sh`, two runs per side, the higher run + the runs' difference); the
+    /// bf16 weights load before the DiT is made int4, which sets the peak, so it needs a Large (48 GB) Mac.
+    func testZImageRecommendedTier() throws {
+        let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: Self.id))
+        XCTAssertNotEqual(variant.provisionalPeaks, true, "measured, not estimated")
+        XCTAssertEqual(variant.peaks.map(\.side), [768, 1024, 1536])
+        XCTAssertEqual(variant.peaks.first { $0.side == 1024 }?.bytes, 42_879_754_112)
+        XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .large)
+    }
+
     func testEveryZImageFileIsPinned() throws {
         let catalog = ModelCatalog.bundled
         let variant = try XCTUnwrap(catalog.variant(id: Self.id))

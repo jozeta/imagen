@@ -1029,25 +1029,24 @@
         {
           "kind": "create",
           "side": 768,
-          "bytes": 21474836480
+          "bytes": 30965030808
         },
         {
           "kind": "create",
           "side": 1024,
-          "bytes": 27917287424
+          "bytes": 42879754112
         },
         {
           "kind": "create",
           "side": 1536,
-          "bytes": 42949672960
+          "bytes": 52904796152
         }
       ],
       "defaultSteps": 8,
       "tasks": [
         "create"
       ],
-      "adult": true,
-      "provisionalPeaks": true
+      "adult": true
     }
   ]
 }
