@@ -25,6 +25,9 @@ struct ZImageGeneration: Equatable, Sendable {
     var guidance: Float = 0
     /// Only with guidance above 1.
     var negativePrompt: String?
+    /// Image to image (Uncensored Replace): the crop, width × height, renoised to `strength` and made again.
+    var source: CGImage?
+    var strength: Float = 1
 }
 
 /// One loaded Z-Image model. `ZImageHost` calls it one run at a time; `ZImagePackageDriver` is the only real one.

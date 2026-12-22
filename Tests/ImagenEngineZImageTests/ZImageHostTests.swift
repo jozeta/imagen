@@ -41,7 +41,6 @@ final class ZImageHostTests: XCTestCase {
         let host = ZImageHost(catalog: models.catalog, factory: factory.make)
         let image = try XCTUnwrap(ZImageTestModels.blank(64, 64))
         let inputs: [EngineInput] = [.instruct(image: image), .reference(images: [image]),
-                                     .inpaint(image: image, mask: image),
                                      .extend(canvas: image, mask: image, reference: image)]
         for input in inputs {
             do {
@@ -52,6 +51,25 @@ final class ZImageHostTests: XCTestCase {
             }
         }
         XCTAssertTrue(factory.made.isEmpty)
+    }
+
+    /// Uncensored Replace: the crop goes through image to image at `ZImageHost.replaceStrength`; the mask is the job's
+    /// (it blends the result back), so the engine never sees it.
+    func testInpaintRunsImageToImageOnTheCrop() async throws {
+        let models = try ZImageTestModels(self)
+        let factory = FakeZImageFactory()
+        let host = ZImageHost(catalog: models.catalog, factory: factory.make)
+        let crop = try XCTUnwrap(ZImageTestModels.blank(64, 32))
+        let image = try await host.run(models.request(input: .inpaint(image: crop, mask: crop), width: 64, height: 32),
+                                       progress: { _ in })
+        XCTAssertEqual(image.width, 64)
+        let generation = try XCTUnwrap(factory.made.first?.generations.first)
+        XCTAssertEqual(generation.source, crop)
+        XCTAssertEqual(generation.strength, 0.8)
+        XCTAssertEqual(ZImageHost.replaceStrength, 0.8)
+        // Text to image has none.
+        _ = try await host.run(models.request(), progress: { _ in })
+        XCTAssertNil(try XCTUnwrap(factory.made.first?.generations.last).source)
     }
 
     func testMissingModelThrowsBeforeAnyDriverIsMade() async throws {

@@ -27,6 +27,8 @@ extension JobRunnerTests {
         let (runner, _) = makeRunner(fixture)
         let adult = try await runner.run(JobRequest(task: .create, style: .adultPhoto, prompt: "a woman on a beach")) { _ in }
         XCTAssertNil(ImageExporter.metadata(at: adult)[ProvenanceStamp.metadataKey])
+        // Without a key an Uncensored image still carries the claim, so its edits keep the stricter limits.
+        XCTAssertEqual(ProvenanceStamp.claim(in: ImageExporter.metadata(at: adult)), "")
     }
 
     private func stampedSource() throws -> (CGImage, String) {

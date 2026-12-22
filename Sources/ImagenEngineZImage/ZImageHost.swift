@@ -18,6 +18,10 @@ actor ZImageHost {
         self.factory = factory
     }
 
+    /// Uncensored Replace: how far the crop is renoised. It keeps the crop's light and framing and still changes what
+    /// is there (the job blends only the masked part back).
+    static let replaceStrength: Float = 0.8
+
     func run(_ request: EngineRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> CGImage {
         try Self.validate(request)
         await acquire()
@@ -29,9 +33,13 @@ actor ZImageHost {
         let image: CGImage
         do {
             let guidance = Float(request.variant.guidance ?? 0)
-            let generation = ZImageGeneration(prompt: request.prompt, width: request.width, height: request.height,
+            var generation = ZImageGeneration(prompt: request.prompt, width: request.width, height: request.height,
                                               steps: request.steps, seed: request.seed, guidance: guidance,
                                               negativePrompt: guidance > 1 ? Self.negativePrompt : nil)
+            if case let .inpaint(crop, _) = request.input {
+                generation.source = crop
+                generation.strength = Self.replaceStrength
+            }
             image = try await driver.generate(generation) { step, total in
                 progress(total > 0 ? min(1, Double(step) / Double(total)) : 0)
             }
@@ -152,7 +160,12 @@ actor ZImageHost {
     }
 
     private static func validate(_ request: EngineRequest) throws {
-        guard case .text = request.input, request.variant.engine == .zImage else { throw ZImageEngineError.unsupported }
+        guard request.variant.engine == .zImage else { throw ZImageEngineError.unsupported }
+        switch request.input {
+        case .text: break
+        case let .inpaint(crop, _) where crop.width == request.width && crop.height == request.height: break
+        default: throw ZImageEngineError.unsupported
+        }
         let (width, height) = (request.width, request.height)
         guard width > 0, height > 0, width % 16 == 0, height % 16 == 0 else {
             throw ZImageEngineError.invalidSize(width: width, height: height)

@@ -38,10 +38,20 @@ final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImage
     func generate(_ generation: ZImageGeneration, onStep: @escaping @Sendable (Int, Int) -> Void) async throws -> CGImage {
         guard let generator else { throw ZImageEngineError.modelsMissing(variantID: "zimage") }
         // The core stops between steps when the Task is cancelled and skips the decode (empty pixels).
-        let output = generator.generate(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
+        let output: (pixels: [UInt8], width: Int, height: Int)
+        if let source = generation.source {
+            guard let input = Self.tensor(source) else { throw ZImageEngineError.badPixels }
+            output = generator.generateImg2Img(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
+                                               image: input, width: generation.width, height: generation.height,
+                                               steps: generation.steps, guidanceScale: generation.guidance,
+                                               strength: generation.strength, seed: generation.seed,
+                                               onStep: { onStep($0, $1) })
+        } else {
+            output = generator.generate(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
                                         width: generation.width, height: generation.height, steps: generation.steps,
                                         guidanceScale: generation.guidance, seed: generation.seed,
                                         onStep: { onStep($0, $1) })
+        }
         try Task.checkCancellation()
         guard let image = Self.image(rgb: output.pixels, width: output.width, height: output.height) else {
             throw ZImageEngineError.badPixels
@@ -66,6 +76,23 @@ final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImage
             return (3.0, false)
         }
         return (config.shift ?? 3.0, config.useDynamicShifting ?? false)
+    }
+
+    /// An image → the core's image input: [1, 3, H, W] float32 in [-1, 1], drawn in sRGB (alpha over black).
+    static func tensor(_ image: CGImage) -> MLXArray? {
+        let (width, height) = (image.width, image.height)
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = rgba.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        let pixels = MLXArray(rgba, [height, width, 4])[0..., 0..., ..<3].asType(.float32)
+        return (pixels.transposed(2, 0, 1) / 127.5 - 1).expandedDimensions(axis: 0)
     }
 
     /// Interleaved RGB8 → an sRGB image with a skipped alpha byte; nil unless there are exactly width × height × 3 bytes.
