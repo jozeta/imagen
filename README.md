@@ -48,7 +48,7 @@ model files, no sampler settings, no account needed.
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/upscale.png" alt="The Edit screen with Upscale chosen: a photo of a lighthouse at dusk, the factor buttons ×2 (chosen) and ×4, the note “Will be 3072 × 3072.” and the Upscale button, with no text field"><br>Upscale: make an image two or four times larger, on the Neural Engine.</td>
-    <td width="50%"></td>
+    <td width="50%"><img src="docs/screenshots/select.png" alt="The Edit screen with Replace and the Select tool chosen: a photo of a lighthouse at dusk with the tower outlined by a light tint after one click, and the Tool picker (Brush, Select), Select subject, Next outline, Undo and Clear"><br>Click to select: one click outlines the lighthouse as the mask.</td>
   </tr>
 </table>
 
@@ -62,12 +62,14 @@ model files, no sampler settings, no account needed.
   model you already have.
 - **Replace:** brush over part of an image and type what should be there instead.
 - **Remove:** brush over an object and it's erased, with the background filled in. Naming the object is optional.
+- **Click to select:** in Replace and Remove, click an object and its outline becomes the mask (SAM 2.1 on the
+  Neural Engine); Shift-click adds, Option-click takes away, and the brush still touches up the edges.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
 - **Extend:** grow an image to 16:9, 9:16, a square, or zoom out on every side; the new area is drawn to match, and
   the original pixels stay as they were.
 - **Upscale:** make an image two or four times larger with Real-ESRGAN, which adds detail instead of just
   stretching pixels; it runs on the Mac's Neural Engine and needs no text.
-- **Full resolution:** Replace and Remove change only the brushed area and blend it back into your photo at its
+- **Full resolution:** Replace and Remove change only the brushed or selected area and blend it back into your photo at its
   full size; a 24-megapixel photo stays 24 megapixels.
 - **Simple model setup:** Settings → Models lists every model with what it does, its size and the memory it's
   meant for, and marks the one recommended for your Mac; Download and Remove are one click. A feature without a
@@ -124,6 +126,9 @@ instead.
 Upscale uses its own small model, Real-ESRGAN x4plus (BSD-3-Clause, © 2021 Xintao Wang), converted for Core ML. It
 is the same on every Mac, runs on the Neural Engine (or the CPU if the Neural Engine can't run it), and is listed in
 Settings → Models with its own Download button.
+
+Click to select uses SAM 2.1 Tiny (Apache-2.0, Meta) in Apple's Core ML conversion: an 80 MB download, the same on
+every Mac (recommended from 16 GB), listed in Settings → Models with its own Download button.
 
 ## Installation
 
@@ -195,7 +200,7 @@ Settings (Command-comma) has two tabs.
 |---|---|---|
 | This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
-| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction, Extend, or Upscale for the upscaler), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for ("Memory use estimated" under it while a model's memory use is an estimate, as for
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction, Extend, Upscale for the upscaler, or Click to select for SAM), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for ("Memory use estimated" under it while a model's memory use is an estimate, as for
 FLUX.2 Klein 9B), and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
@@ -224,7 +229,9 @@ Other places and switches:
 | Command-O | open an image to edit |
 | `[` and `]` | smaller and larger brush (typed as your keyboard types them; on many non-US layouts with Option, e.g. Option-8 and Option-9 on a Swedish one) |
 | E | switch between brush and eraser |
-| Command-Z | undo the last brush stroke (while you type in a text field, it undoes typing; brushing on the image brings it back) |
+| Command-Z | undo the last brush stroke, selection or Clear (while you type in a text field, it undoes typing; brushing on the image brings it back) |
+| S | in Replace and Remove, with the image focused: switch between the Brush and Select tools |
+| Arrow keys, Return | with the Select tool and the image focused: move a crosshair (Shift: farther) and select there (Shift-Return adds, Option-Return takes away) |
 | Command-comma | Settings |
 
 ## Styles
@@ -342,6 +349,16 @@ few seconds; later ones start at once. On an M5 Pro a 1000 × 1000 photo takes a
 half a minute at ×4, and the largest results (64 megapixels) take about 40 seconds (2000 × 2000 at ×4) to under two
 minutes (4000 × 4000 at ×2). A history item reads "Upscaled ×2" (or ×4). Keep editing the result to upscale it again.
 
+**Select an object with a click.** In Replace or Remove, choose **Select** in the Tool picker (or press **S** with the
+image focused; it needs SAM 2.1 Tiny: Settings → Models, or **Download** in the banner, 80 MB). Click an object: its
+outline fills in as the mask. A plain click replaces the selection, **Shift**-click adds to it and **Option**-click takes
+away from it (click the sky, then Option-click the lighthouse to keep the tower). **Select subject** picks the image's
+main subject, and **Next outline** tries the next-best outline for the last click (a part instead of the whole, or the
+other way round). Switch to **Brush** to touch up the edges; brush strokes and selections share one Undo (Command-Z) and
+**Clear**. The first click after opening an image takes a moment while the image is read ("Preparing selection…"),
+then each click takes a fraction of a second; the outline is grown by a few pixels, so the edit blends in. Without a
+mouse, focus the image and use the arrow keys to move a crosshair and Return to select there.
+
 **After an edit.** **Keep editing this** makes the result the image to edit, with a fresh mask; **Back to the
 original** returns to the image and mask you started from. Every result is saved in the output folder.
 
@@ -381,7 +398,8 @@ Nothing leaves your Mac. The only network traffic is downloading models from hug
 Download (in Settings → Models or the studio's banner), from revisions pinned in the app, and, if you add a Hugging
 Face token, one check of it with huggingface.co when you press Save. Every model file is checked against its SHA-256 hash when downloaded and when a models
 folder is first used; re-checked if a file changes. The upscaler comes as a zip: imagen checks its whole layout before
-unpacking it with its own unpacker, writes only the files it expects, and checks each of their hashes too. There is no
+unpacking it with its own unpacker, writes only the files it expects, and checks each of their hashes too. Click to
+select reads the opened image on the Neural Engine in memory only; nothing about it is saved. There is no
 telemetry and no account of imagen's own. A Hugging Face token is optional (Settings → General, for models marked
 "Needs account"): it is kept in the Mac's Keychain, sent only to huggingface.co (its account check when you press Save,
 and downloads of those models; never to the file CDN a download redirects to), and never written to the settings,
@@ -395,12 +413,14 @@ what they don't catch, is in [SECURITY.md](SECURITY.md).
 
 The imagen code is MIT-licensed. Each model has its own licence, which Settings → Models links to next to its
 Download button (FLUX.2 Klein 4B: Apache-2.0; FLUX.2 Klein 9B: FLUX Non-Commercial; Real-ESRGAN x4plus:
-BSD-3-Clause). imagen is meant for **non-commercial use** of the images you make.
+BSD-3-Clause; SAM 2.1 Tiny: Apache-2.0). imagen is meant for **non-commercial use** of the images you make.
 
 ## What's new
 
 ### Upcoming release (0.1.0, the first version)
 
+- Click to select: in Replace and Remove, click an object and its outline becomes the mask (SAM 2.1 Tiny on the
+  Neural Engine, an 80 MB download); Shift-click adds, Option-click takes away, Select subject picks the main subject.
 - Upscale: make an opened image two or four times larger (up to 64 megapixels) with Real-ESRGAN on the Neural
   Engine; its 31 MB model downloads from Settings → Models.
 - Extend: grow an opened image to 16:9, 9:16, a square, or zoom out; the new area is drawn around the original,
@@ -434,8 +454,8 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Next, in no fixed order and without dates:
 
-- **Milestone 2:** click an object to select it, and the Qwen-Image models for better lettering and instruction
-  edits. (Extend and Upscale, the first Milestone 2 features, are done.)
+- **Milestone 2:** the Qwen-Image models for better lettering and instruction edits. (Extend, Upscale and click to
+  select, the first Milestone 2 features, are done.)
 
 ## Tests
 
@@ -481,6 +501,17 @@ files are hard-linked into a temporary models folder, so nothing is written next
 IMAGEN_MLX_TESTS=1 swift test --filter UpscaleGPUTests
 ```
 
+`SelectGPUTests` runs SAM 2.1 Tiny on the Neural Engine through the job runner: a generated disc and rectangle
+(IoU ≥ 0.9), one encoding per image, the compiled cache, CPU against Neural Engine, and the memory peak (`testPeak`, run
+alone). `IMAGEN_CHECK_SOURCE` with `IMAGEN_CHECK_POINT` (`x,y` fractions) also clicks a photo; results go to
+`IMAGEN_CHECK_OUTPUT` as `s-*.png`. `SelectRemoveGPUTests` (needs FLUX and SAM, and `IMAGEN_CHECK_SOURCE`) clicks the
+README lighthouse's tower and removes it, then selects the sky without the tower and replaces it:
+
+```sh
+IMAGEN_MLX_TESTS=1 swift test --filter SelectGPUTests
+IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<lighthouse> IMAGEN_CHECK_OUTPUT=<folder> swift test --filter SelectRemoveGPUTests
+```
+
 `Klein9BPeakTests` measures FLUX.2 Klein 9B's peak memory for one catalog cell (kind × side) per process, straight
 through the engine; `scripts/measure-9b-peaks.sh` runs every cell and prints the `peaks` array for
 `catalog.json`. It needs the variant installed and downloads nothing:
@@ -505,6 +536,7 @@ shows only the state's own image:
 | `improve` | Generate Image with an improved description (`IMAGEN_SCREENSHOT_PROMPT`) and Back to your text, for the user's text `IMAGEN_SCREENSHOT_ORIGINAL` |
 | `extend` | Edit, Extend: the image `IMAGEN_SCREENSHOT_IMAGE` names with the layout `IMAGEN_SCREENSHOT_LAYOUT` (`wider`, `taller`, `square` or `zoomOut`; default `wider`) chosen and its new size outlined |
 | `upscale` | Edit, Upscale: the image `IMAGEN_SCREENSHOT_IMAGE` names with the factor `IMAGEN_SCREENSHOT_FACTOR` (`2` or `4`; anything else ×2) chosen |
+| `select` | Edit, Replace with the Select tool: the image `IMAGEN_SCREENSHOT_IMAGE` names, clicked at `IMAGEN_SCREENSHOT_POINTS` (`x,y` fractions separated by `;`, `+` to add or `-` to take away; default the centre) with the installed SAM model |
 | `styles` | Generate Image with the style `IMAGEN_SCREENSHOT_STYLE` names (a style's key such as `poster`; default the 90s dark antihero style), showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
 `IMAGEN_SCREENSHOT_PROMPT` sets the description and `IMAGEN_SCREENSHOT_STYLE` the style of `styles`,
@@ -527,6 +559,11 @@ Upscale uses Real-ESRGAN x4plus by Xintao Wang et al. ([xinntao/Real-ESRGAN](htt
 "Copyright (c) 2021, Xintao Wang", under the
 [BSD-3-Clause licence](https://github.com/xinntao/Real-ESRGAN/blob/a4abfb2979a7bbff3f69f58f58ae324608821e27/LICENSE),
 in the Core ML conversion published as `VincentGOURBIN/RealESRGAN-CoreML` on Hugging Face.
+
+Click to select uses SAM 2 by Meta ([facebookresearch/sam2](https://github.com/facebookresearch/sam2)),
+"© Meta Platforms, Inc. and affiliates", under the
+[Apache-2.0 licence](https://github.com/facebookresearch/sam2/blob/0c5f8c54321b08c451d7680e12892f8017f819ca/LICENSE), in
+Apple's Core ML conversion published as `apple/coreml-sam2.1-tiny` on Hugging Face.
 
 ## License
 

@@ -4,6 +4,17 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Click to select:** Replace and Remove have a Tool picker: **Brush** or **Select**. With Select, a click on an object
+  outlines it as the mask with SAM 2.1 Tiny (Apache-2.0, Meta; Apple's Core ML conversion) on the Neural Engine,
+  falling back to the CPU when the Neural Engine can't run it. A plain click replaces the selection, Shift-click adds
+  and Option-click takes away; **Select subject** picks the image's main subject (on-device Vision) and **Next
+  outline** tries the next-best outline for the last click. Brush strokes and selections share one Undo (Command-Z,
+  "Undo Selection") and Clear; the brush touches up the edges. **S** switches tools, and the arrow keys and Return
+  select without a mouse. The first click on an image reads it (a few seconds the first time the model is prepared,
+  then well under a second), and later clicks take about a fifth of a second. The 80 MB model is listed in Settings →
+  Models with its own Download button; without it the Select tool is greyed out with a banner that offers it. The
+  chosen tool is remembered.
+
 - **Upscale:** Edit has a fifth action. Choose **×2** or **×4** and press **Upscale** to make the opened image two
   or four times larger with Real-ESRGAN x4plus (BSD-3-Clause, © 2021 Xintao Wang) on the Neural Engine, falling back
   to the CPU when the Neural Engine can't run it. No text and no style: the model works from the image alone. The

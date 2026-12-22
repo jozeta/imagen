@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A simple local AI image generator and editor for Apple Silicon Macs: text to image (Generate Image)
 with one Style menu (`Style`, 38 in all, in `StyleGroup` sections, one model), and editing an opened image
-(Replace and Remove with a brush mask, Edit by instruction, Extend to a wider/taller/square/zoomed-out canvas, Upscale
+(Replace and Remove with a brush mask or click-to-select with SAM 2.1 Tiny on the Neural Engine, Edit by instruction, Extend to a wider/taller/square/zoomed-out canvas, Upscale
 ×2/×4 with Real-ESRGAN on the Neural Engine), up to three reference images in Generate Image, and
 ✨ Improve prompt (rewrites the description with the installed model's text encoder). Settings → Models lists every catalog model (features,
 size, recommended memory, Download/Remove) and recommends one for the Mac; features without an installed model are
@@ -46,12 +46,16 @@ scripts/measure-9b-peaks.sh   # Klein 9B peaks, one process per cell (needs 9B i
 IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> swift test --filter ExtendGPUTests  # Extend layouts, x-* outputs
 IMAGEN_MLX_TESTS=1 swift test --filter UpscaleGPUTests  # Upscale on the ANE through JobRunner (u-* outputs); skips
                     # unless the upscaler is installed; run the two testPeakAt64MP* tests alone (process-wide peak)
+IMAGEN_MLX_TESTS=1 swift test --filter SelectGPUTests  # SAM on the ANE through JobRunner (s-* outputs); skips unless
+                    # SAM is installed; IMAGEN_CHECK_SOURCE + IMAGEN_CHECK_POINT click a photo; run testPeak alone
+IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<lighthouse> swift test --filter SelectRemoveGPUTests  # click + Remove/Replace
 ```
 
 README screenshots (debug builds only; release builds don't contain it): `IMAGEN_SCREENSHOT_STATE` = `edit-mask`,
 `edit-empty`, `no-models`, `done`, `styles`, `create-references` (`IMAGEN_SCREENSHOT_REFERENCES`, `:`-separated),
 `improve` (`IMAGEN_SCREENSHOT_ORIGINAL`), `extend` (`IMAGEN_SCREENSHOT_LAYOUT`, an `ExtendLayout` raw value, default `wider`)
-or `upscale` (`IMAGEN_SCREENSHOT_FACTOR`, `2`/`4`, else ×2) opens the window in that state without starting a job (`ScreenshotScene`),
+`upscale` (`IMAGEN_SCREENSHOT_FACTOR`, `2`/`4`, else ×2) or `select` (`IMAGEN_SCREENSHOT_POINTS`, `x,y` fractions
+`;`-separated, `+`/`-` prefix to add/take away; runs the installed SAM, no job) opens the window in that state without starting a job (`ScreenshotScene`),
 with `IMAGEN_SCREENSHOT_IMAGE`, `IMAGEN_SCREENSHOT_PROMPT` and `IMAGEN_SCREENSHOT_STYLE`; `IMAGEN_SCREENSHOT_SETTINGS`
 (`general`/`models`) also opens Settings on that tab; capture only the app window (`screencapture -o -l <id>`). To keep
 the owner's defaults, history and models untouched, run a copy of the binary under another name (its own defaults
@@ -96,6 +100,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   needed; an empty prompt shows "Extended to 16:9" and the history item keeps its `layout`), `StudioState+Upscale`
   (`upscaleFactor`, the first factor the image allows within 64 MP, re-picked for every newly opened or kept image; no
   text, strokes or style; shows "Upscaled ×N", the history item keeps its `upscaleFactor`),
+  `StudioState+Mask` (brush strokes and selections as `MaskLayer`s in one undo stack, 100 levels, titles "Undo Brush
+  Stroke"/"Undo Selection"/"Undo Clear"), `StudioState+Select` (`maskTool` `.brush`/`.select`, saved; a click replaces,
+  Shift adds, Option takes away; `selectSubject` via `SubjectPoint`; Next outline; the warm-up encodes once per
+  `imageKey` on Replace/Remove with Select chosen, cancelled by a job or an open; the keyboard crosshair),
   `StudioState+Screenshots` (debug staging through `stageFinished`/`stageSource`) and `StudioState+Text` (error
   copy, notes, captions, the greyed-out feature messages). `Imaging/CanvasGeometry` maps view points
   to image pixels (aspect-fit) for the brush
@@ -116,11 +124,19 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   and pasting the original back), `Engine/EngineWork` (an edit's one or more engine runs); `Upscaling/` (`UpscaleFactor`,
   `OutputLimits`, the `UpscaleEngine` protocol, `UpscaleTiling` + `TileUpscaler`: 256-px tiles with 32-px blended
   bands, rows blended across then down, ×2 = each ×4 tile halved with Lanczos, alpha kept apart;
-  `CompiledModelCache`); `Download/ZipDirectory` (the zip's directory and local records checked), `ZipExtractor`
+  `CompiledModelCache`, one `.imagen-compiled-<name>` sidecar per package); `Segmenting/` (`SegmentEngine`,
+  `SegmentGeometry`: image ↔ 1024² encoder ↔ 256² logits, `RegionMask`: three outlines + scores, the best one chosen,
+  its largest component around the click, rasterized with `dilation(forLongSide:)` = clamp(0.004 × side, 3, 12));
+  `Imaging/MaskLayer` (`.stroke` or `.region(_, erases:)`, rendered in order by `Mask.render`), `Imaging/SubjectPoint`
+  (Vision objectness saliency → the click point for Select subject); `Download/ZipDirectory` (the zip's directory and local records checked), `ZipExtractor`
   (imagen's own unpacking) and `Unpacker` (check, extract, walk, hash, atomic swap)
 - `Sources/ImagenEngineCoreML/`: `CoreMLUpscaleEngine` (the `UpscaleEngine` on Core ML; one instance app-wide;
   `UpscaleHost` runs one upscale at a time and keeps one model loaded; `.cpuAndNeuralEngine`, reloading once with
-  `.cpuOnly` if the Neural Engine fails) and `CoreMLTileModel` (checks the model's input/output shape on load)
+  `.cpuOnly` if the Neural Engine fails) and `CoreMLTileModel` (checks the model's input/output shape on load);
+  `CoreMLSegmentEngine` (the `SegmentEngine`; one instance app-wide), `SegmentHost` (an actor with a FIFO gate: compiles
+  the three packages one by one, keeps them loaded and the current image's encoding by key), `CoreMLSAMModels` (the
+  encoder, prompt encoder and decoder, I/O checked on load, outputs read through their strides; `FallbackSAMModels`
+  reloads a failing part `.cpuOnly` once), `EncoderInput` (1024² 32BGRA sRGB, the image stretched over grey 128)
 - `Sources/ImagenEngineMLX/`: `MLXImageEngine` (the `ImageEngine` on flux-2-swift-mlx; one instance
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
   every model file is installed before the package is touched; cancel sets a flag, the step callback unloads on
@@ -128,7 +144,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `PackagePipeline` is the only file that calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
   opt-in GPU tests in `MLXSmokeTests`, `StudioGPUTests`, `ReferenceImproveGPUTests` and `ExtendGPUTests`),
-  `Tests/ImagenEngineCoreMLTests/` (the Core ML engine with fake tile models, and the opt-in `UpscaleGPUTests`)
+  `Tests/ImagenEngineCoreMLTests/` (the Core ML engines with fake models, and the opt-in `UpscaleGPUTests` and
+  `SelectGPUTests`; `ModelRootLink` hard-links installed files into a temporary models folder), and the opt-in
+  `SelectRemoveGPUTests` in the MLX tests
 - `docs/superpowers/specs/`: approved designs
 
 ## Architecture rules
@@ -196,9 +214,16 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   (`ExtendCanvas.finish`). A layout under 2 % growth, a work source under 64 px on its short side, any model canvas
   (Zoom out's first pass is as tall as the source) under 256 px on its short side at the work side
   (`canvasTooThin`), or a source under 64 px is unavailable with its reason.
-- Engines in the catalog: each variant names its `engine` (`flux2`, `coreml-upscaler`); `ModelSelector` picks FLUX
-  variants for every task but `upscale` and the upscaler only for `upscale` (the catalog refuses an upscaler that lists
-  other tasks or a FLUX variant that lists `upscale`). Upscale (`.upscale` task and work kind): `JobRunner+Upscale`
+- Click-to-select: the third engine, `coreml-segmenter` (SAM 2.1 Tiny, Apple's Core ML packages, plain pinned files);
+  `select` is a task and a sizeless work kind (one measured peak, `side: 0`) but never a job: `JobRunner.select` and
+  `prepareSelection` run the memory guard (for a click: decide first, and only when the plan doesn't fit free FLUX's
+  kept model and the upscaler, then decide again, so a click never waits for a FLUX run) and the segmenter, write
+  nothing and add no history. `AppServices` counts clicks and warm-ups in the runner slot (a download during one says
+  "Try again in a moment."). A missing model refreshes the installed list and greys the tool out. Regions reach the
+  job as `MaskLayer`s rendered at full size (dilated), so Replace/Remove are unchanged.
+- Engines in the catalog: each variant names its `engine` (`flux2`, `coreml-upscaler`, `coreml-segmenter`); `ModelSelector` picks FLUX
+  variants for every task but `upscale`/`select`, the upscaler only for `upscale` and the segmenter only for `select`
+  (the catalog refuses a non-FLUX variant with another task or a FLUX variant that lists either). Upscale (`.upscale` task and work kind): `JobRunner+Upscale`
   drops any text first, never calls FLUX, checks the 64 MP cap and the content limits (nothing to refuse without text),
   then the memory guard on the upscaler's one sizeless peak (`side: 0`). `JobRunner.guarded` frees FLUX's kept model
   when `worthReleasing` says so (it can't serve an upscale) and the upscaler's whenever the plan doesn't fit as it is.
@@ -222,7 +247,7 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   user's text and its answer (a refusal after streaming discards the streamed text).
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
-  history, settings, About, signed/notarized DMG. M2 = extend canvas (done), upscale (done), click-to-select, Qwen-Image / Qwen-Image-Edit.
+  history, settings, About, signed/notarized DMG. M2 = extend canvas (done), upscale (done), click-to-select (done), Qwen-Image / Qwen-Image-Edit.
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
   (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.
 

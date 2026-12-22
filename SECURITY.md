@@ -34,7 +34,7 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
 - **Reference image files** (Add images… in Generate Image, or files dropped on the prompt bar): read through the same
   checks as opened files, then scaled to at most 0.5 megapixels before the model sees them.
 - **Downloaded model files** and the responses of Hugging Face and its CDN, including the upscaler's zip archive
-  (see "imagen ↔ the upscaler's archive" below).
+  (see "imagen ↔ the upscaler's archive" below) and the selection model's Core ML packages.
 - **Prompts**, which are only ever passed to the model as text, never run or interpreted otherwise.
 - The settings (`~/Library/Preferences`) and the history file (`~/Library/Application Support/imagen/history.json`),
   which a user or another program could edit. That includes each history item's `references` names: a name is used
@@ -141,6 +141,14 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
     Upscale runs. The compiled copy is used again only while a sidecar (`.imagen-compiled`) records the source files'
     stamps, the macOS build and every compiled file's size and date, and they all still match; otherwise it is
     compiled again. Core ML is only ever given these local files.
+- **imagen ↔ the selection model.** Click to select's model (SAM 2.1 Tiny, Apple's Core ML conversion, ungated,
+  Apache-2.0) is three `.mlpackage` folders published as plain files, pinned and hashed file by file like every other
+  model (no archive). Core ML compiles each package into a `.mlmodelc` beside it on first use; each compiled copy has
+  its own sidecar (`.imagen-compiled-<package>`) recording the source files' stamps, the macOS build and every compiled
+  file's size and date, and is compiled again when any of them changes. Each model's inputs and outputs are checked
+  against the expected names, types and shapes when it loads, and outputs are read through their strides. The opened
+  image and its encoding stay in memory (the encoding of the current image only) and are never written anywhere; no
+  new host, nothing on the network beyond the download.
 - **imagen ↔ user-chosen files.** Opened files are checked before they are decoded: symlinks are resolved, only
   regular files are read, and files over 300 MB or images over 100 megapixels are refused. Decoding is left to macOS
   (ImageIO). Results are written as new PNG files in the output folder; an existing file is never overwritten, the
