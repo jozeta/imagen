@@ -21,10 +21,10 @@ extension JobRunnerTests {
         let sent = try XCTUnwrap(sentRequests.first)
         XCTAssertEqual(sent.prompt, "remove the lamp post")
         guard case .instruct = sent.input else { return XCTFail("Expected an instruct input") }
-        // The classifier saw the brushed area (200 px across) with a little around it, not the whole image.
-        let seen = try XCTUnwrap(named.sizes.first)
-        XCTAssertEqual(seen.width, 240, accuracy: 4)
-        XCTAssertEqual(seen.height, 240, accuracy: 4)
+        // The namer got the brushed area's bounds (200 px across, around the centre).
+        let seen = try XCTUnwrap(named.areas.first)
+        XCTAssertEqual(seen.width, 200, accuracy: 4)
+        XCTAssertEqual(seen.midX, 1500, accuracy: 4)
         let items = await history.all()
         XCTAssertEqual(items.first?.task, .remove)
     }
@@ -44,34 +44,6 @@ extension JobRunnerTests {
         } catch JobError.contentRefused {}
         let started = await engine.started
         XCTAssertFalse(started)
-    }
-
-    func testNothingNamedOverAFaceRemovesThePerson() async throws {
-        let fixture = try makeFixture()
-        try install("flux2-klein-4b-bf16", in: fixture)
-        let engine = FakeEngine()
-        let (runner, _) = makeRunner(fixture, engine: engine, faces: true, objectNamer: NamedAreas(answer: nil).name)
-
-        _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "",
-                                            source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
-                                            strokes: [centreStroke])) { _ in }
-
-        let sentRequests = await engine.requests
-        XCTAssertEqual(try XCTUnwrap(sentRequests.first).prompt, "remove the person")
-    }
-
-    func testRemoveWithNothingNamedRemovesTheObject() async throws {
-        let fixture = try makeFixture()
-        try install("flux2-klein-4b-bf16", in: fixture)
-        let engine = FakeEngine()
-        let (runner, _) = makeRunner(fixture, engine: engine, objectNamer: NamedAreas(answer: nil).name)
-
-        _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "ignored",
-                                            source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
-                                            strokes: [centreStroke])) { _ in }
-
-        let sentRequests = await engine.requests
-        XCTAssertEqual(try XCTUnwrap(sentRequests.first).prompt, "remove the object")
     }
 
     /// Replace changes nothing outside the brush: the seam is softened inside it.

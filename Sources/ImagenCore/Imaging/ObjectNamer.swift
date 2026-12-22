@@ -31,9 +31,23 @@ public enum ObjectNamer {
     static let garmentParts = ["wear", "cloth", "shirt", "dress", "lingerie", "bikini", "swim", "costume", "apparel",
                                "garment", "bathing"]
 
-    /// The name of the main object in `image` (the brushed area with a little around it), or nil.
-    public static func name(of image: CGImage) async -> String? {
-        await Task.detached(priority: .userInitiated) { name(from: classify(image)) }.value
+    /// What Remove takes out of `brushed` (pixels, origin top left) in `source`: "person" when a person or a face found
+    /// anywhere in the image overlaps it (or the search fails), else the classifier's name for the area, else "object".
+    public static func name(in source: CGImage, brushed: CGRect) async -> String {
+        await Task.detached(priority: .userInitiated) {
+            let found = people(in: source)
+            let area = brushed.insetBy(dx: -brushed.width * 0.1, dy: -brushed.height * 0.1)
+                .intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height)).integral
+            let labels = source.cropping(to: area).map(classify) ?? []
+            return decide(labels: labels, people: found.boxes, brushed: brushed, detectionFailed: found.failed)
+        }.value
+    }
+
+    /// The decision, apart from Vision: a person over the brush (boxes in pixels, origin top left) or a failed search
+    /// wins; then a person, garment or body label; then the first plain object label; then "object".
+    static func decide(labels: [(String, Float)], people: [CGRect], brushed: CGRect, detectionFailed: Bool) -> String {
+        if detectionFailed || people.contains(where: { $0.intersects(brushed) }) { return personName }
+        return name(from: labels) ?? ProfilePreset.removeFallbackTarget
     }
 
     /// `personName` when any trusted label means a person, a body part or a garment; otherwise the first label, most
@@ -54,6 +68,27 @@ public enum ObjectNamer {
     static func isPersonLabel(_ label: String) -> Bool {
         label.split(separator: "_").contains { personWords.contains(String($0)) }
             || garmentParts.contains { label.contains($0) }
+    }
+
+    /// Every human body and face in `image`, in pixels (origin top left), each grown by a tenth so a hand or a sleeve
+    /// at its edge still counts; `failed` when Vision couldn't look.
+    private static func people(in image: CGImage) -> (boxes: [CGRect], failed: Bool) {
+        let bodies = VNDetectHumanRectanglesRequest()
+        bodies.upperBodyOnly = false
+        let faces = VNDetectFaceRectanglesRequest()
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([bodies, faces])
+        } catch {
+            return ([], true)
+        }
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        let found: [VNDetectedObjectObservation] = (bodies.results ?? []) + (faces.results ?? [])
+        return (found.map { observation in
+            let box = observation.boundingBox
+            let rect = CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width,
+                              height: box.height * height)
+            return rect.insetBy(dx: -rect.width * 0.1, dy: -rect.height * 0.1)
+        }, false)
     }
 
     private static func classify(_ image: CGImage) -> [(String, Float)] {

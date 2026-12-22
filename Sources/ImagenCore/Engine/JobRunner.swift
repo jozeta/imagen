@@ -88,15 +88,15 @@ public actor JobRunner {
     private let outputFolder: URL
     private let history: HistoryStore
     let faceDetector: @Sendable (CGImage) async -> Bool
-    let objectNamer: @Sendable (CGImage) async -> String?
+    let objectNamer: @Sendable (CGImage, CGRect) async -> String
 
-    /// `faceDetector` tells whether a reference shows a face, `objectNamer` what Remove's brushed area shows (tests give
-    /// fixed answers).
+    /// `faceDetector` tells whether a reference shows a face, `objectNamer` what to remove from an image's brushed area
+    /// (tests give fixed answers).
     public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
                 engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine, outputFolder: URL,
                 history: HistoryStore,
                 faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) },
-                objectNamer: @escaping @Sendable (CGImage) async -> String? = { await ObjectNamer.name(of: $0) }) {
+                objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { await ObjectNamer.name(in: $0, brushed: $1) }) {
         self.catalog = catalog
         self.memory = memory
         self.chosenTier = chosenTier

@@ -34,12 +34,9 @@ struct EditInput {
         }
     }
 
-    /// Replace and Remove: what was brushed with a tenth of its size around it, for naming it (`ObjectNamer`).
-    var brushedArea: CGImage? {
-        guard let mask, let bounds = Mask.bounds(of: mask) else { return nil }
-        let area = bounds.insetBy(dx: -bounds.width * 0.1, dy: -bounds.height * 0.1)
-            .intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height)).integral
-        return source.cropping(to: area)
+    /// Replace and Remove: the bounds of what was brushed (pixels, origin top left), for naming it (`ObjectNamer`).
+    var brushedBounds: CGRect? {
+        mask.flatMap(Mask.bounds(of:))
     }
 
     /// Extend: throws `JobError.layoutUnavailable` when the layout can't be planned at a side (nil for other edits).

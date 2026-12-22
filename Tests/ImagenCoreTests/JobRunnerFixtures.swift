@@ -325,7 +325,8 @@ extension JobRunnerTests {
                     historyFile: URL? = nil, chosenTier: MemoryTier? = nil,
                     faces: Bool = false, upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
                     segmenter: FakeSegmentEngine = FakeSegmentEngine(),
-                    objectNamer: @escaping @Sendable (CGImage) async -> String? = { _ in nil }) -> (TestRunner, HistoryStore) {
+                    objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { _, _ in "object" })
+        -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
                                engine: engine, upscaler: upscaler, segmenter: segmenter, outputFolder: fixture.output,
@@ -364,21 +365,21 @@ extension JobRunnerTests {
     }
 }
 
-/// A fixed object name for Remove, and the sizes of the areas it was asked about.
+/// A fixed object name for Remove, and the brushed areas it was asked about.
 final class NamedAreas: @unchecked Sendable {
     private let lock = NSLock()
-    private var seen: [CGSize] = []
-    let answer: String?
+    private var seen: [CGRect] = []
+    let answer: String
 
-    init(answer: String?) {
+    init(answer: String) {
         self.answer = answer
     }
 
-    var sizes: [CGSize] { lock.withLock { seen } }
+    var areas: [CGRect] { lock.withLock { seen } }
 
-    var name: @Sendable (CGImage) async -> String? {
-        { [self] image in
-            lock.withLock { seen.append(CGSize(width: image.width, height: image.height)) }
+    var name: @Sendable (CGImage, CGRect) async -> String {
+        { [self] _, brushed in
+            lock.withLock { seen.append(brushed) }
             return answer
         }
     }

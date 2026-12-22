@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 @testable import ImagenCore
 
@@ -29,5 +30,36 @@ final class ObjectNamerTests: XCTestCase {
         XCTAssertEqual(ObjectNamer.name(from: [("chair", 0.7), ("people", 0.2)]), "person", "even below another object")
         XCTAssertEqual(ObjectNamer.name(from: [("bench", 0.7), ("underwear", 0.12)]), "person")
         XCTAssertEqual(ObjectNamer.name(from: [("bench", 0.7), ("underwear", 0.05)]), "bench", "unsure labels don't count")
+    }
+}
+
+/// The whole decision: a person anywhere over the brushed area (found in the whole image) always wins.
+final class ObjectNamerDecisionTests: XCTestCase {
+    private let brushed = CGRect(x: 100, y: 100, width: 50, height: 50)
+
+    func testAPersonOverlappingTheBrushIsRemovedWhole() {
+        let person = CGRect(x: 140, y: 20, width: 80, height: 300)
+        XCTAssertEqual(ObjectNamer.decide(labels: [("bench", 0.8)], people: [person], brushed: brushed,
+                                          detectionFailed: false), "person")
+    }
+
+    func testAPersonElsewhereDoesNotCount() {
+        let person = CGRect(x: 400, y: 20, width: 80, height: 300)
+        XCTAssertEqual(ObjectNamer.decide(labels: [("bench", 0.8)], people: [person], brushed: brushed,
+                                          detectionFailed: false), "bench")
+    }
+
+    func testAFailedDetectionCountsAsAPerson() {
+        XCTAssertEqual(ObjectNamer.decide(labels: [("bench", 0.8)], people: [], brushed: brushed,
+                                          detectionFailed: true), "person")
+    }
+
+    func testNothingNamedAndNoPersonIsTheObject() {
+        XCTAssertEqual(ObjectNamer.decide(labels: [], people: [], brushed: brushed, detectionFailed: false), "object")
+    }
+
+    func testClothingLabelsStillNameThePerson() {
+        XCTAssertEqual(ObjectNamer.decide(labels: [("swimwear", 0.5)], people: [], brushed: brushed,
+                                          detectionFailed: false), "person")
     }
 }
