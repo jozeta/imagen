@@ -175,6 +175,13 @@ extension Style {
             return "digital concept art, painterly environment design, dramatic scale and atmosphere, "
                 + "cinematic lighting, detailed matte painting"
         case .text: return "clean legible typography, correct spelling"
+        // Adult (Z-Image): every look asks for adults over 25 (design 2026-12-22-adult-mode).
+        case .adultPhoto:
+            return "photograph of adults over 25, tasteful nude or erotic art, natural light, sharp detail"
+        case .adultPainting:
+            return "oil painting of adults over 25, fine art nude, painterly brushwork, warm light"
+        case .adultIllustration:
+            return "illustration of adults over 25, mature figures, clean line art, soft colours"
         case .cleanTypography:
             return lettering("minimal typographic design, crisp clean sans-serif letterforms, even letter spacing, "
                 + "solid dark text on a plain light background, centred, no decoration")

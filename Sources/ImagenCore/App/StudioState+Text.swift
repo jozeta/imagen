@@ -74,6 +74,8 @@ public extension StudioState {
             return message(for: error)
         case .selection(.unsupportedMac):
             return "imagen needs a Mac with Apple Silicon and at least 16 GB of memory."
+        case let .selection(.needsMoreMemory(tier)):
+            return "This needs a Mac with at least \(tier.minimumMemoryGB ?? 16) GB of memory."
         case .selection(.featureUnavailable):
             return "This isn't available yet. It's planned for a later version."
         case .selection(.notInstalled), .modelMissing:
@@ -189,6 +191,8 @@ public extension StudioState {
                 + "memory."
         case .notAvailableYet:
             return "\(feature.displayName) isn't available yet. It's planned for a later version."
+        case let .needsMoreMemory(tier):
+            return "\(feature.displayName) need a Mac with at least \(tier.minimumMemoryGB ?? 16) GB of memory."
         }
     }
 

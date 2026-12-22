@@ -66,7 +66,7 @@ extension ImageTask {
 
 extension AppFeature {
     /// The features FLUX models do: every one but Upscale, in the app's order.
-    static let flux = allCases.filter { $0.task.engine == .flux2 }
+    static let flux = allCases.filter { $0.task.engine == .flux2 && $0 != .adult }
 }
 
 /// Serves canned replies to every request of a session built with `StubProtocol.session()`. No real network.

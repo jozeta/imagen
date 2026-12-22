@@ -4,6 +4,8 @@
 /// select (`select`) is a tool in Replace and Remove with its own model, not a job.
 public enum AppFeature: String, CaseIterable, Sendable {
     case generate, replace, remove, instruct, extend, improve, upscale, select
+    /// Generate Image with an Adult style (Z-Image, text only); shown only while Adult content is on.
+    case adult
 
     public init(task: ImageTask) {
         switch task {
@@ -19,7 +21,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
 
     public var task: ImageTask {
         switch self {
-        case .generate, .improve: return .create
+        case .generate, .improve, .adult: return .create
         case .replace: return .replace
         case .remove: return .remove
         case .instruct: return .instruct
@@ -40,11 +42,15 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .improve: return "Improve prompt"
         case .upscale: return "Upscale"
         case .select: return "Click to select"
+        case .adult: return "Adult styles"
         }
     }
 
+    /// The style its availability is judged with: an Adult style for `.adult`, else the default.
+    var availabilityStyle: Style { self == .adult ? .adultPhoto : .defaultStyle }
+
     /// Whether the feature makes a new image.
-    var makesImages: Bool { self == .generate }
+    var makesImages: Bool { self == .generate || self == .adult }
 
     /// Whether the feature changes an opened image.
     var editsImages: Bool { [.replace, .remove, .instruct, .extend, .upscale, .select].contains(self) }
@@ -56,6 +62,8 @@ public enum FeatureUnavailableReason: Equatable, Sendable {
     case noModel(recommended: ModelVariant)
     /// The Mac has too little memory for any model.
     case unsupportedMac
+    /// The model is installed but needs a Mac of this tier or larger (Z-Image for Adult styles).
+    case needsMoreMemory(MemoryTier)
     /// No model in the catalog does it yet.
     case notAvailableYet
 }
@@ -75,13 +83,20 @@ public enum FeatureAvailability: Equatable, Sendable {
     public static func of(_ feature: AppFeature, tier: MemoryTier, installed: Set<String>,
                           catalog: ModelCatalog) -> FeatureAvailability {
         do {
-            let selection = try ModelSelector.select(style: .defaultStyle, task: feature.task, tier: tier,
+            let selection = try ModelSelector.select(style: feature.availabilityStyle, task: feature.task, tier: tier,
                                                      catalog: catalog, installed: installed)
             return .available(selection.preferred)
         } catch SelectionError.unsupportedMac {
             return .unavailable(.unsupportedMac)
+        } catch let SelectionError.needsMoreMemory(tier) {
+            return .unavailable(.needsMoreMemory(tier))
         } catch SelectionError.notInstalled {
-            guard let recommended = try? ModelSelector.select(style: .defaultStyle, task: feature.task, tier: tier,
+            // Adult styles on a Mac below Z-Image's tier: the memory reason, installed or not.
+            if feature == .adult, case let .unavailable(.needsMoreMemory(needed)) = of(
+                feature, tier: tier, installed: Set(catalog.variants.filter(\.isAdult).map(\.id)), catalog: catalog) {
+                return .unavailable(.needsMoreMemory(needed))
+            }
+            guard let recommended = try? ModelSelector.select(style: feature.availabilityStyle, task: feature.task, tier: tier,
                                                               catalog: catalog).preferred else {
                 return .unavailable(.notAvailableYet)
             }

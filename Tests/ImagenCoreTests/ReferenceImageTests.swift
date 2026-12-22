@@ -100,7 +100,7 @@ final class ReferenceImageTests: XCTestCase {
     /// tier's reference side or a smaller one, so the guard never meets reference work it can't judge.
     func testEveryVariantHasAReferencePeakOnEveryTier() throws {
         for tier in MemoryTier.allCases where tier != .unsupported {
-            for variant in ModelCatalog.bundled.variants where variant.tasks.contains(.create) {
+            for variant in ModelCatalog.bundled.variants where variant.tasks.contains(.create) && !variant.isAdult {
                 for style in [Style.standard, .text] {
                     let maxSide = try XCTUnwrap(WorkSizes.maxSide(tier: tier, kind: .reference, style: style))
                     let sides = variant.peaks.filter { $0.kind == .reference && $0.side <= maxSide }

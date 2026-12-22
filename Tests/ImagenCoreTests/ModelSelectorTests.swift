@@ -19,7 +19,7 @@ final class ModelSelectorTests: XCTestCase {
     }
 
     func testXLargeSizes() throws {
-        for style in Style.allCases where !Self.lettering.contains(style) {
+        for style in Style.allCases where !Self.lettering.contains(style) && !style.isAdult {
             XCTAssertEqual(try select(style, .create, .xlarge).maxSide, 2048)
         }
         XCTAssertEqual(try select(.text, .create, .xlarge).maxSide, 1024)
@@ -32,7 +32,7 @@ final class ModelSelectorTests: XCTestCase {
     }
 
     func testSmallIsQ4At768() throws {
-        for style in Style.allCases {
+        for style in Style.allCases where !style.isAdult {
             for task in ImageTask.allCases where task.engine == .flux2 {
                 let sel = try select(style, task, .small)
                 XCTAssertEqual(sel.preferred.id, small4)
@@ -102,7 +102,7 @@ final class ModelSelectorTests: XCTestCase {
     }
 
     func testEveryStyleTaskTierResolvesWithBundledCatalog() throws {
-        for style in Style.allCases {
+        for style in Style.allCases where !style.isAdult {
             for task in ImageTask.allCases where task.engine == .flux2 {
                 for tier in supported {
                     let sel = try select(style, task, tier)
@@ -137,7 +137,7 @@ final class ModelSelectorTests: XCTestCase {
     func testWorkSizesMatchTheSpecTable() throws {
         for tier in supported {
             for task in ImageTask.allCases where task.engine == .flux2 {
-                for style in Style.allCases {
+                for style in Style.allCases where !style.isAdult {
                     let expected = Self.specSide(tier, task, style)
                     XCTAssertEqual(try select(style, task, tier).maxSide, expected, "\(tier) \(task) \(style)")
                     XCTAssertEqual(WorkSizes.maxSide(tier: tier, kind: task.workKind, style: style), expected)

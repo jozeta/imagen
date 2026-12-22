@@ -68,14 +68,17 @@ public enum ModelEngine: String, Codable, Sendable {
     case coreMLUpscaler = "coreml-upscaler"
     /// A click-to-select segmenter (SAM 2.1) on Core ML (`ImagenEngineCoreML`).
     case coreMLSegmenter = "coreml-segmenter"
+    /// Z-Image Turbo on MLX (`ImagenEngineZImage`): Generate Image with Adult styles only, from text alone.
+    case zImage = "zimage"
 
     /// Runs on Core ML: one pass (steps 1) from exactly one component.
-    public var isCoreML: Bool { self != .flux2 }
+    public var isCoreML: Bool { self == .coreMLUpscaler || self == .coreMLSegmenter }
 
     /// The quantizations its variants may have.
     var quantizations: Set<Quantization> {
         switch self {
         case .flux2: return [.q4, .q8, .bf16]
+        case .zImage: return [.q4]
         case .coreMLUpscaler, .coreMLSegmenter: return [.fp16]
         }
     }
@@ -84,6 +87,8 @@ public enum ModelEngine: String, Codable, Sendable {
     var roles: Set<ComponentRole> {
         switch self {
         case .flux2: return [.transformer, .vae, .textEncoder]
+        // One snapshot folder holds the DiT, VAE, text encoder, tokenizer and scheduler, as the core loads it.
+        case .zImage: return [.transformer]
         case .coreMLUpscaler: return [.upscaler]
         case .coreMLSegmenter: return [.segmenter]
         }
@@ -119,12 +124,14 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
     public var declaredFamily: ModelFamily? = nil // swiftlint:disable:this implicit_optional_initialization
     /// The catalog's `provisionalPeaks`: the peaks are estimates, not yet measured on a Mac. Read `hasProvisionalPeaks`.
     public var provisionalPeaks: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
+    /// The catalog's `adult`: the model runs Adult styles only (Z-Image), never others. Read `isAdult`.
+    public var adult: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, quantization, licence, licenceURL, componentIDs, peaks, defaultSteps, tasks, needsAccount
         case engine, copyright
         case declaredFamily = "family"
-        case provisionalPeaks
+        case provisionalPeaks, adult
     }
 
     /// The FLUX.2 model this variant runs (FLUX variants only).
@@ -132,6 +139,9 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
 
     /// Its peaks are a conservative estimate (Settings → Models says "Memory estimated"), to be replaced by measured ones.
     public var hasProvisionalPeaks: Bool { provisionalPeaks ?? false }
+
+    /// Runs Adult styles only (and only it does): Z-Image.
+    public var isAdult: Bool { adult ?? false }
 
     /// The measured peak, or nil when this size was never measured (the memory guard treats that as "doesn't fit").
     public func peak(kind: WorkKind, side: Int) -> Int64? {
@@ -164,6 +174,7 @@ extension ModelVariant {
         copyright = try values.decodeIfPresent(String.self, forKey: .copyright)
         declaredFamily = try values.decodeIfPresent(ModelFamily.self, forKey: .declaredFamily)
         provisionalPeaks = try values.decodeIfPresent(Bool.self, forKey: .provisionalPeaks)
+        adult = try values.decodeIfPresent(Bool.self, forKey: .adult)
     }
 }
 
@@ -326,10 +337,12 @@ public struct ModelCatalog: Sendable {
 
     /// FLUX variants run FLUX tasks with q4/q8/bf16 weights and FLUX parts; the upscaler runs Upscale alone and the
     /// segmenter Select alone, each (every Core ML engine) in one pass from exactly one fp16 component of its own role.
+    /// Z-Image is adult and runs Generate Image alone (Adult styles), and no other engine is adult.
     private static func validateEngine(of variant: ModelVariant, components: [ModelComponent]) throws {
         let engine = variant.engine
         let roles = variant.componentIDs.compactMap { id in components.first { $0.id == id }?.role }
-        var fits = variant.tasks.allSatisfy { $0.engine == engine } && engine.quantizations.contains(variant.quantization)
+        let tasksFit = engine == .zImage ? variant.tasks == [.create] : variant.tasks.allSatisfy { $0.engine == engine }
+        var fits = tasksFit && variant.isAdult == (engine == .zImage) && engine.quantizations.contains(variant.quantization)
             && roles.allSatisfy { engine.roles.contains($0) }
         if engine.isCoreML { fits = fits && variant.defaultSteps == 1 && Set(variant.componentIDs).count == 1 }
         guard fits else { throw CatalogError.wrongEngine(variant.id) }

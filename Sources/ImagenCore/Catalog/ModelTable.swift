@@ -87,18 +87,22 @@ public enum ModelTable {
     /// model being downloaded, by ID; `signedIn`: a Hugging Face token is stored, so models marked "Needs account" can
     /// be downloaded.
     public static func rows(catalog: ModelCatalog, store: ModelStore, physicalMemory: UInt64, tier: MemoryTier,
-                            downloads: [String: Double], signedIn: Bool = false) -> [ModelRow] {
+                            downloads: [String: Double], signedIn: Bool = false,
+                            adultContent: Bool = false) -> [ModelRow] {
         let physical = MemoryTier.tier(forPhysicalMemory: physicalMemory)
         let preferred = WorkSizes.preferredVariantID(tier: tier)
-        return catalog.variants.map { variant in
+        // Z-Image (Adult styles) is listed only while Adult content is on.
+        return catalog.variants.filter { adultContent || !$0.isAdult }.map { variant in
             // A model of another engine (the upscaler) is the one every supported tier uses for its feature.
             let isFlux = variant.engine == .flux2
-            let recommendedTier = isFlux ? WorkSizes.recommendedTier(for: variant) : .small
+            let recommendedTier = isFlux || variant.isAdult ? WorkSizes.recommendedTier(for: variant) : .small
             var badges: [ModelRow.Badge] = []
-            if isFlux ? variant.id == preferred : preferred != nil { badges.append(.recommended) }
+            if isFlux ? variant.id == preferred : preferred != nil && !variant.isAdult { badges.append(.recommended) }
             if let recommendedTier, recommendedTier > physical { badges.append(.needsMoreMemory) }
             if variant.needsAccount == true { badges.append(.needsAccount) }
-            return ModelRow(variant: variant, features: AppFeature.allCases.filter { variant.tasks.contains($0.task) },
+            let features = variant.isAdult ? [AppFeature.adult]
+                : AppFeature.allCases.filter { $0 != .adult && variant.tasks.contains($0.task) }
+            return ModelRow(variant: variant, features: features,
                             totalBytes: catalog.downloadSize(of: variant), recommendedTier: recommendedTier,
                             badges: badges, action: action(for: variant, catalog: catalog, store: store,
                                                            downloads: downloads, signedIn: signedIn))

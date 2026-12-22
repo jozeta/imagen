@@ -66,7 +66,7 @@ public enum WorkSizes {
             guard let gigabytes = tier.minimumMemoryGB else { return false }
             let budget = (Int64(gigabytes) << 30) - MemoryGuard.defaultHeadroomBytes - spreadMarginBytes
             return kinds.allSatisfy { kind in
-                guard let side = maxSide(tier: tier, kind: kind, style: .standard),
+                guard let side = maxSide(tier: tier, kind: kind, style: variant.isAdult ? .adultPhoto : .standard),
                       let peak = variant.peaks.filter({ $0.kind == kind && $0.side <= side }).max(by: { $0.side < $1.side })
                 else { return false }
                 return peak.bytes <= budget
@@ -76,6 +76,7 @@ public enum WorkSizes {
 
     /// The maximum side for a kind and style on a tier; nil for `.unsupported`.
     public static func maxSide(tier: MemoryTier, kind: WorkKind, style: Style) -> Int? {
+        if style.isAdult, kind == .create { return adultSide(tier: tier) }
         switch (tier, kind) {
         case (.unsupported, _): return nil
         case (_, .improve), (_, .upscale), (_, .select): return 0
@@ -86,6 +87,18 @@ public enum WorkSizes {
         case (.xlarge, .reference): return style.carriesLettering ? 1024 : 1536
         case (.large, _): return 1024
         case (.xlarge, .replace), (.xlarge, .instruct), (.xlarge, .extend): return 1536
+        }
+    }
+}
+
+extension WorkSizes {
+    /// Adult styles (Z-Image) work at 768 / 1024 / 1024 / 1536, small → extra large (design 2026-12-22-adult-mode).
+    static func adultSide(tier: MemoryTier) -> Int? {
+        switch tier {
+        case .unsupported: return nil
+        case .small: return 768
+        case .medium, .large: return 1024
+        case .xlarge: return 1536
         }
     }
 }
@@ -124,6 +137,8 @@ public enum SelectionError: Error, Equatable {
     case featureUnavailable(ImageTask)
     /// Models in the catalog do this task, but none of them is installed.
     case notInstalled(ImageTask)
+    /// The model for the work is meant for a larger Mac (this tier or above): Z-Image for Adult styles.
+    case needsMoreMemory(MemoryTier)
 }
 
 public enum ModelSelector {
@@ -145,6 +160,7 @@ public enum ModelSelector {
     public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, improving: WorkKind = .create,
                               tier: MemoryTier, catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
+        if style.isAdult { return try adult(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed) }
         guard task.engine == .flux2 else {
             return try otherEngine(task: task, kind: kind, maxSide: WorkSizes.maxSide(tier: tier, kind: kind, style: style),
                                    catalog: catalog, installed: installed)
@@ -169,6 +185,21 @@ public enum ModelSelector {
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide,
                          fullSizeOnly: listed.map(\.id).filter(installed.contains),
                          fullSize: kind == .improve ? imageSide.map { (improving, $0) } : nil)
+    }
+
+    /// Adult styles: the catalog's adult variants (Z-Image), Generate Image from text only, on a tier they are meant for.
+    private static func adult(task: ImageTask, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
+                              installed: Set<String>?) throws -> Selection {
+        guard task == .create, kind == .create else { throw SelectionError.featureUnavailable(task) }
+        guard let maxSide = WorkSizes.adultSide(tier: tier) else { throw SelectionError.unsupportedMac }
+        let candidates = catalog.variants.filter(\.isAdult)
+        guard !candidates.isEmpty else { throw SelectionError.featureUnavailable(task) }
+        let usable = installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates
+        guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
+        if let needed = WorkSizes.recommendedTier(for: preferred), needed > tier {
+            throw SelectionError.needsMoreMemory(needed)
+        }
+        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
     }
 
     /// The catalog's variants of the task's engine that do it, in catalog order (installed ones only when `installed`

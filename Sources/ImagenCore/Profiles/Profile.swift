@@ -10,6 +10,8 @@ public enum StyleFamily: Sendable {
 /// A section of the Style menu.
 public enum StyleGroup: String, CaseIterable, Sendable {
     case photo, paintingDrawing, cartoonAnime, comic, game3D, design, text
+    /// Shown only while Settings → Adult content is on (`menuGroups(adultContent:)`); runs on Z-Image, text only.
+    case adult
 
     public var displayName: String {
         switch self {
@@ -20,19 +22,26 @@ public enum StyleGroup: String, CaseIterable, Sendable {
         case .game3D: return "3D & game"
         case .design: return "Design"
         case .text: return "Text"
+        case .adult: return "Adult"
         }
     }
 
     public var family: StyleFamily {
         switch self {
         case .photo: return .photo
-        case .paintingDrawing, .cartoonAnime, .comic, .game3D, .design: return .art
+        // Adult styles never run Replace or Remove, the only work that reads the family.
+        case .paintingDrawing, .cartoonAnime, .comic, .game3D, .design, .adult: return .art
         case .text: return .text
         }
     }
 
     /// The section's styles, in menu order (the order of `Style`'s cases).
     public var styles: [Style] { Style.allCases.filter { $0.group == self } }
+
+    /// The Style menu's sections: the Adult section only while Adult content is on.
+    public static func menuGroups(adultContent: Bool) -> [StyleGroup] {
+        allCases.filter { adultContent || $0 != .adult }
+    }
 }
 
 /// One look. A new case doesn't compile until it has a section, a name and a preset (`ProfilePreset.style(for:)`).
@@ -53,6 +62,8 @@ public enum Style: String, Codable, CaseIterable, Sendable {
     // Text
     case text, cleanTypography, neonSign, handLettered, chalkboard, graffiti, blockLetters3D, vintageSignPainting
     case embossedMetal, embroideredPatch, retro70s, logoIcon, sticker, poster
+    // Adult (Z-Image, text only, while Adult content is on)
+    case adultPhoto, adultPainting, adultIllustration
 
     /// The style the app starts with, and falls back to when a stored one can't be read.
     public static let defaultStyle: Style = .standard
@@ -68,8 +79,12 @@ public enum Style: String, Codable, CaseIterable, Sendable {
         case .text, .cleanTypography, .neonSign, .handLettered, .chalkboard, .graffiti, .blockLetters3D,
              .vintageSignPainting, .embossedMetal, .embroideredPatch, .retro70s, .logoIcon, .sticker, .poster:
             return .text
+        case .adultPhoto, .adultPainting, .adultIllustration: return .adult
         }
     }
+
+    /// An Adult style: made by Z-Image from text alone, offered only while Adult content is on.
+    public var isAdult: Bool { group == .adult }
 
     public var family: StyleFamily { group.family }
 
@@ -113,6 +128,9 @@ public enum Style: String, Codable, CaseIterable, Sendable {
         case .logoIcon: return "Logo / icon"
         case .sticker: return "Sticker"
         case .poster: return "Poster"
+        case .adultPhoto: return "Photo"
+        case .adultPainting: return "Painting"
+        case .adultIllustration: return "Illustration"
         }
     }
 

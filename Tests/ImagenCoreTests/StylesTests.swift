@@ -16,6 +16,7 @@ final class StylesTests: XCTestCase {
         (.text, "Text", .text, ["Text", "Clean typography", "Neon sign", "Hand-lettered script", "Chalkboard",
                                 "Graffiti", "3D block letters", "Vintage sign painting", "Embossed metal",
                                 "Embroidered patch", "Retro 70s type", "Logo / icon", "Sticker", "Poster"]),
+        (.adult, "Adult", .art, ["Photo", "Painting", "Illustration"]),
     ]
 
     /// Names that must never appear in a preset: artists, characters, publishers, studios, franchises, brands.
@@ -48,8 +49,8 @@ final class StylesTests: XCTestCase {
             XCTAssertEqual(style.family, style.group.family)
         }
         XCTAssertEqual(Set(StyleGroup.allCases.flatMap(\.styles)), Set(Style.allCases))
-        // 28 earlier looks and 10 new Text styles.
-        XCTAssertEqual(Style.allCases.count, 38)
+        // 28 earlier looks, 10 new Text styles and 3 Adult styles.
+        XCTAssertEqual(Style.allCases.count, 41)
     }
 
     func testEveryStyleHasAPresetOfItsOwn() throws {
@@ -100,7 +101,7 @@ final class StylesTests: XCTestCase {
         XCTAssertEqual(Set(Style.allCases.filter(\.carriesLettering)), lettering)
         let create: [MemoryTier: Int] = [.small: 768, .medium: 1024, .large: 1536, .xlarge: 2048]
         for (tier, side) in create {
-            for style in Style.allCases {
+            for style in Style.allCases where !style.isAdult {
                 XCTAssertEqual(WorkSizes.maxSide(tier: tier, kind: .create, style: style),
                                lettering.contains(style) ? min(side, 1024) : side, "\(tier) \(style)")
             }

@@ -35,7 +35,8 @@ extension ModelCatalogTests {
         XCTAssertEqual(variant.tasks, [.select])
         XCTAssertNil(variant.needsAccount)
         XCTAssertFalse(variant.hasProvisionalPeaks, "measured: SelectGPUTests/testPeak")
-        XCTAssertEqual(catalog.variants.last?.id, Self.samID, "listed after the upscaler")
+        XCTAssertEqual(catalog.variants.map(\.id).suffix(2), [Self.samID, "zimage-turbo"],
+                       "listed after the upscaler, before Z-Image")
         XCTAssertEqual(catalog.downloadSize(of: variant), 79_644_968)
 
         let component = try XCTUnwrap(catalog.components(of: variant).first)

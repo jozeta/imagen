@@ -1,0 +1,120 @@
+import XCTest
+@testable import ImagenCore
+
+/// Adult styles run on Z-Image alone and ordinary styles never do; Z-Image does Generate Image only.
+final class AdultSelectionTests: XCTestCase {
+    static let zImage = "zimage-turbo"
+    static let allInstalled: Set<String> = Set(ModelCatalog.bundled.variants.map(\.id))
+
+    func testAdultStyleUsesZImageOnly() throws {
+        for style in StyleGroup.adult.styles {
+            let selection = try ModelSelector.select(style: style, task: .create, tier: .xlarge, catalog: .bundled,
+                                                     installed: Self.allInstalled)
+            XCTAssertEqual(selection.preferred.id, Self.zImage, "\(style)")
+            XCTAssertEqual(selection.fallbacks, [], "no FLUX fallback for \(style)")
+        }
+    }
+
+    func testOrdinaryStyleNeverUsesZImage() throws {
+        for style in Style.allCases where !style.isAdult {
+            XCTAssertThrowsError(try ModelSelector.select(style: style, task: .create, tier: .xlarge, catalog: .bundled,
+                                                          installed: [Self.zImage])) {
+                XCTAssertEqual($0 as? SelectionError, .notInstalled(.create), "\(style)")
+            }
+            let selection = try ModelSelector.select(style: style, task: .create, tier: .xlarge, catalog: .bundled,
+                                                     installed: Self.allInstalled)
+            XCTAssertFalse(([selection.preferred] + selection.fallbacks).contains(where: \.isAdult), "\(style)")
+        }
+    }
+
+    func testAdultStyleRefusesEveryOtherTask() {
+        for task in ImageTask.allCases where task != .create {
+            XCTAssertThrowsError(try ModelSelector.select(style: .adultPhoto, task: task, tier: .xlarge,
+                                                          catalog: .bundled, installed: Self.allInstalled)) {
+                XCTAssertEqual($0 as? SelectionError, .featureUnavailable(task), "\(task)")
+            }
+        }
+        XCTAssertThrowsError(try ModelSelector.select(style: .adultPhoto, task: .create, kind: .reference, tier: .xlarge,
+                                                      catalog: .bundled, installed: Self.allInstalled)) {
+            XCTAssertEqual($0 as? SelectionError, .featureUnavailable(.create), "no reference images")
+        }
+    }
+
+    func testAdultSidesByTier() {
+        let expected: [MemoryTier: Int] = [.small: 768, .medium: 1024, .large: 1024, .xlarge: 1536]
+        for (tier, side) in expected {
+            XCTAssertEqual(WorkSizes.maxSide(tier: tier, kind: .create, style: .adultPhoto), side, "\(tier)")
+        }
+        XCTAssertNil(WorkSizes.maxSide(tier: .unsupported, kind: .create, style: .adultPhoto))
+    }
+
+    func testAdultFeatureGreysOutWithoutZImage() throws {
+        XCTAssertEqual(AppFeature.adult.displayName, "Adult styles")
+        let zImage = try XCTUnwrap(ModelCatalog.bundled.variant(id: Self.zImage))
+        let tier = try XCTUnwrap(WorkSizes.recommendedTier(for: zImage))
+        XCTAssertEqual(FeatureAvailability.of(.adult, tier: tier, installed: [], catalog: .bundled),
+                       .unavailable(.noModel(recommended: zImage)))
+        XCTAssertEqual(FeatureAvailability.of(.adult, tier: tier, installed: [Self.zImage], catalog: .bundled),
+                       .available(zImage))
+        XCTAssertEqual(FeatureAvailability.of(.generate, tier: tier, installed: [Self.zImage], catalog: .bundled),
+                       .unavailable(.noModel(recommended: try XCTUnwrap(ModelCatalog.bundled.variant(
+                           id: WorkSizes.preferredVariantID(tier: tier) ?? "")))))
+    }
+
+    /// Below the memory Z-Image is meant for, Adult styles are greyed out with that reason, not offered to fail.
+    func testAdultNeedsItsTier() throws {
+        let zImage = try XCTUnwrap(ModelCatalog.bundled.variant(id: Self.zImage))
+        let tier = try XCTUnwrap(WorkSizes.recommendedTier(for: zImage))
+        for lower in MemoryTier.allCases where lower < tier && lower != .unsupported {
+            XCTAssertEqual(FeatureAvailability.of(.adult, tier: lower, installed: [Self.zImage], catalog: .bundled),
+                           .unavailable(.needsMoreMemory(tier)), "\(lower)")
+            XCTAssertEqual(FeatureAvailability.of(.adult, tier: lower, installed: [], catalog: .bundled),
+                           .unavailable(.needsMoreMemory(tier)), "\(lower), not installed")
+        }
+    }
+
+    func testModelsTableHidesZImageWhenOff() {
+        func ids(_ adult: Bool) -> [String] {
+            ModelTable.rows(catalog: .bundled, store: ModelStore(root: URL(fileURLWithPath: "/nonexistent")),
+                            physicalMemory: 64 << 30, tier: .xlarge, downloads: [:], adultContent: adult).map(\.variant.id)
+        }
+        XCTAssertFalse(ids(false).contains(Self.zImage))
+        XCTAssertTrue(ids(true).contains(Self.zImage))
+        let row = ModelTable.rows(catalog: .bundled, store: ModelStore(root: URL(fileURLWithPath: "/nonexistent")),
+                                  physicalMemory: 64 << 30, tier: .xlarge, downloads: [:], adultContent: true)
+        XCTAssertEqual(row.first { $0.variant.id == Self.zImage }?.features, [.adult])
+        XCTAssertFalse(row.filter { $0.variant.id != Self.zImage }.contains { $0.features.contains(.adult) })
+    }
+}
+
+/// The hard limits hold with every Adult style: a minor term or an age under 18 is refused before anything loads.
+extension JobRunnerTests {
+    func testAdultPromptWithAMinorIsRefused() async throws {
+        let fixture = try makeFixture()
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine)
+        for style in StyleGroup.adult.styles {
+            for prompt in ["nude, loli", "nude 16 year old", "erotic art of a schoolgirl"] {
+                let request = JobRequest(task: .create, style: style, prompt: prompt)
+                do {
+                    _ = try await runner.run(request, events: { _ in })
+                    XCTFail("\(style) \(prompt)")
+                } catch {
+                    XCTAssertEqual(error as? JobError, .contentRefused(.minors), "\(style) \(prompt)")
+                }
+            }
+        }
+        let calls = await engine.requests.count
+        XCTAssertEqual(calls, 0)
+    }
+}
+
+extension AdultSelectionTests {
+    @MainActor
+    func testNeedsMoreMemorySaysHowMuch() {
+        XCTAssertEqual(StudioState.unavailableMessage(.adult, reason: .needsMoreMemory(.medium), downloadBytes: 0),
+                       "Adult styles need a Mac with at least 24 GB of memory.")
+        XCTAssertEqual(StudioState.message(for: .selection(.needsMoreMemory(.large))),
+                       "This needs a Mac with at least 48 GB of memory.")
+    }
+}
