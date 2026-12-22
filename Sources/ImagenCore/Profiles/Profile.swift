@@ -197,9 +197,11 @@ public enum ImageTask: String, Codable, CaseIterable, Sendable {
 /// click): sizeless too, the encoder always sees 1024².
 public enum WorkKind: String, Codable, CaseIterable, Sendable {
     case create, replace, instruct, reference, improve, extend, upscale, select
+    /// Remove on LaMa (`JobRunner+Erase`): sizeless, the model always works at 800².
+    case erase
 
     /// No work size to step down through: the one peak is at side 0.
-    public var isSizeless: Bool { self == .improve || self == .upscale || self == .select }
+    public var isSizeless: Bool { [.improve, .upscale, .select, .erase].contains(self) }
 }
 
 /// The shape of a created image. A work size's `side` is the side of a square with the same pixel budget.

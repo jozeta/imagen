@@ -28,7 +28,7 @@ public struct ModelFile: Codable, Equatable, Sendable {
 /// What a component is to its engine. FLUX uses the first three, the Core ML upscaler only `upscaler`, the Core ML
 /// segmenter only `segmenter`.
 public enum ComponentRole: String, Codable, Sendable {
-    case transformer, vae, textEncoder, upscaler, segmenter
+    case transformer, vae, textEncoder, upscaler, segmenter, inpainter
 }
 
 /// A set of files from one Hugging Face repo at a pinned commit. Variants share components.
@@ -57,7 +57,7 @@ public struct PeakMemory: Codable, Equatable, Sendable {
 
 public enum Quantization: String, Codable, Sendable {
     // swiftlint:disable:next identifier_name
-    case q4, q8, bf16, fp16
+    case q4, q8, bf16, fp16, fp32
 }
 
 /// The code that runs a variant. Raw values are stored in the catalog: never rename one.
@@ -68,11 +68,13 @@ public enum ModelEngine: String, Codable, Sendable {
     case coreMLUpscaler = "coreml-upscaler"
     /// A click-to-select segmenter (SAM 2.1) on Core ML (`ImagenEngineCoreML`).
     case coreMLSegmenter = "coreml-segmenter"
+    /// A fill-from-surroundings model (LaMa) on Core ML (`ImagenEngineCoreML`): Remove when no person is brushed.
+    case coreMLInpainter = "coreml-inpainter"
     /// Z-Image Turbo on MLX (`ImagenEngineZImage`): Generate Image with Adult styles only, from text alone.
     case zImage = "zimage"
 
     /// Runs on Core ML: one pass (steps 1) from exactly one component.
-    public var isCoreML: Bool { self == .coreMLUpscaler || self == .coreMLSegmenter }
+    public var isCoreML: Bool { self == .coreMLUpscaler || self == .coreMLSegmenter || self == .coreMLInpainter }
 
     /// The quantizations its variants may have.
     var quantizations: Set<Quantization> {
@@ -80,6 +82,7 @@ public enum ModelEngine: String, Codable, Sendable {
         case .flux2: return [.q4, .q8, .bf16]
         case .zImage: return [.q4, .q8, .bf16]
         case .coreMLUpscaler, .coreMLSegmenter: return [.fp16]
+        case .coreMLInpainter: return [.fp16, .fp32]
         }
     }
 
@@ -91,6 +94,7 @@ public enum ModelEngine: String, Codable, Sendable {
         case .zImage: return [.transformer]
         case .coreMLUpscaler: return [.upscaler]
         case .coreMLSegmenter: return [.segmenter]
+        case .coreMLInpainter: return [.inpainter]
         }
     }
 }
@@ -266,7 +270,12 @@ public struct ModelCatalog: Sendable {
     private static func validateEngine(of variant: ModelVariant, components: [ModelComponent]) throws {
         let engine = variant.engine
         let roles = variant.componentIDs.compactMap { id in components.first { $0.id == id }?.role }
-        let tasksFit = engine == .zImage ? variant.tasks == [.create] : variant.tasks.allSatisfy { $0.engine == engine }
+        // Z-Image makes images (Generate Image); an inpainter fills Remove's area; the rest do their engine's tasks.
+        let tasksFit = switch engine {
+        case .zImage: variant.tasks == [.create]
+        case .coreMLInpainter: variant.tasks == [.remove]
+        default: variant.tasks.allSatisfy { $0.engine == engine }
+        }
         var fits = tasksFit && variant.isAdult == (engine == .zImage) && engine.quantizations.contains(variant.quantization)
             && roles.allSatisfy { engine.roles.contains($0) }
         if engine.isCoreML { fits = fits && variant.defaultSteps == 1 && Set(variant.componentIDs).count == 1 }

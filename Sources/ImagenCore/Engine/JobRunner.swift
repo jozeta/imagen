@@ -81,7 +81,7 @@ public struct JobResult: Sendable, Equatable {
 /// PNG → history. Upscale skips the prompt and the FLUX steps and runs the upscaler on the whole image
 /// (`JobRunner+Upscale`). A job never downloads anything.
 public actor JobRunner {
-    private let catalog: ModelCatalog
+    let catalog: ModelCatalog
     private let memory: MemoryProbe
     /// The tier chosen in Settings (or for a test); nil works at this Mac's own.
     private let chosenTier: MemoryTier?
@@ -89,6 +89,8 @@ public actor JobRunner {
     let engine: ImageEngine
     let upscaler: UpscaleEngine
     let segmenter: SegmentEngine
+    /// Fills Remove's area when its model (LaMa) is installed (`JobRunner+Erase`).
+    let inpainter: InpaintEngine
     let outputFolder: URL
     let history: HistoryStore
     let faceDetector: @Sendable (CGImage) async -> Bool
@@ -99,7 +101,8 @@ public actor JobRunner {
     /// `faceDetector` tells whether a reference shows a face, `objectNamer` what to remove from an image's brushed area
     /// (tests give fixed answers).
     public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
-                engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine, outputFolder: URL,
+                engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine,
+                inpainter: InpaintEngine = NoInpaintEngine(), outputFolder: URL,
                 history: HistoryStore,
                 faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) },
                 objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { await ObjectNamer.name(in: $0, brushed: $1) },
@@ -111,6 +114,7 @@ public actor JobRunner {
         self.engine = engine
         self.upscaler = upscaler
         self.segmenter = segmenter
+        self.inpainter = inpainter
         self.outputFolder = outputFolder
         self.history = history
         self.faceDetector = faceDetector
@@ -170,7 +174,10 @@ public actor JobRunner {
         let references = try await Self.offActor { referenced.map { ReferenceScaling.scaled($0) } }
         try await checkLimits(request, references: references)
         let edit = try await Self.offActor { try EditInput(request) }
-        if let named = try await removePrompt(request, references: references, edit: edit) { prompt = named }
+        if let edit, let target = try await removeTarget(request, references: references, edit: edit) {
+            if let erased = try await eraseIfInstalled(request, target: target, edit: edit, events: events) { return erased }
+            prompt = try ProfilePreset.styledPrompt("", style: request.style, task: .remove, removeTarget: target)
+        }
         let plan = try await choosePlan(style: request.style, task: request.task, kind: request.workKind,
                                         sideCheck: edit?.layoutCheck, events: events)
 
@@ -274,6 +281,8 @@ public actor JobRunner {
             await upscaler.releaseMemory()
             try Task.checkCancellation()
             await segmenter.releaseMemory()
+            try Task.checkCancellation()
+            await inpainter.releaseMemory()
             try Task.checkCancellation()
         }
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)

@@ -91,6 +91,11 @@ public enum FeatureAvailability: Equatable, Sendable {
         } catch let SelectionError.needsMoreMemory(tier) {
             return .unavailable(.needsMoreMemory(tier))
         } catch SelectionError.notInstalled {
+            // Remove also runs on LaMa alone (a brushed person then needs FLUX's model, which the job says).
+            if feature.task == .remove, let lama = try? ModelSelector.select(
+                style: .standard, task: .remove, kind: .erase, tier: tier, catalog: catalog, installed: installed) {
+                return .available(lama.preferred)
+            }
             // Adult styles on a Mac below Z-Image's tier: the memory reason, installed or not.
             if feature == .adult, case let .unavailable(.needsMoreMemory(needed)) = of(
                 feature, tier: tier, installed: Set(catalog.variants.filter(\.isAdult).map(\.id)), catalog: catalog) {

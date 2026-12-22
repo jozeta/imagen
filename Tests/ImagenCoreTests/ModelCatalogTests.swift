@@ -61,7 +61,7 @@ final class ModelCatalogTests: XCTestCase {
         let fourB = flux.filter { $0.family == .klein4B }
         XCTAssertEqual(fourB.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"])
         XCTAssertEqual(catalog.variants.filter { $0.engine != .flux2 }.map(\.id), ["realesrgan-x4plus", "sam2-1-tiny",
-                                                                                         "sam2-1-baseplus", "sam2-1-large",
+                                                                                         "sam2-1-baseplus", "sam2-1-large", "lama",
                                                                                          "zimage-turbo", "zimage-turbo-bf16",
                                                                                          "zimage-base", "zimage-beyond-reality"])
         for variant in flux {

@@ -35,7 +35,7 @@ extension ModelCatalogTests {
         XCTAssertEqual(variant.tasks, [.select])
         XCTAssertNil(variant.needsAccount)
         XCTAssertFalse(variant.hasProvisionalPeaks, "measured: SelectGPUTests/testPeak")
-        XCTAssertEqual(catalog.variants.map(\.id).suffix(7), [Self.samID, "sam2-1-baseplus", "sam2-1-large", "zimage-turbo",
+        XCTAssertEqual(catalog.variants.map(\.id).suffix(8), [Self.samID, "sam2-1-baseplus", "sam2-1-large", "lama", "zimage-turbo",
                                                          "zimage-turbo-bf16", "zimage-base", "zimage-beyond-reality"],
                        "listed after the upscaler, smallest first, before Z-Image")
         XCTAssertEqual(catalog.downloadSize(of: variant), 79_644_968)

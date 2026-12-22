@@ -51,8 +51,9 @@ struct EditInput {
     }
 
     /// Throws `CompositeError.failed` if the source or mask can't be cropped or scaled, and
-    /// `JobError.layoutUnavailable` when the Extend layout doesn't fit the image at `side`.
-    func engineWork(side: Int, seed: UInt64) throws -> EngineWork {
+    /// `JobError.layoutUnavailable` when the Extend layout doesn't fit the image at `side`. `erasing` (Remove on LaMa):
+    /// the crop is inpainted over the whole area the blend replaces instead of edited by instruction.
+    func engineWork(side: Int, seed: UInt64, erasing: Bool = false) throws -> EngineWork {
         if let layout { return try extendWork(layout, side: side, seed: seed) }
         let imageSize = CGSize(width: source.width, height: source.height)
         guard let mask else {
@@ -75,11 +76,12 @@ struct EditInput {
               let cropMask = mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {
             throw CompositeError.failed
         }
-        let input: EngineInput = instructOnCrop ? .instruct(image: image) : .inpaint(image: image, mask: cropMask)
         let blend = try Self.blendMask(mask, crop: crop, removing: instructOnCrop)
         guard let unknown = blend.mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {
             throw CompositeError.failed
         }
+        let input: EngineInput = erasing && instructOnCrop ? .inpaint(image: image, mask: unknown)
+            : instructOnCrop ? .instruct(image: image) : .inpaint(image: image, mask: cropMask)
         return EngineWork(input: input, size: size) { [source] patch in
             let matched = try Self.colourMatched(patch, photo: image, unknown: unknown)
             return try Compositor.blend(original: source, patch: matched, at: crop, mask: blend.mask,

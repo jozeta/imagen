@@ -270,8 +270,8 @@ extension JobRunnerTests {
 extension XCTestCase {
     /// One small file per variant; every kind measured at every side, the peak growing with side² (bf16 the largest).
     struct Fixture {
-        let catalog: ModelCatalog
-        let contents: [String: Data]
+        var catalog: ModelCatalog
+        var contents: [String: Data]
         let store: ModelStore
         let output: URL
         let historyFile: URL
@@ -325,14 +325,15 @@ extension JobRunnerTests {
                     historyFile: URL? = nil, chosenTier: MemoryTier? = nil,
                     faces: Bool = false, upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
                     segmenter: FakeSegmentEngine = FakeSegmentEngine(),
+                    inpainter: InpaintEngine = FakeInpaintEngine(),
                     objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { _, _ in "object" },
                     provenanceKeys: ProvenanceKeyStore? = nil)
         -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
-                               engine: engine, upscaler: upscaler, segmenter: segmenter, outputFolder: fixture.output,
-                               history: history, faceDetector: { _ in faces }, objectNamer: objectNamer,
-                               provenanceKeys: provenanceKeys)
+                               engine: engine, upscaler: upscaler, segmenter: segmenter, inpainter: inpainter,
+                               outputFolder: fixture.output, history: history, faceDetector: { _ in faces },
+                               objectNamer: objectNamer, provenanceKeys: provenanceKeys)
         return (TestRunner(runner: runner), history)
     }
 

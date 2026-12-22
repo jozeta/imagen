@@ -127,7 +127,7 @@ actor ZImageHost {
         switch quantization {
         case .q4: return 4
         case .q8: return 8
-        case .bf16, .fp16: return nil
+        case .bf16, .fp16, .fp32: return nil
         }
     }
 

@@ -108,7 +108,7 @@ final class SelectSelectionTests: XCTestCase {
                                        downloads: [:])
             let segmenters = rows.filter { $0.features == [.select] }
             XCTAssertEqual(segmenters.map(\.id), [sam, "sam2-1-baseplus", best], "listed last, smallest first")
-            XCTAssertEqual(rows.suffix(3).map(\.id), segmenters.map(\.id))
+            XCTAssertEqual(rows.suffix(4).prefix(3).map(\.id), segmenters.map(\.id), "LaMa follows")
             for row in segmenters {
                 XCTAssertEqual(row.featuresText, "Click to select")
                 XCTAssertEqual(row.usedFor, "Editing images")

@@ -79,7 +79,7 @@ public enum WorkSizes {
         if style.isAdult, kind == .create || kind == .replace { return adultSide(tier: tier) }
         switch (tier, kind) {
         case (.unsupported, _): return nil
-        case (_, .improve), (_, .upscale), (_, .select): return 0
+        case (_, .improve), (_, .upscale), (_, .select), (_, .erase): return 0
         case (.small, _): return 768
         case (.medium, _): return 1024
         case (.large, .create): return style.carriesLettering ? 1024 : 1536
@@ -160,7 +160,7 @@ public enum ModelSelector {
     public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, improving: WorkKind = .create,
                               tier: MemoryTier, catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
-        guard task.engine == .flux2 else {
+        guard task.engine == .flux2, kind != .erase else {
             return try otherEngine(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed)
         }
         // Upscale and Select (above) ignore the style; every FLUX task with an Adult style goes to Z-Image or nowhere.
@@ -220,7 +220,9 @@ public enum ModelSelector {
     private static func otherEngine(task: ImageTask, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
                                     installed: Set<String>?) throws -> Selection {
         guard let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: .standard) else { throw SelectionError.unsupportedMac }
-        let candidates = catalog.variants.filter { $0.engine == task.engine && $0.tasks.contains(task) }
+        // Remove's erase work runs on an inpainter (LaMa), not on its task's engine (FLUX).
+        let engine = kind == .erase ? ModelEngine.coreMLInpainter : task.engine
+        let candidates = catalog.variants.filter { $0.engine == engine && $0.tasks.contains(task) }
         guard !candidates.isEmpty else { throw SelectionError.featureUnavailable(task) }
         let usable = byQuality(installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates, tier: tier)
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
