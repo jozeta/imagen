@@ -65,4 +65,64 @@ extension JobRunnerSelectTests {
         _ = try await first.value
         _ = try await second.value
     }
+
+    // MARK: - Free nothing after a cancel
+
+    /// A click that doesn't fit waits for FLUX's answer (a Create in progress fills memory); cancelled meanwhile, it
+    /// frees nothing once FLUX answers.
+    func testACancelledClickWaitingForFLUXFreesNothing() async throws {
+        let fixture = try makeSelectFixture()
+        try install(Self.fluxID, in: fixture)
+        try installComponent("c-sam", in: fixture)
+        let gate = Gate()
+        let memory = ResidentMemory(physicalMemory: 64 * Self.gib, free: 60 * Self.gib, resident: 59 * Self.gib)
+        let engine = FakeEngine(.holdUntil(gate), memory: memory)
+        let setup = try setUp(fixture, engine: engine, probe: memory)
+        let runner = setup.runner, image = image
+        let job = Task { try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a boat")) { _ in } }
+        while await !engine.started { await Task.yield() }
+        let warmUp = Task { try await runner.prepareSelection(image: image, key: UUID()) }
+        try await settle() // now waiting in heldModel()
+        warmUp.cancel()
+        await gate.open()
+        _ = try await job.value
+        do {
+            try await warmUp.value
+            XCTFail("expected a cancellation")
+        } catch {
+            XCTAssertEqual(error as? JobError, .cancelled)
+        }
+        let releases = await (engine.releases, setup.upscaler.releases)
+        XCTAssertEqual(releases.0, 0, "FLUX's model was freed for a cancelled warm-up")
+        XCTAssertEqual(releases.1, 0, "the upscaler's model was freed for a cancelled warm-up")
+        let prepared = await setup.segmenter.prepared.count
+        XCTAssertEqual(prepared, 0)
+    }
+
+    /// A Create that doesn't fit, waiting for SAM, is cancelled: once SAM returns it frees nothing and ends cancelled.
+    func testACancelledJobWaitingForSAMFreesNothing() async throws {
+        let fixture = try makeSelectFixture()
+        try install(Self.fluxID, in: fixture)
+        try installComponent("c-sam", in: fixture)
+        let gate = Gate(), engine = FakeEngine(held: Self.fluxID)
+        let segmenter = FakeSegmentEngine(result: try Self.region(), gate: gate)
+        let setup = try setUp(fixture, engine: engine, segmenter: segmenter,
+                              probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 4 * Self.gib))
+        let runner = setup.runner, image = image
+        let warmUp = Task { try await runner.prepareSelection(image: image, key: UUID()) }
+        while await setup.segmenter.prepared.isEmpty { await Task.yield() }
+        let job = Task { try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a boat")) { _ in } }
+        try await settle() // now waiting in waitUntilIdle()
+        job.cancel()
+        await gate.open()
+        try await warmUp.value
+        do {
+            _ = try await job.value
+            XCTFail("expected a cancellation")
+        } catch {
+            XCTAssertEqual(error as? JobError, .cancelled)
+        }
+        let releases = await [engine.releases, setup.upscaler.releases, setup.segmenter.releases]
+        XCTAssertEqual(releases, [0, 0, 0])
+    }
 }

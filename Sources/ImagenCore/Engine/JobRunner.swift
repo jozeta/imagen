@@ -207,7 +207,7 @@ public actor JobRunner {
     /// Reads free memory right before deciding, so the decision reflects the moment the model would load.
     private func decide(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool,
                         events: @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
-        switch await guarded(selection, allows: allows) {
+        switch try await guarded(selection, allows: allows) {
         case let .load(plan):
             return plan
         case let .largestMeasured(plan):
@@ -237,11 +237,15 @@ public actor JobRunner {
     /// only when the click doesn't fit as it stands (the segmenter keeps its own, which the click reuses).
     ///
     /// Every other job and ✨ Improve first waits for the segmenter to be idle: a warm-up or click in progress (cancelled
-    /// or not, Core ML runs on) returns before FLUX loads or free memory is read.
-    private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
-        if selection.kind == .select { return await guardedClick(selection, allows: allows) }
+    /// or not, Core ML runs on) returns before FLUX loads or free memory is read. Work cancelled while it waited (for
+    /// SAM or for FLUX's answer) throws `CancellationError` and frees nothing.
+    private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async throws
+        -> MemoryDecision {
+        if selection.kind == .select { return try await guardedClick(selection, allows: allows) }
         await segmenter.waitUntilIdle()
+        try Task.checkCancellation()
         let held = await engine.heldModel()
+        try Task.checkCancellation()
         let available = Int64(clamping: memory.availableMemory())
         let decision = MemoryGuard.decide(selection, availableBytes: available, allows: allows)
         let releaseEngine = held.map {
@@ -260,12 +264,14 @@ public actor JobRunner {
     /// A click decides on the free memory first: one that fits leaves FLUX alone and never asks it what it holds (that
     /// answer waits for a run in progress, a whole Create). Only a click that doesn't fit waits for FLUX's answer, frees
     /// its kept model and the upscaler's, and decides again. The segmenter keeps its own.
-    private func guardedClick(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async
+    private func guardedClick(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async throws
         -> MemoryDecision {
         let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
                                           allows: allows)
         guard !Self.fits(decision) else { return decision }
-        if await engine.heldModel() != nil { await engine.releaseMemory() }
+        let held = await engine.heldModel()
+        try Task.checkCancellation()
+        if held != nil { await engine.releaseMemory() }
         await upscaler.releaseMemory()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
