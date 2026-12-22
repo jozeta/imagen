@@ -207,11 +207,12 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   again when the decision doesn't reuse it (no plan, another variant or models folder) or the guard, given its bytes
   back, would make a different plan (`JobRunner.worthReleasing`). A model the job reuses as decided stays loaded. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
-  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one; Replace likewise
-  uses only the family (`photoReplaceLook`, or `drawnReplaceMatch` "same art style, line work and colours", never the
-  style's own look: the Replace spike of 2026-12-22 found "typography" or no match words made a photo-real object in a
-  cartoon, the match words made a photo's object a drawing, and a reference image of the crop copied back what was
-  brushed over). Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
+  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one; Replace keeps a
+  Photo style's look, gives an art style `drawnReplaceMatch` ("same art style, line work and colours") in place of its
+  look, and a Text style its look + `neutralReplaceMatch` when the text has quotes, else `drawnReplaceMatch` (Replace
+  spike of 2026-12-22: "typography" or no match words made a photo-real object in a cartoon, the drawn match made a
+  photo's object a drawing, the neutral match alone was too weak for a cartoon, and a reference image of the crop
+  copied back what was brushed over). Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
   in the catalog; q8/bf16 at 768 and 512 reuse their 1024 peak, a conservative unmeasured value): 768 / 1024 / 1024 /
   1536 by tier, each reference scaled to ≤ 0.5 MP (`ReferenceScaling`) by the job, which keeps its own copies. A size
   with no peak for a variant is skipped; when only that lowers the size, the guard says `.largestMeasured` and the

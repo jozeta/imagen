@@ -257,9 +257,9 @@ letter the quoted text and are made at up to 1024×1024, where the letters stay 
 ordinary words usually come out right, while short made-up words or names are more reliable in capitals
 (`"IMAGEN"` rather than `"imagen"`); make another if a letter is wrong.
 
-Edit by instruction uses the chosen style. Replace uses only whether it is a Photo style: with one the new object is
-made as a photograph, with any other it is drawn in the picture's own style (a cartoon gets a cartoon object), whatever
-that style's own look. Remove ignores the style and fills the area with the surrounding scene (photographic for a Photo
+Edit by instruction uses the chosen style. In Replace a Photo style makes the new object as a photograph in that
+style's look; any other style draws it in the picture's own style (a cartoon gets a cartoon object), not in that
+style's look; a Text style letters the words in quotes ("a sign saying \"OPEN\"") and otherwise draws like the rest. Remove ignores the style and fills the area with the surrounding scene (photographic for a Photo
 style).
 
 ## How to

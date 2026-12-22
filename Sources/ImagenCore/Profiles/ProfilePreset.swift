@@ -23,14 +23,14 @@ public enum ProfilePreset {
     /// outside the mask, where it is discarded (spike "Replace recipe").
     static let replacePlacement = "in the centre of the picture, matching the surrounding scene's light and perspective"
 
-    /// Replace takes the opened image's look, not the chosen style's words (which could say "typography" for a
-    /// cartoon): a Photo-section style keeps the new object photographic, written out as the Standard look so it doesn't
-    /// change if that look does ...
-    static let photoReplaceLook = "photograph, natural light, sharp detail"
-
-    /// ... and any other style asks for the picture's own drawing (Replace spike, 2026-12-22: without it a cartoon got a
-    /// photo-real object; on a photo these words make a drawing, so photos don't get them).
+    /// Replace with a style outside Photo asks for the picture's own drawing in place of the style's look (Replace
+    /// spike, 2026-12-22: the Text style's "typography" words, or no match words, gave a cartoon a photo-real object;
+    /// on a photo these words make a drawing, so Photo styles keep their own look) ...
     static let drawnReplaceMatch = "in the same art style, line work and colours as the rest of the picture"
+
+    /// ... and a Text style with quoted text keeps its lettering look with this match, which doesn't push a photo
+    /// toward a drawing (too weak to make a cartoon object on its own, so it goes only with lettering).
+    static let neutralReplaceMatch = "in the same style, colours and finish as the rest of the picture"
 
     /// The words that give a style its look (`Style.look`).
     static func style(for style: Style) -> String { style.look }
@@ -52,7 +52,8 @@ public enum ProfilePreset {
     /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
     /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
     /// Remove ignores the chosen style: one fill prompt for the Photo section's styles, another for the rest. Replace
-    /// likewise uses only the style's family (`photoReplaceLook` or `drawnReplaceMatch`).
+    /// keeps a Photo style's look, gives an art style `drawnReplaceMatch` instead of its look, and a Text style its look
+    /// with `neutralReplaceMatch` when the text has quotes (else `drawnReplaceMatch`).
     /// `hasReferences` (Create with reference images) adds `noLetteringWithReferences` to Comic and Manga / anime looks.
     /// Extend takes no style (the opened image carries the look) and may have no text: then it gets `extendScene`.
     public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
@@ -69,11 +70,21 @@ public enum ProfilePreset {
         case .upscale, .select: throw PromptError.empty
         case .extend: return text.isEmpty ? extendScene : "\(text), \(extendContinuity)"
         case _ where text.isEmpty: throw PromptError.empty
-        case .replace:
-            return "\(text), \(replacePlacement), \(chosen.family == .photo ? photoReplaceLook : drawnReplaceMatch)"
+        case .replace: return "\(text), \(replacePlacement), \(replaceLook(chosen, text: text))"
         case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):
             return "\(text), \(style), \(noLetteringWithReferences)"
         case .create, .instruct, .remove: return "\(text), \(style)"
+        }
+    }
+
+    /// The words after Replace's placement: a Photo style's look, a Text style's lettering look with the neutral match
+    /// when the text quotes something to letter, else the drawn match.
+    static func replaceLook(_ chosen: Style, text: String) -> String {
+        switch chosen.family {
+        case .photo: return style(for: chosen)
+        case .text where text.contains(where: { "\"“”«»„".contains($0) }):
+            return "\(style(for: chosen)), \(neutralReplaceMatch)"
+        case .art, .text: return drawnReplaceMatch
         }
     }
 

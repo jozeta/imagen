@@ -4,9 +4,9 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
-- **Replace matches the picture:** Replace no longer adds the chosen style's own words. With a Photo style the new
-  object is made as a photograph; with any other style it is drawn in the picture's own style, so a cartoon gets a
-  cartoon object. A note under the field says which, and that changing what a person holds or does is a job for Edit
+- **Replace matches the picture:** with a style outside Photo, Replace no longer adds that style's own words: the new
+  object is drawn in the picture's own style, so a cartoon gets a cartoon object. Photo styles still make a photograph
+  in their look, and Text styles letter the words in quotes. A note under the field says which, and that changing what a person holds or does is a job for Edit
   by instruction. The field's hint now reads "What goes in the brushed area".
 
 - **Stop while memory is freed:** pressing Stop while a job or a click frees other models' memory now stops it there
