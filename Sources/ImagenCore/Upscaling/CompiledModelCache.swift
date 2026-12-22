@@ -16,15 +16,19 @@ public enum CompiledModelError: Error, Equatable, Sendable {
 /// The compiled form of a verified model package (Core ML's `.mlmodelc`), kept beside it in the models folder so the
 /// system finds it at the same path next time (loading at a new path rebuilds the Neural Engine plan, seconds).
 ///
-/// `<component>/<name>.mlmodelc` is trusted only when the component is `.installed`, and its sidecar `.imagen-compiled`
-/// records the same revision and source stamps as now, the same OS build, and exactly the compiled files there are,
-/// each a regular file with its recorded stamp. Otherwise it is removed and compiled again from the verified package,
-/// copied into a temporary folder beside it, stamped, and renamed into place. A models folder that can't be written
-/// gets the compiler's own output, compiled again each time.
+/// `<component>/<name>.mlmodelc` is trusted only when the component is `.installed`, and its sidecar
+/// `.imagen-compiled-<name>` (one per package: SAM's component holds three) records the same revision and source stamps
+/// as now, the same OS build, and exactly the compiled files there are, each a regular file with its recorded stamp.
+/// Otherwise it is removed and compiled again from the verified package, copied into a temporary folder beside it,
+/// stamped, and renamed into place. A models folder that can't be written gets the compiler's own output, compiled
+/// again each time. An earlier version's single `.imagen-compiled` sidecar is
+/// deleted when found, so its package compiles once more under its own sidecar.
 public struct CompiledModelCache: Sendable {
     public typealias Compile = @Sendable (URL) async throws -> URL
 
-    static let sidecarName = ".imagen-compiled"
+    static let sidecarPrefix = ".imagen-compiled-"
+    /// The one sidecar per component an earlier version kept.
+    static let legacySidecarName = ".imagen-compiled"
     static let tempPrefix = ".imagen-compile-"
 
     private let store: ModelStore
@@ -69,7 +73,9 @@ public struct CompiledModelCache: Sendable {
     private var compiledURL: URL {
         folder.appendingPathComponent((sourceFolder as NSString).deletingPathExtension + ".mlmodelc", isDirectory: true)
     }
-    private var sidecarURL: URL { folder.appendingPathComponent(Self.sidecarName) }
+    private var sidecarURL: URL {
+        folder.appendingPathComponent(Self.sidecarPrefix + (sourceFolder as NSString).deletingPathExtension)
+    }
 
     /// The compiled model's folder: the cached one when it can be trusted, else a fresh compile, cached when the models
     /// folder can take it. An uncached compile (`isTemporary`) is the compiler's own output: the caller deletes it once
@@ -78,6 +84,7 @@ public struct CompiledModelCache: Sendable {
         guard store.state(of: component) == .installed, let source = sourceStamps(), !source.isEmpty else {
             throw CompiledModelError.sourceNotInstalled
         }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.legacySidecarName))
         let expected = Sidecar(revision: component.revision, source: source, osBuild: osBuild(), compiled: [:])
         if let cached = trustedCache(expected) { return CompiledModel(url: cached, isTemporary: false) }
 

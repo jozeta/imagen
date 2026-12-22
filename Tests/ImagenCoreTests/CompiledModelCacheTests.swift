@@ -28,7 +28,7 @@ final class CompiledModelCacheTests: XCTestCase {
 
     var folder: URL { store.directory(for: fixture.component) }
     var compiled: URL { folder.appendingPathComponent("m.mlmodelc") }
-    var sidecar: URL { folder.appendingPathComponent(".imagen-compiled") }
+    var sidecar: URL { folder.appendingPathComponent(".imagen-compiled-m") }
 
     /// A stand-in for `MLModel.compileModel(at:)`: writes a small compiled folder in a temp folder of its own.
     func cache(during: ((URL) throws -> Void)? = nil) -> CompiledModelCache {

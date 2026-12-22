@@ -141,7 +141,8 @@ final class UpscaleGPUTests: XCTestCase {
         XCTAssertEqual(compiles.value, 1)
         let component = try XCTUnwrap(catalog.components.first { $0.role == .upscaler })
         let folder = root.appendingPathComponent(component.installPath)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(".imagen-compiled").path))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: folder.appendingPathComponent(".imagen-compiled-RealESRGAN-x4plus").path))
 
         let first = Clock()
         let again = try await upscale(image, .x2, with: runner(CoreMLUpscaleEngine(catalog: catalog, compile: compile,
