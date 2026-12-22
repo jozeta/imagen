@@ -175,5 +175,5 @@ again, so someone with write access to the models folder could replace a file wi
 date back. Such an attacker could change the app itself as well. The FLUX package picks the files it loads by what a model
 folder holds (it merges every weights file of the model's name, prefers some names over the checked file, and loads a
 `mlx-prequantized/` export or a `vae/` subfolder in place of the checked weights), so imagen refuses a model whose
-folder holds anything the catalog doesn't list, other than its own `.imagen-*` markers and partial downloads, and
+folder holds anything the catalog doesn't list, other than its own two marker files and partial downloads, and
 names the entry to remove.

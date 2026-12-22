@@ -52,6 +52,16 @@ final class PipelineHostExportTests: XCTestCase {
         }
     }
 
+    /// Only imagen's exact marker names are its own: any other `.imagen-` name, a weights file or a link, counts.
+    func testAnotherImagenPrefixedNameIsRefused() async throws {
+        for kind in [Kind.file, .link] {
+            let models = try EngineTestModels(self)
+            let name = ".imagen-x-00001-of-00001.safetensors"
+            try plant(name, kind, in: models, role: .textEncoder)
+            await assertRefused(models, entry: name, "\(kind)")
+        }
+    }
+
     /// Anything nested inside an unlisted folder is reported by the folder.
     func testANestedUnlistedFileIsReportedByItsFolder() async throws {
         let models = try EngineTestModels(self)
@@ -59,12 +69,11 @@ final class PipelineHostExportTests: XCTestCase {
         await assertRefused(models, entry: "sub", "nested")
     }
 
-    /// imagen's own files (the verified marker, which the fixture writes, other `.imagen-*` entries and a partial
-    /// download of a listed file) don't count.
+    /// imagen's own files (the verified marker, which the fixture writes, and a partial download of a listed file)
+    /// don't count.
     func testImagensOwnFilesAreAllowed() async throws {
         let models = try EngineTestModels(self)
         try plant("weights.bin" + ModelStore.partialSuffix, .file, in: models, role: .transformer)
-        try plant(".imagen-unpack-x", .folder, in: models, role: .textEncoder)
         let factory = FakeFactory()
         let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
         _ = try await host.run(models.request(.text), progress: { _ in })

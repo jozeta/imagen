@@ -151,8 +151,12 @@ actor PipelineHost {
     /// Checks every file of the variant is installed before the package is touched, so it never downloads:
     /// `ModelStore.isInstalled` holds only while each file's size and modification date still match the stamp written
     /// when its SHA-256 last matched (at download, or by `ModelCheck`). The hash itself isn't recomputed here.
+    /// imagen's own files at the top of a FLUX model folder: the verified and failed markers (the unpack and compile
+    /// entries belong to the Core ML models only).
+    static let ownNames: Set<String> = [ModelStore.markerName, ModelStore.failedName]
+
     /// The first entry of a model folder that isn't the catalog's (a listed file or a folder on its path) or imagen's
-    /// own (`.imagen-*` markers, a listed file's partial download), as a path relative to the folder; nil when none.
+    /// own (`ownNames`, a listed file's partial download), as a path relative to the folder; nil when none.
     /// The package picks files by what a folder holds, not by imagen's list: it merges every `flux-2-klein*` weights
     /// file, prefers a `model.safetensors` or `diffusion_pytorch_model.safetensors`, loads a `mlx-prequantized/` export
     /// in place of the weights and a `vae/` subfolder in place of the VAE. Links aren't followed; an unreadable folder
@@ -174,7 +178,7 @@ actor PipelineHost {
             }
             for name in names.sorted() {
                 let path = relative.isEmpty ? name : relative + "/" + name
-                if relative.isEmpty, name.hasPrefix(".imagen-") { continue }
+                if relative.isEmpty, Self.ownNames.contains(name) { continue }
                 guard allowed.contains(path) else { return path }
                 var info = stat()
                 guard lstat(directory.appendingPathComponent(path).path, &info) == 0 else { return path }
