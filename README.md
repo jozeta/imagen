@@ -113,15 +113,17 @@ scale. The 4-bit model downloads the full-precision weights and is made smaller 
 download with the Qwen3-8B text encoder (8-bit); the full-precision weights are made 8-bit when it loads. Hugging Face
 gives it only to a signed-in account that accepted its terms, so it is never the recommended model and shows "Needs
 account" in Settings → Models (see [How to](#how-to): use a model that needs a Hugging Face account). Its recommended
-memory is that of the smallest tier whose memory holds a full-size image from it with room to spare: 48 GB with
-today's estimate. On a Mac with less, it shows "Needs more memory" (it can still be downloaded, after a warning).
+memory is 48 GB: the smallest tier whose memory holds a full-size image from it with the memory guard's headroom and
+the largest run-to-run difference we measured (2.6 GB) to spare. Its measured memory use is about 21 GB at
+1024 × 1024, 32 GB at 1536 and 44 GB at 2048. On a Mac with less, it shows "Needs more memory" (it can still be
+downloaded, after a warning).
 
-Once installed, it is used instead of 4B on a tier it's recommended for and up, at the same image sizes as the table
-above, but only at the full image size: when it doesn't fit in free memory at that size, the image is made with an
+Once installed, it is used instead of 4B from 48 GB up, at the same image sizes as the table above, but only at the full image size: when it doesn't fit in free memory at that size, the image is made with an
 installed 4B model at the full size instead, never a smaller 9B image. With only 9B installed, it is made smaller to
-fit, as with any model. On smaller Macs 9B is only a last resort. Its memory use is an estimate for now ("Memory use
-estimated" in Settings → Models), set on the safe side, so until its real peaks are measured 4B will often be used
-instead.
+fit, as with any model. On smaller Macs 9B is only a last resort, after the 4B models. ✨ Improve prompt uses 9B's
+text encoder only when Generate Image would use 9B at that moment, so the model that rewrites your description is
+the one that makes the image. It takes longer than 4B: about 30 s for
+a 1024 image, 70 s at 1536 and 2.5 minutes at 2048 on an M5 Pro; Edit by instruction at 2048 takes about 7 minutes.
 
 Upscale uses its own small model, Real-ESRGAN x4plus (BSD-3-Clause, © 2021 Xintao Wang), converted for Core ML. It
 is the same on every Mac, runs on the Neural Engine (or the CPU if the Neural Engine can't run it), and is listed in
@@ -200,8 +202,8 @@ Settings (Command-comma) has two tabs.
 |---|---|---|
 | This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
-| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction, Extend, Upscale for the upscaler, or Click to select for SAM), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for ("Memory use estimated" under it while a model's memory use is an estimate, as for
-FLUX.2 Klein 9B), and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction, Extend, Upscale for the upscaler, or Click to select for SAM), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for ("Memory use estimated" under it while a model's memory use is an estimate rather than
+measured), and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
 
@@ -427,8 +429,9 @@ BSD-3-Clause; SAM 2.1 Tiny: Apache-2.0). imagen is meant for **non-commercial us
   which stays as it was.
 - Optional Hugging Face account (Settings → General): with your own token, kept in the Keychain, imagen can download
   models marked "Needs account" once you've accepted their terms on Hugging Face.
-- FLUX.2 Klein 9B, an optional larger model under the FLUX Non-Commercial licence, for Macs with 48 GB or more (an
-  estimate until measured); it needs a Hugging Face account and, once installed, is used instead of 4B at full size.
+- FLUX.2 Klein 9B, an optional larger model under the FLUX Non-Commercial licence, for Macs with 48 GB or more; it
+  needs a Hugging Face account and, once installed, is used instead of 4B at full
+  size.
 - Use your own images: up to three numbered reference images in Generate Image ("the woman from image 1 as a manga
   character"), kept with the history item for **Use again**.
 - ✨ Improve prompt (Command-I) rewrites a short description for the chosen style, streaming in; Esc or Command-Z

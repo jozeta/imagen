@@ -40,7 +40,8 @@ public enum MemoryGuard {
     /// is at most `availableBytes`. A size without a measured peak, or one the work can't use (`allows`, e.g. an
     /// Extend layout that would be too thin there), counts as not fitting.
     ///
-    /// `selection.fullSizeOnly` variants (Klein 9B) are tried first at the full size only; when none fits there, the
+    /// `selection.fullSizeOnly` variants (Klein 9B) are tried first at the full size only (for ✨ Improve: only when
+    /// Generate Image at the tier's full size fits too, `fullSizeKind`/`fullSizeSide`); when none fits there, the
     /// other candidates are judged as usual, from their own full size. When no other candidate is left, they step down
     /// like any other.
     public static func decide(_ selection: Selection, availableBytes: Int64, headroomBytes: Int64 = defaultHeadroomBytes,
@@ -51,7 +52,8 @@ public enum MemoryGuard {
             if allows(selection.maxSide) {
                 for variant in candidates where selection.fullSizeOnly.contains(variant.id) {
                     guard let peak = variant.peak(kind: selection.kind, side: selection.maxSide),
-                          peak + headroomBytes <= availableBytes else { continue }
+                          let fullPeak = variant.peak(kind: selection.fullSizeKind, side: selection.fullSizeSide),
+                          max(peak, fullPeak) + headroomBytes <= availableBytes else { continue }
                     return .load(LoadPlan(variant: variant, side: selection.maxSide))
                 }
             }

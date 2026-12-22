@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import XCTest
 @testable import ImagenCore
@@ -157,6 +158,24 @@ extension JobRunnerTests {
         XCTAssertFalse(recorder.events.contains { if case .steppedDown = $0 { return true } else { return false } })
         let releases = await engine.releases
         XCTAssertEqual(releases, 0, "nothing left to release")
+    }
+
+    /// Improve is judged against the work Generate Image will run: with references, reference work at 1024 on Large
+    /// (9B ≈ 18.6 GiB with headroom) instead of a 1536 image (≈ 38.2 GiB). In 30 GiB free, 9B rewrites the prompt only
+    /// when references come with it.
+    func testImproveWithReferencesFollowsGenerateWithReferences() async throws {
+        let fixture = try nineBFixture()
+        let twoReferences = Array(repeating: Self.solid(64, 64, red: 0, green: 0, blue: 1), count: 2)
+        for (references, expected) in [([CGImage](), Self.fourB), (twoReferences, Self.nineB)] {
+            let memory = ResidentMemory(physicalMemory: 48 * Self.gib, free: 30 * Self.gib, resident: 0)
+            let engine = FakeEngine(memory: memory)
+            let (runner, _) = makeRunner(fixture, engine: engine, probe: memory)
+
+            _ = try await runner.runner.improve(prompt: "a black dog", style: .standard, references: references) { _ in true }
+
+            let sent = await engine.improveRequests
+            XCTAssertEqual(sent.map(\.variant.id), [expected], "\(references.count) references")
+        }
     }
 
     /// Nothing held: nothing to free, whatever the decision.

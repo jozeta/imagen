@@ -6,8 +6,9 @@
 /// 1024²: side 0 on every tier.
 ///
 /// Every other FLUX variant in the catalog (FLUX.2 Klein 9B) is a larger model outside the ladder: it needs a Hugging
-/// Face account, so no tier recommends it, but a tier that lists it (`largerModelIDs`) prefers it over 4B once it is
-/// installed. A tier lists it when that tier's memory covers its full-size Generate Image peak (`recommendedTier(for:)`).
+/// Face account, so no tier recommends it as the download, but a tier that lists it (`largerModelIDs`) prefers it over
+/// 4B once it is installed. A tier lists it from the memory it is meant for (`recommendedTier(for:)`): every kind of
+/// work fits at that tier's full size with the guard's headroom and `spreadMarginBytes` to spare.
 public enum WorkSizes {
     /// Variant IDs, smallest → largest.
     public static let variantLadder = [q4ID, q8ID, bf16ID]
@@ -47,16 +48,29 @@ public enum WorkSizes {
         MemoryTier.allCases.sorted().first { preferredVariantID(tier: $0) == id }
     }
 
-    /// The memory a variant is meant for: a ladder variant's tier, or for a larger model the smallest tier whose memory
-    /// covers its Generate Image peak at that tier's full size plus the memory guard's headroom. Nil when no tier does
-    /// (or the peak is missing).
+    /// The largest run-to-run spread seen between two measurements of the same cell: FLUX.2 Klein 9B's create at 2048
+    /// peaked at 41,294,613,408 and then 43,902,290,800 bytes (docs/superpowers/specs/2026-12-22-klein-9b.md). The memory
+    /// a larger model is recommended for keeps this much to spare beyond its peak and the guard's headroom.
+    public static let spreadMarginBytes: Int64 = 2_607_677_392
+
+    /// The memory a variant is meant for (Settings → Models, the "needs more memory" warning) and the smallest tier that
+    /// lists it: a ladder variant's tier, or for a larger model the smallest tier on which every kind of work it has
+    /// peaks for fits at that tier's full size (its largest measured size up to it) with the memory guard's headroom and
+    /// `spreadMarginBytes` to spare. So where it is listed, it isn't preferred for one kind and passed over for the
+    /// next. Nil when no tier does (or it has no peaks).
     public static func recommendedTier(for variant: ModelVariant) -> MemoryTier? {
         if variantLadder.contains(variant.id) { return recommendedTier(forVariantID: variant.id) }
+        let kinds = Set(variant.peaks.map(\.kind))
+        guard !kinds.isEmpty else { return nil }
         return MemoryTier.allCases.sorted().first { tier in
-            guard let gigabytes = tier.minimumMemoryGB,
-                  let side = maxSide(tier: tier, kind: .create, style: .standard),
-                  let peak = variant.peak(kind: .create, side: side) else { return false }
-            return peak + MemoryGuard.defaultHeadroomBytes <= Int64(gigabytes) << 30
+            guard let gigabytes = tier.minimumMemoryGB else { return false }
+            let budget = (Int64(gigabytes) << 30) - MemoryGuard.defaultHeadroomBytes - spreadMarginBytes
+            return kinds.allSatisfy { kind in
+                guard let side = maxSide(tier: tier, kind: kind, style: .standard),
+                      let peak = variant.peaks.filter({ $0.kind == kind && $0.side <= side }).max(by: { $0.side < $1.side })
+                else { return false }
+                return peak.bytes <= budget
+            }
         }
     }
 
@@ -86,14 +100,21 @@ public struct Selection: Equatable, Sendable {
     /// Variant IDs used only at `maxSide` while another candidate follows (Klein 9B on a tier that lists it): never a
     /// smaller 9B image where 4B would make a full-size one.
     public let fullSizeOnly: [String]
+    /// The work a `fullSizeOnly` variant must also fit, at its full size, to be used: the selection's own, except for
+    /// ✨ Improve, which follows Generate Image at the tier's full size (the encoder that rewrites the prompt is then the
+    /// one that makes the image).
+    public let fullSizeKind: WorkKind
+    public let fullSizeSide: Int
 
     public init(preferred: ModelVariant, fallbacks: [ModelVariant], kind: WorkKind, maxSide: Int,
-                fullSizeOnly: [String] = []) {
+                fullSizeOnly: [String] = [], fullSize: (kind: WorkKind, side: Int)? = nil) {
         self.preferred = preferred
         self.fallbacks = fallbacks
         self.kind = kind
         self.maxSide = maxSide
         self.fullSizeOnly = fullSizeOnly
+        fullSizeKind = fullSize?.kind ?? kind
+        fullSizeSide = fullSize?.side ?? maxSide
     }
 }
 
@@ -117,8 +138,12 @@ public enum ModelSelector {
     ///
     /// A task of another engine than FLUX (Upscale) has no ladder: `otherEngine` picks among the catalog's variants of
     /// that engine.
-    public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, tier: MemoryTier,
-                              catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
+    ///
+    /// For ✨ Improve (`kind: .improve`), `improving` is the work Generate Image will run with the rewritten text:
+    /// `.create`, or `.reference` when reference images come with it. A full-size-only model is used for Improve only
+    /// when that work fits at the tier's full size too, so the encoder that rewrites is the one that makes the image.
+    public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, improving: WorkKind = .create,
+                              tier: MemoryTier, catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
         guard task.engine == .flux2 else {
             return try otherEngine(task: task, kind: kind, maxSide: WorkSizes.maxSide(tier: tier, kind: kind, style: style),
@@ -140,8 +165,10 @@ public enum ModelSelector {
             .compactMap(doesTask)
         let usable = (listed + ladder + larger).filter { installed.contains($0.id) }
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
+        let imageSide = WorkSizes.maxSide(tier: tier, kind: improving, style: style)
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide,
-                         fullSizeOnly: listed.map(\.id).filter(installed.contains))
+                         fullSizeOnly: listed.map(\.id).filter(installed.contains),
+                         fullSize: kind == .improve ? imageSide.map { (improving, $0) } : nil)
     }
 
     /// The catalog's variants of the task's engine that do it, in catalog order (installed ones only when `installed`
