@@ -98,7 +98,16 @@ actor ZImageHost {
                 throw ZImageEngineError.unexpectedFile(variantID: variant.id, name: name)
             }
         }
-        return ZImageFolders(snapshot: store.directory(for: component))
+        return ZImageFolders(snapshot: store.directory(for: component), transformerBits: Self.bits(variant.quantization))
+    }
+
+    /// How a variant's quantization loads the bf16 transformer: 4 or 8 bits, or nil to keep it at bf16.
+    static func bits(_ quantization: Quantization) -> Int? {
+        switch quantization {
+        case .q4: return 4
+        case .q8: return 8
+        case .bf16, .fp16: return nil
+        }
     }
 
     /// An AppleDouble `._*.safetensors` anywhere under `directory` (its path from there): the shared check lets `._*`

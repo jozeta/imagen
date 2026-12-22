@@ -6,6 +6,8 @@ import XCTest
 /// from the FLUX ladder or the upscalers; its Settings row, banner copy and disk need.
 final class SelectSelectionTests: XCTestCase {
     let sam = "sam2-1-tiny"
+    /// The best segmenter: the one used when installed, and the one offered when none is.
+    let best = "sam2-1-large"
     let upscaler = "realesrgan-x4plus"
     let catalog = ModelCatalog.bundled
     let fluxIDs: Set<String> = ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"]
@@ -25,10 +27,15 @@ final class SelectSelectionTests: XCTestCase {
 
     func testSelectPicksSAMOnEverySupportedTier() throws {
         for tier in supported {
-            for installed in [nil, [sam], fluxIDs.union([sam, upscaler])] as [Set<String>?] {
+            // Installed: the best one, the others as fallbacks; none given (what to recommend): the best of all.
+            // Each case: what is installed → the order the selection tries (preferred first).
+            let cases: [(installed: Set<String>?, order: [String])] = [
+                (nil, [best, "sam2-1-baseplus", sam]), ([sam], [sam]), (fluxIDs.union([sam, upscaler]), [sam]),
+                ([sam, best], [best, sam]),
+            ]
+            for (installed, order) in cases {
                 let selection = try select(tier, installed: installed)
-                XCTAssertEqual(selection.preferred.id, sam, "\(tier)")
-                XCTAssertEqual(selection.fallbacks, [])
+                XCTAssertEqual([selection.preferred.id] + selection.fallbacks.map(\.id), order, "\(tier)")
                 XCTAssertEqual(selection.kind, .select)
                 XCTAssertEqual(selection.maxSide, 0)
             }
@@ -71,10 +78,11 @@ final class SelectSelectionTests: XCTestCase {
 
     func testAvailability() throws {
         let model = try XCTUnwrap(catalog.variant(id: sam))
+        let offered = try XCTUnwrap(catalog.variant(id: best))
         for tier in supported {
             XCTAssertEqual(FeatureAvailability.of(.select, tier: tier, installed: [sam], catalog: catalog), .available(model))
             XCTAssertEqual(FeatureAvailability.of(.select, tier: tier, installed: fluxIDs, catalog: catalog),
-                           .unavailable(.noModel(recommended: model)))
+                           .unavailable(.noModel(recommended: offered)))
         }
         XCTAssertEqual(FeatureAvailability.of(.select, tier: .unsupported, installed: [sam], catalog: catalog),
                        .unavailable(.unsupportedMac))
@@ -96,17 +104,19 @@ final class SelectSelectionTests: XCTestCase {
         for (memory, tier) in [(16, MemoryTier.small), (36, .medium), (64, .xlarge)] {
             let rows = ModelTable.rows(catalog: catalog, store: store, physicalMemory: UInt64(memory) << 30, tier: tier,
                                        downloads: [:])
-            let row = try XCTUnwrap(rows.last)
-            XCTAssertEqual(row.id, sam, "listed last")
-            XCTAssertEqual(row.features, [.select])
-            XCTAssertEqual(row.featuresText, "Click to select")
-            XCTAssertEqual(row.usedFor, "Editing images")
-            XCTAssertEqual(row.sizeText, "80 MB")
-            XCTAssertEqual(row.recommendedTier, .small)
-            XCTAssertEqual(row.recommendedMemoryText, "16 GB")
-            XCTAssertNil(row.memoryNote, "measured")
-            XCTAssertEqual(row.badges, [.recommended], "\(tier)")
-            XCTAssertEqual(row.action, .download(bytes: 79_644_968))
+            let segmenters = rows.filter { $0.features == [.select] }
+            XCTAssertEqual(segmenters.map(\.id), [sam, "sam2-1-baseplus", best], "listed last, smallest first")
+            XCTAssertEqual(rows.suffix(3).map(\.id), segmenters.map(\.id))
+            for row in segmenters {
+                XCTAssertEqual(row.featuresText, "Click to select")
+                XCTAssertEqual(row.usedFor, "Editing images")
+                XCTAssertEqual(row.recommendedTier, .small)
+                XCTAssertEqual(row.recommendedMemoryText, "16 GB")
+                XCTAssertNil(row.memoryNote, "measured")
+                XCTAssertEqual(row.badges, row.id == best ? [.recommended] : [], "\(tier) \(row.id)")
+            }
+            XCTAssertEqual(segmenters.map(\.sizeText), ["80 MB", "166 MB", "457 MB"])
+            XCTAssertEqual(segmenters.first?.action, .download(bytes: 79_644_968))
         }
     }
 

@@ -3,9 +3,11 @@ import Foundation
 import ImagenCore
 
 /// Where an installed Z-Image model's files are: one Hugging Face snapshot (`transformer/`, `text_encoder/`, `vae/`,
-/// `tokenizer/`, `scheduler/`), checked by `ZImageHost` before a driver ever sees it.
+/// `tokenizer/`, `scheduler/`), checked by `ZImageHost` before a driver ever sees it, and how to load its transformer.
 struct ZImageFolders: Equatable, Sendable {
     var snapshot: URL
+    /// The bf16 transformer quantized to this many bits at load (the variant's `q4`/`q8`), or nil to keep it at bf16.
+    var transformerBits: Int?
 }
 
 /// One text-to-image run, as the host passes it to a driver.
@@ -19,7 +21,7 @@ struct ZImageGeneration: Equatable, Sendable {
 
 /// One loaded Z-Image model. `ZImageHost` calls it one run at a time; `ZImagePackageDriver` is the only real one.
 protocol ZImageDriving: AnyObject, Sendable {
-    /// Loads the model from the folders (the transformer quantized to 4-bit). Throws, leaving nothing worth keeping.
+    /// Loads the model from the folders (the transformer at `transformerBits`). Throws, leaving nothing worth keeping.
     func load(_ folders: ZImageFolders) async throws
     /// Text to image. `onStep(step, total)` after each step; a cancelled Task stops between steps and throws
     /// `CancellationError`.

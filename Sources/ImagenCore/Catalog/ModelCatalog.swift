@@ -78,7 +78,7 @@ public enum ModelEngine: String, Codable, Sendable {
     var quantizations: Set<Quantization> {
         switch self {
         case .flux2: return [.q4, .q8, .bf16]
-        case .zImage: return [.q4]
+        case .zImage: return [.q4, .q8, .bf16]
         case .coreMLUpscaler, .coreMLSegmenter: return [.fp16]
         }
     }
@@ -126,12 +126,14 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
     public var provisionalPeaks: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
     /// The catalog's `adult`: the model runs Adult styles only (Z-Image), never others. Read `isAdult`.
     public var adult: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
+    /// Good / Better / Best next to the models that do the same job; the app prefers the best that fits.
+    public var quality: ModelQuality? = nil // swiftlint:disable:this implicit_optional_initialization
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, quantization, licence, licenceURL, componentIDs, peaks, defaultSteps, tasks, needsAccount
         case engine, copyright
         case declaredFamily = "family"
-        case provisionalPeaks, adult
+        case provisionalPeaks, adult, quality
     }
 
     /// The FLUX.2 model this variant runs (FLUX variants only).
@@ -175,6 +177,7 @@ extension ModelVariant {
         declaredFamily = try values.decodeIfPresent(ModelFamily.self, forKey: .declaredFamily)
         provisionalPeaks = try values.decodeIfPresent(Bool.self, forKey: .provisionalPeaks)
         adult = try values.decodeIfPresent(Bool.self, forKey: .adult)
+        quality = try values.decodeIfPresent(ModelQuality.self, forKey: .quality)
     }
 }
 

@@ -122,9 +122,11 @@ final class ModelTableTests: XCTestCase {
     func testBundledModelSizes() {
         let rows = ModelTable.rows(catalog: .bundled, store: ModelStore(root: URL(fileURLWithPath: "/nonexistent-imagen")),
                                    physicalMemory: 36 * gib, tier: .medium, downloads: [:])
-        XCTAssertEqual(rows.map(\.sizeText), ["10.2 GB", "8.3 GB", "12.2 GB", "27.0 GB", "31 MB", "80 MB"])
+        XCTAssertEqual(rows.map(\.sizeText), ["10.2 GB", "8.3 GB", "12.2 GB", "27.0 GB", "31 MB", "80 MB",
+                                                "166 MB", "457 MB"])
         XCTAssertEqual(rows.map(\.variant.displayName),
                        ["FLUX.2 Klein 4B (4-bit)", "FLUX.2 Klein 4B (8-bit)", "FLUX.2 Klein 4B (bf16)",
-                        "FLUX.2 Klein 9B", "Real-ESRGAN x4plus", "SAM 2.1 Tiny"])
+                        "FLUX.2 Klein 9B", "Real-ESRGAN x4plus", "SAM 2.1 Tiny", "SAM 2.1 Base+",
+                        "SAM 2.1 Large"])
     }
 }

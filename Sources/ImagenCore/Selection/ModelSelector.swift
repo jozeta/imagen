@@ -161,8 +161,7 @@ public enum ModelSelector {
                               tier: MemoryTier, catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
         guard task.engine == .flux2 else {
-            return try otherEngine(task: task, kind: kind, maxSide: WorkSizes.maxSide(tier: tier, kind: kind, style: style),
-                                   catalog: catalog, installed: installed)
+            return try otherEngine(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed)
         }
         // Upscale and Select (above) ignore the style; every FLUX task with an Adult style goes to Z-Image or nowhere.
         if style.isAdult { return try adult(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed) }
@@ -195,7 +194,7 @@ public enum ModelSelector {
         guard let maxSide = WorkSizes.adultSide(tier: tier) else { throw SelectionError.unsupportedMac }
         let candidates = catalog.variants.filter(\.isAdult)
         guard !candidates.isEmpty else { throw SelectionError.featureUnavailable(task) }
-        let usable = installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates
+        let usable = byQuality(installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates, tier: tier)
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
         if let needed = WorkSizes.recommendedTier(for: preferred), needed > tier {
             throw SelectionError.needsMoreMemory(needed)
@@ -203,15 +202,32 @@ public enum ModelSelector {
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
     }
 
-    /// The catalog's variants of the task's engine that do it, in catalog order (installed ones only when `installed`
-    /// is given), on any supported tier: the first preferred, the rest fallbacks.
-    private static func otherEngine(task: ImageTask, kind: WorkKind, maxSide: Int?, catalog: ModelCatalog,
+    /// The catalog's variants of the task's engine that do it (installed ones only when `installed` is given), on any
+    /// supported tier, in `byQuality` order: the first preferred, the rest fallbacks.
+    private static func otherEngine(task: ImageTask, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
                                     installed: Set<String>?) throws -> Selection {
-        guard let maxSide else { throw SelectionError.unsupportedMac }
+        guard let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: .standard) else { throw SelectionError.unsupportedMac }
         let candidates = catalog.variants.filter { $0.engine == task.engine && $0.tasks.contains(task) }
         guard !candidates.isEmpty else { throw SelectionError.featureUnavailable(task) }
-        let usable = installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates
+        let usable = byQuality(installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates, tier: tier)
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
+    }
+
+    /// Models of one kind in the order to try them: those meant for this tier or less, best first; then those meant
+    /// for more memory, the smallest first. Ties keep the catalog's order.
+    static func byQuality(_ variants: [ModelVariant], tier: MemoryTier) -> [ModelVariant] {
+        let needs = { (variant: ModelVariant) in WorkSizes.recommendedTier(for: variant) ?? .small }
+        let fits = variants.filter { needs($0) <= tier }
+        let larger = variants.filter { needs($0) > tier }
+        return stableSorted(fits) { ($0.quality ?? .good) > ($1.quality ?? .good) }
+            + stableSorted(larger) { needs($0) < needs($1) }
+    }
+
+    private static func stableSorted(_ variants: [ModelVariant],
+                                     by before: (ModelVariant, ModelVariant) -> Bool) -> [ModelVariant] {
+        variants.enumerated().sorted { left, right in
+            before(left.element, right.element) || !before(right.element, left.element) && left.offset < right.offset
+        }.map(\.element)
     }
 }

@@ -268,6 +268,14 @@ private struct ModelRowView: View {
             Text(row.variant.displayName)
                 .font(LadaGlass.Typography.body)
                 .foregroundStyle(LadaGlass.Colors.text)
+            if let quality = row.variant.quality {
+                // Good / Better / Best next to the models that do the same job.
+                Text(String(repeating: "★", count: quality.stars) + String(repeating: "☆", count: 3 - quality.stars)
+                     + " " + quality.displayName)
+                    .font(LadaGlass.Typography.label)
+                    .foregroundStyle(LadaGlass.Colors.muted)
+                    .accessibilityLabel("Quality: \(quality.displayName)")
+            }
             if !row.badges.isEmpty {
                 HStack(spacing: LadaGlass.Spacing.xxs) {
                     ForEach(row.badges, id: \.self) { badge in

@@ -26,13 +26,31 @@ final class SelectGPUTests: XCTestCase {
         try XCTSkipUnless(environment["IMAGEN_MLX_TESTS"] == "1", "GPU tests are opt-in: set IMAGEN_MLX_TESTS=1")
         let installed = environment["IMAGEN_MODELS_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? ModelStore.defaultRoot
-        variant = try XCTUnwrap(catalog.variant(id: "sam2-1-tiny"))
-        try XCTSkipUnless(ModelStore(root: installed).isInstalled(variant, in: catalog),
-                          "SAM isn't installed in \(installed.path)")
+        // IMAGEN_SELECT_VARIANT measures another SAM (scripts: Base+, Large); Tiny by default.
+        variant = try XCTUnwrap(catalog.variant(id: environment["IMAGEN_SELECT_VARIANT"] ?? "sam2-1-tiny"))
+        let store = ModelStore(root: installed)
+        if environment["IMAGEN_MODELS_ROOT"] != nil, !store.isInstalled(variant, in: catalog),
+           store.isPresent(variant, in: catalog) {
+            // A scratch folder with the files in place: hash and stamp them as the app does (never the real folder).
+            let checked = try runCheck(store.uncheckedComponents(of: variant, in: catalog), in: store)
+            XCTAssertTrue(checked, "\(variant.id)'s files don't match the catalog")
+        }
+        try XCTSkipUnless(store.isInstalled(variant, in: catalog), "\(variant.id) isn't installed in \(installed.path)")
         root = FileManager.default.temporaryDirectory.appendingPathComponent("imagen-select-gpu-\(UUID().uuidString)")
         let component = try XCTUnwrap(catalog.components(of: variant).first { $0.role == .segmenter })
         try ModelRootLink.link(installed.appendingPathComponent(component.installPath),
                                into: root.appendingPathComponent(component.installPath))
+    }
+
+    private func runCheck(_ components: [ModelComponent], in store: ModelStore) throws -> Bool {
+        let done = expectation(description: "checked")
+        let result = LockedBox(false)
+        Task {
+            result.value = (try? await ModelCheck.run(components, in: store) { _ in }) ?? false
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 600)
+        return result.value
     }
 
     override func tearDownWithError() throws {
@@ -197,5 +215,16 @@ final class SelectGPUTests: XCTestCase {
     private func keep(_ image: CGImage, _ mask: [UInt8], _ name: String) throws {
         guard let folder = environment["IMAGEN_CHECK_OUTPUT"] else { return }
         try Shapes.overlay(image, mask).write(to: URL(fileURLWithPath: folder).appendingPathComponent("s-\(name).png"))
+    }
+}
+
+/// A value set by a task and read after waiting for it.
+private final class LockedBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }

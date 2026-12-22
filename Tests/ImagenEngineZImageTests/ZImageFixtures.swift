@@ -14,7 +14,7 @@ struct ZImageTestModels {
     /// The component's folder: what the driver loads.
     var snapshot: URL { store.directory(for: component) }
 
-    init(_ test: XCTestCase, installed: Bool = true) throws {
+    init(_ test: XCTestCase, installed: Bool = true, quantization: Quantization = .q4) throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("imagen-zimage-tests-\(UUID().uuidString)", isDirectory: true)
         test.addTeardownBlock { try? FileManager.default.removeItem(at: root) }
@@ -25,7 +25,7 @@ struct ZImageTestModels {
         component = ModelComponent(id: "zimage", role: .transformer, repo: "test/zimage",
                                    revision: String(repeating: "b", count: 40), installPath: "test/zimage", files: files)
         let licence = try XCTUnwrap(URL(string: "https://example.invalid/licence"))
-        variant = ModelVariant(id: "zimage-test", displayName: "Z-Image test", quantization: .q4, licence: "Apache-2.0",
+        variant = ModelVariant(id: "zimage-test", displayName: "Z-Image test", quantization: quantization, licence: "Apache-2.0",
                                licenceURL: licence, componentIDs: [component.id],
                                peaks: [PeakMemory(kind: .create, side: 1024, bytes: 1)], defaultSteps: 8, tasks: [.create],
                                engine: .zImage, adult: true)
@@ -79,6 +79,7 @@ final class FakeZImageDriver: ZImageDriving, @unchecked Sendable { // guarded by
     private let cancelAtStep: Int?
     private let failLoad: Bool
     private var loaded: [URL] = []
+    private var bits: [Int?] = []
     private var recorded: [String] = []
     private var unloadCount = 0
     private var steps = 0
@@ -89,13 +90,18 @@ final class FakeZImageDriver: ZImageDriving, @unchecked Sendable { // guarded by
     }
 
     var loads: [URL] { lock.withLock { loaded } }
+    /// Each load's `transformerBits`.
+    var loadBits: [Int?] { lock.withLock { bits } }
     var calls: [String] { lock.withLock { recorded } }
     var unloads: Int { lock.withLock { unloadCount } }
     var stepsRun: Int { lock.withLock { steps } }
     var residentBytes: Int64 { 1234 }
 
     func load(_ folders: ZImageFolders) async throws {
-        lock.withLock { loaded.append(folders.snapshot.standardizedFileURL) }
+        lock.withLock {
+            loaded.append(folders.snapshot.standardizedFileURL)
+            bits.append(folders.transformerBits)
+        }
         if failLoad { throw FakeZImageError.loadFailed }
     }
 

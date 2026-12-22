@@ -24,6 +24,17 @@ final class ZImageHostTests: XCTestCase {
         XCTAssertEqual(seen.all.count, 8)
     }
 
+    /// The variant's quantization says how the bf16 transformer is loaded: 4-bit, 8-bit, or left at bf16.
+    func testLoadsTheTransformerAtTheVariantsPrecision() async throws {
+        for (quantization, bits) in [(Quantization.q4, 4), (.q8, 8), (.bf16, nil)] as [(Quantization, Int?)] {
+            let models = try ZImageTestModels(self, quantization: quantization)
+            let factory = FakeZImageFactory()
+            let host = ZImageHost(catalog: models.catalog, factory: factory.make)
+            _ = try await host.run(models.request(), progress: { _ in })
+            XCTAssertEqual(try XCTUnwrap(factory.made.first).loadBits, [bits], "\(quantization)")
+        }
+    }
+
     func testRefusesImageInput() async throws {
         let models = try ZImageTestModels(self)
         let factory = FakeZImageFactory()

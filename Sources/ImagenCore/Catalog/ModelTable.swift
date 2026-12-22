@@ -52,6 +52,9 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     public var usedFor: String { ModelTable.usedFor(features) }
 
     /// "Generate Image, Replace, Remove, Edit by instruction".
+    /// "Good", "Better" or "Best" next to the models that do the same job.
+    public var qualityText: String? { variant.quality?.displayName }
+
     public var featuresText: String { features.map(\.displayName).joined(separator: ", ") }
 
     /// "8.3 GB" (decimal, as Finder counts).
@@ -97,7 +100,13 @@ public enum ModelTable {
             let isFlux = variant.engine == .flux2
             let recommendedTier = isFlux || variant.isAdult ? WorkSizes.recommendedTier(for: variant) : .small
             var badges: [ModelRow.Badge] = []
-            if isFlux ? variant.id == preferred : preferred != nil && !variant.isAdult { badges.append(.recommended) }
+            // Another engine's model: the one the app would pick for its job here (the best that fits).
+            let recommended = isFlux ? variant.id == preferred
+                : !variant.isAdult && variant.tasks.allSatisfy { task in
+                    (try? ModelSelector.select(style: .standard, task: task, tier: tier, catalog: catalog))?.preferred.id
+                        == variant.id
+                }
+            if recommended { badges.append(.recommended) }
             if let recommendedTier, recommendedTier > physical { badges.append(.needsMoreMemory) }
             if variant.needsAccount == true { badges.append(.needsAccount) }
             let features = variant.isAdult ? [AppFeature.adult]

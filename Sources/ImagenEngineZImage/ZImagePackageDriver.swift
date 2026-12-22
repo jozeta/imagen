@@ -5,7 +5,8 @@ import Tokenizers
 import ZImage
 
 /// Drives the vendored Z-Image core, set up as the Z-Image spike measured it
-/// (docs/superpowers/specs/2026-12-22-z-image-spike.md): the bf16 transformer quantized to 4-bit at load, the VAE in
+/// (docs/superpowers/specs/2026-12-22-z-image-spike.md): the bf16 transformer quantized at load as the variant says
+/// (4-bit, 8-bit, or kept at bf16), the VAE in
 /// fp32, the Qwen3-4B encoder in bf16, the tokenizer from the snapshot's own folder, the scheduler's shift from its
 /// config. Turbo is step-distilled: no guidance and no negative prompt. The only file that calls `ZImage`.
 final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImageHost` calls it one run at a time
@@ -17,7 +18,7 @@ final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImage
     func load(_ folders: ZImageFolders) async throws {
         let snapshot = folders.snapshot
         let transformer = try ZImageWeights.loadTransformer(snapshotPath: snapshot.path, dtype: .bfloat16)
-        ZImageWeights.quantizeDiT(transformer, bits: 4)
+        if let bits = folders.transformerBits { ZImageWeights.quantizeDiT(transformer, bits: bits) }
         let vae = try ZImageWeights.loadVAE(snapshotPath: snapshot.path, dtype: .float32)
         let encoder = try ZImageWeights.loadTextEncoder(snapshotPath: snapshot.path, dtype: .bfloat16)
         // Reads tokenizer.json and its configs from the folder; never the network.

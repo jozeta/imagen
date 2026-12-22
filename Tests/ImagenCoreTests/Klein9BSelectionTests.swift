@@ -101,8 +101,8 @@ final class Klein9BSelectionTests: XCTestCase {
         XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount], "recommended (and listed) from 48 GB")
         XCTAssertEqual(row.recommendedMemoryText, "48 GB")
         XCTAssertEqual(row.action, .needsAccount)
-        XCTAssertEqual(medium.map(\.memoryNote), [nil, nil, nil, nil, nil, nil],
-                       "all measured: 9B, the upscaler and the segmenter too")
+        XCTAssertEqual(medium.map(\.memoryNote), Array(repeating: nil, count: 8),
+                       "all measured: 9B, the upscaler and the three segmenters too")
         XCTAssertEqual(medium.first { $0.badges.contains(.recommended) }?.id, q8)
         let large = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 48 * gib, tier: .large, downloads: [:])
         XCTAssertEqual(large.first { $0.id == nineB }?.badges, [.needsAccount], "enough memory: no warning")

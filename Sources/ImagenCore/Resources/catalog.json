@@ -321,6 +321,114 @@
       ]
     },
     {
+      "id": "segmenter-sam2-1-baseplus",
+      "role": "segmenter",
+      "repo": "apple/coreml-sam2.1-baseplus",
+      "revision": "e35bf3be34b401a1ac31d2bbe41b1d57bdfeba81",
+      "installPath": "segmenters/sam2-1-baseplus",
+      "files": [
+        {
+          "path": "SAM2_1BasePlusImageEncoderFLOAT16.mlpackage/Manifest.json",
+          "size": 617,
+          "sha256": "ab6fc6f514242857c10c8952249350c2c50b8f62951a2c7b1a1fd0f6aee65026"
+        },
+        {
+          "path": "SAM2_1BasePlusImageEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+          "size": 298613,
+          "sha256": "be81ebd5fd3abee3b6db88723f0210791a12f3d4a408647fd0772b09129167d1"
+        },
+        {
+          "path": "SAM2_1BasePlusImageEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+          "size": 152949760,
+          "sha256": "809c1b82d3a4400f80c5bf88d2a3f98f2a0b183d1e89ff14c2a64b31f20ffe8d"
+        },
+        {
+          "path": "SAM2_1BasePlusPromptEncoderFLOAT16.mlpackage/Manifest.json",
+          "size": 617,
+          "sha256": "c4cf018f9e6c58822047467c9ad57506ba8da50bc4514c979a57f507fb7ebd5c"
+        },
+        {
+          "path": "SAM2_1BasePlusPromptEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+          "size": 20618,
+          "sha256": "3a83c167d8bd63e80f86349a78c2ab0527ce97eca1f848a4ce57fe5351241fa3"
+        },
+        {
+          "path": "SAM2_1BasePlusPromptEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+          "size": 2101056,
+          "sha256": "ca8d97076ef4817ce3804c84398bd7fc1ac8f61008ff07eb4ca39727d394bbb6"
+        },
+        {
+          "path": "SAM2_1BasePlusMaskDecoderFLOAT16.mlpackage/Manifest.json",
+          "size": 617,
+          "sha256": "4f0aaf97658a48a1459d85b4fd15d3bd0ba929c09cb7c145cf09dbce467781da"
+        },
+        {
+          "path": "SAM2_1BasePlusMaskDecoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+          "size": 75167,
+          "sha256": "b450f1639ec27c8cd01f4c0617c9bf6b0c3f7cc26b556cb1939944d0251168fb"
+        },
+        {
+          "path": "SAM2_1BasePlusMaskDecoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+          "size": 10222400,
+          "sha256": "809bf07f9e80fca055faf92b536c3f5f8d244f2258d9e16303206c9ba124f1e5"
+        }
+      ]
+    },
+    {
+      "id": "segmenter-sam2-1-large",
+      "role": "segmenter",
+      "repo": "apple/coreml-sam2.1-large",
+      "revision": "e830c0874326be7ada2bdc9dff23b7073f884a83",
+      "installPath": "segmenters/sam2-1-large",
+      "files": [
+        {
+          "path": "SAM2_1LargeImageEncoderFLOAT16.mlpackage/Manifest.json",
+          "size": 617,
+          "sha256": "824ba98e9bf70d99139f69383284ca7a84b5666a5a54850b54a617c58fbecc63"
+        },
+        {
+          "path": "SAM2_1LargeImageEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+          "size": 528540,
+          "sha256": "b382195d0c3e2a93798f39e36085a71e66b1525ebd679d23a1bc8466361028b8"
+        },
+        {
+          "path": "SAM2_1LargeImageEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+          "size": 444351360,
+          "sha256": "a2908ac87bd862d756a4966c0ea9e710297bbc38b37b8c0243fc33dac5ff51d0"
+        },
+        {
+          "path": "SAM2_1LargePromptEncoderFLOAT16.mlpackage/Manifest.json",
+          "size": 617,
+          "sha256": "babfa641ed5d14501a8036258561fe5fbcee90223f6045d92f64ca0d42e2e895"
+        },
+        {
+          "path": "SAM2_1LargePromptEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+          "size": 20618,
+          "sha256": "3a83c167d8bd63e80f86349a78c2ab0527ce97eca1f848a4ce57fe5351241fa3"
+        },
+        {
+          "path": "SAM2_1LargePromptEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+          "size": 2101056,
+          "sha256": "eadc79dd01eaf71001525a84bf835c8925d3a0463d1b34786bb6b734714fb0e7"
+        },
+        {
+          "path": "SAM2_1LargeMaskDecoderFLOAT16.mlpackage/Manifest.json",
+          "size": 617,
+          "sha256": "9b88413746456ef5e562dadd5676c3f2b391f51867ebd24c69e374033cbe094c"
+        },
+        {
+          "path": "SAM2_1LargeMaskDecoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+          "size": 75167,
+          "sha256": "71d343eb9464951bb6e7de6d8099c268b0dd2bdeb78e694e792b2562a5b55bea"
+        },
+        {
+          "path": "SAM2_1LargeMaskDecoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+          "size": 10222400,
+          "sha256": "d7ccf6fc95e4fe21dba407f0d97a5859c1abce0c31edf1befb14714cfac58a7f"
+        }
+      ]
+    },
+    {
       "id": "zimage-turbo-bf16",
       "role": "transformer",
       "repo": "mlx-community/Z-Image-Turbo-bf16",
@@ -428,6 +536,7 @@
   "variants": [
     {
       "id": "flux2-klein-4b-q4",
+      "quality": "good",
       "displayName": "FLUX.2 Klein 4B (4-bit)",
       "quantization": "q4",
       "licence": "Apache-2.0",
@@ -551,6 +660,7 @@
     },
     {
       "id": "flux2-klein-4b-q8",
+      "quality": "better",
       "displayName": "FLUX.2 Klein 4B (8-bit)",
       "quantization": "q8",
       "licence": "Apache-2.0",
@@ -689,6 +799,7 @@
     },
     {
       "id": "flux2-klein-4b-bf16",
+      "quality": "better",
       "displayName": "FLUX.2 Klein 4B (bf16)",
       "quantization": "bf16",
       "licence": "Apache-2.0",
@@ -832,6 +943,7 @@
     },
     {
       "id": "flux2-klein-9b-q8",
+      "quality": "best",
       "displayName": "FLUX.2 Klein 9B",
       "quantization": "q8",
       "licence": "FLUX Non-Commercial",
@@ -971,6 +1083,7 @@
     },
     {
       "id": "realesrgan-x4plus",
+      "quality": "good",
       "displayName": "Real-ESRGAN x4plus",
       "engine": "coreml-upscaler",
       "quantization": "fp16",
@@ -994,6 +1107,7 @@
     },
     {
       "id": "sam2-1-tiny",
+      "quality": "good",
       "displayName": "SAM 2.1 Tiny",
       "engine": "coreml-segmenter",
       "quantization": "fp16",
@@ -1016,7 +1130,56 @@
       ]
     },
     {
+      "id": "sam2-1-baseplus",
+      "quality": "better",
+      "displayName": "SAM 2.1 Base+",
+      "engine": "coreml-segmenter",
+      "quantization": "fp16",
+      "licence": "Apache-2.0",
+      "licenceURL": "https://github.com/facebookresearch/sam2/blob/0c5f8c54321b08c451d7680e12892f8017f819ca/LICENSE",
+      "copyright": "© Meta Platforms, Inc. and affiliates",
+      "componentIDs": [
+        "segmenter-sam2-1-baseplus"
+      ],
+      "peaks": [
+        {
+          "kind": "select",
+          "side": 0,
+          "bytes": 536870912
+        }
+      ],
+      "defaultSteps": 1,
+      "tasks": [
+        "select"
+      ]
+    },
+    {
+      "id": "sam2-1-large",
+      "quality": "best",
+      "displayName": "SAM 2.1 Large",
+      "engine": "coreml-segmenter",
+      "quantization": "fp16",
+      "licence": "Apache-2.0",
+      "licenceURL": "https://github.com/facebookresearch/sam2/blob/0c5f8c54321b08c451d7680e12892f8017f819ca/LICENSE",
+      "copyright": "© Meta Platforms, Inc. and affiliates",
+      "componentIDs": [
+        "segmenter-sam2-1-large"
+      ],
+      "peaks": [
+        {
+          "kind": "select",
+          "side": 0,
+          "bytes": 720016860
+        }
+      ],
+      "defaultSteps": 1,
+      "tasks": [
+        "select"
+      ]
+    },
+    {
       "id": "zimage-turbo",
+      "quality": "good",
       "displayName": "Z-Image Turbo",
       "engine": "zimage",
       "quantization": "q4",
