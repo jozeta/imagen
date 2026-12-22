@@ -111,11 +111,11 @@ final class StudioStateEditTests: XCTestCase {
         state.addStroke(stroke)
         state.addStroke(second)
 
-        state.undoStroke()
+        state.undoMask()
 
         XCTAssertEqual(state.strokes, [stroke])
-        state.undoStroke()
-        state.undoStroke()
+        state.undoMask()
+        state.undoMask()
         XCTAssertEqual(state.strokes, [])
     }
 

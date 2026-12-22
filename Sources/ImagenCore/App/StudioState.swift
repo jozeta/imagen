@@ -101,6 +101,30 @@ import os
     /// A finished edit, shown until the user keeps it (`useResultAsSource`) or goes back (`discardEditResult`).
     public private(set) var editResult: URL?
 
+    // MARK: Mask undo and click-to-select (`StudioState+Mask`, `StudioState+Select`)
+    /// Every mask change's earlier layers, oldest first, at most `maskUndoLimit`; emptied by an open.
+    var maskUndo: [(layers: [MaskLayer], change: MaskChange)] = []
+    /// How Replace and Remove mark the mask (saved by the app, told through `onMaskToolChange`).
+    public var maskTool: MaskTool = .brush {
+        didSet { if maskTool != oldValue { onMaskToolChange?(maskTool); warmUpSelection() } }
+    }
+    /// Told the new tool, and that a click found the selection model missing (the app saves it, checks the models).
+    @ObservationIgnored public var onMaskToolChange: ((MaskTool) -> Void)?
+    @ObservationIgnored public var onSelectModelMissing: (() -> Void)?
+    public internal(set) var isSelecting = false
+    /// What the last click found or why it didn't (cleared by the next click and by an open), and what VoiceOver says.
+    public internal(set) var selectMessage: String?
+    public internal(set) var selectAnnouncement: String?
+    /// The keyboard crosshair, in image pixels (nil until an arrow key shows it).
+    public internal(set) var crosshair: CGPoint?
+    /// Renewed by every open, so a click's late result for an earlier image is dropped.
+    public internal(set) var imageKey = UUID()
+    @ObservationIgnored var selectID: UUID?
+    @ObservationIgnored var selectTask: Task<Void, Never>?
+    @ObservationIgnored var warmUpTask: Task<Void, Never>?
+    @ObservationIgnored var warmedKey: UUID?
+    let subjectPoint: @Sendable (CGImage) async -> CGPoint
+
     private var radius: CGFloat = 40
     private let run: Run
     /// Click-to-select (none: no clicks).
@@ -117,17 +141,19 @@ import os
 
     /// `loadImage` opens a file to edit or a reference (tests can slow it down); `improve` runs ✨ Improve prompt
     /// (none: the button stays off); `referenceURL` finds a history item's reference copies (`HistoryStore.referenceURL`);
-    /// `select` runs click-to-select (none: no clicks).
+    /// `select` runs click-to-select (none: no clicks); `subjectPoint` finds Select subject's point.
     public init(run: @escaping Run, loadHistory: @escaping @Sendable () async -> [HistoryItem] = { [] },
                 loadImage: @escaping @Sendable (URL) throws -> CGImage = { try ImageLoader.load($0) },
                 improve: Improve? = nil, referenceURL: @escaping @Sendable (String) -> URL? = { _ in nil },
-                select: Select? = nil) {
+                select: Select? = nil,
+                subjectPoint: @escaping @Sendable (CGImage) async -> CGPoint = { await SubjectPoint.find(in: $0) }) {
         self.run = run
         self.loadHistory = loadHistory
         self.loadImage = loadImage
         improveRun = improve
         self.referenceURL = referenceURL
         selectRun = select
+        self.subjectPoint = subjectPoint
     }
 
     public var isRunning: Bool { jobID != nil }
@@ -172,22 +198,6 @@ import os
         endJob()
     }
 
-    /// Shows a finished image from the history on the canvas (in Create mode).
-    public func show(_ item: HistoryItem) {
-        guard !isRunning else { return }
-        mode = .create
-        shownPrompt = item.prompt
-        steppedDown = false
-        largestSide = nil
-        historyNote = nil
-        phase = .done(item.file)
-    }
-
-    /// Clears a message about the last job or open.
-    public func dismissMessage() {
-        if case .failed = phase { phase = .idle }
-    }
-
     // MARK: - Opening
 
     /// Opens an image file to edit (from the Open panel, a drop, Finder or the command line) and switches to Edit.
@@ -216,6 +226,7 @@ import os
                 self.source = image
                 self.sourceName = url.lastPathComponent
                 self.maskLayers = []
+                self.imageOpened()
                 self.updateExtendLayout(keepingChoice: false)
                 self.updateUpscaleFactor()
                 if !jobRunning {
@@ -249,6 +260,7 @@ import os
 
     /// Makes a new job current: clears the last job's notes, shows `phase` and tells the app (`onJobStart`).
     func beginJob(_ phase: Phase) -> UUID {
+        cancelWarmUp()
         let id = UUID()
         jobID = id
         steppedDown = false
@@ -331,26 +343,21 @@ import os
     }
 }
 
-/// The brush on the Edit screen.
 public extension StudioState {
-    func addStroke(_ stroke: BrushStroke) {
-        guard !stroke.points.isEmpty else { return }
-        maskLayers.append(.stroke(stroke))
-        dismissMessage()
+    /// Shows a finished image from the history on the canvas (in Create mode).
+    public func show(_ item: HistoryItem) {
+        guard !isRunning else { return }
+        mode = .create
+        shownPrompt = item.prompt
+        steppedDown = false
+        largestSide = nil
+        historyNote = nil
+        phase = .done(item.file)
     }
 
-    /// `[` and `]`: about a tenth of the current size (at least 5 pixels), held within `brushRadii`.
-    func adjustBrush(larger: Bool) {
-        let step = max(5, (brushRadius / 10).rounded())
-        brushRadius += larger ? step : -step
-    }
-
-    func undoStroke() {
-        _ = maskLayers.popLast()
-    }
-
-    func clearMask() {
-        maskLayers = []
+    /// Clears a message about the last job or open.
+    public func dismissMessage() {
+        if case .failed = phase { phase = .idle }
     }
 }
 

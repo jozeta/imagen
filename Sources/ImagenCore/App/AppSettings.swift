@@ -15,6 +15,7 @@ public struct AppSettings {
         /// The hidden test setting this one grew from; read once by `init`, then removed.
         static let earlierTier = "forcedTier"
         static let style = "style"
+        static let maskTool = "maskTool"
         /// Written by the three-profile version: the last profile, and each profile's own last style.
         static let legacyProfile = "profile"
         static func legacyStyle(_ profile: String) -> String { "style.\(profile)" }
@@ -85,6 +86,12 @@ public struct AppSettings {
             return legacyStyle ?? .defaultStyle
         }
         set { defaults.set(newValue.rawValue, forKey: Key.style) }
+    }
+
+    /// How Replace and Remove mark the mask. Default the brush; a value that can't be read is the brush.
+    public var maskTool: MaskTool {
+        get { defaults.string(forKey: Key.maskTool).flatMap(MaskTool.init(rawValue:)) ?? .brush }
+        set { defaults.set(newValue.rawValue, forKey: Key.maskTool) }
     }
 
     private var legacyStyle: Style? {

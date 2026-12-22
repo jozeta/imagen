@@ -101,6 +101,7 @@ public enum SettingsError: Error, Equatable, Sendable {
                              improve: Self.improve(through: slot), referenceURL: { history.referenceURL($0) },
                              select: Self.select(through: slot))
         studio.restoreStyle(settings.style)
+        studio.restoreMaskTool(settings.maskTool)
         studio.onJobStart = { slot.begin() }
         account.onRemoved = { [weak self] in
             self?.tokenChanges += 1
@@ -112,6 +113,8 @@ public enum SettingsError: Error, Equatable, Sendable {
             self?.clearSignInPrompts()
         }
         studio.onChoiceChange = { [weak self] style in self?.settings.style = style }
+        studio.onMaskToolChange = { [weak self] tool in self?.settings.maskTool = tool }
+        studio.onSelectModelMissing = { [weak self] in self?.refreshInstalled() }
         rebuildRunner()
         refreshInstalled()
         checkModels()

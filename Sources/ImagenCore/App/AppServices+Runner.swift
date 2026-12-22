@@ -42,16 +42,28 @@ extension AppServices {
 }
 
 extension AppServices {
-    /// A click (or, with no point, a warm-up) on the current runner. Not counted as a job: it makes nothing, reads only
-    /// the segmenter's files, and takes a fraction of a second once the model is loaded.
+    /// A click (or, with no point, a warm-up) on the current runner, counted like a job (`onJobStart` to its return):
+    /// it reads, hashes and compiles the segmenter's files in the models folder, so a removal or a folder change waits.
     static func select(through slot: RunnerSlot) -> StudioState.Select {
         { image, key, point in
-            guard let runner = await slot.runner else { throw JobError.engine("No runner") }
-            guard let point else {
-                try await runner.prepareSelection(image: image, key: key)
-                return nil
+            guard let runner = await slot.runner else {
+                await slot.end()
+                throw JobError.engine("No runner")
             }
-            return try await runner.select(image: image, key: key, at: point)
+            do {
+                let region: RegionMask?
+                if let point {
+                    region = try await runner.select(image: image, key: key, at: point)
+                } else {
+                    try await runner.prepareSelection(image: image, key: key)
+                    region = nil
+                }
+                await slot.end()
+                return region
+            } catch {
+                await slot.end()
+                throw error
+            }
         }
     }
 }

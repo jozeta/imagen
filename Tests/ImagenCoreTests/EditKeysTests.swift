@@ -12,7 +12,8 @@ final class EditKeysTests: XCTestCase {
             XCTAssertEqual(action(.smaller, task: task), .smallerBrush)
             XCTAssertEqual(action(.larger, task: task), .largerBrush)
             XCTAssertEqual(action(.eraser, task: task), .toggleEraser)
-            XCTAssertEqual(action(.undo, task: task), .undoStroke)
+            XCTAssertEqual(action(.selectTool, task: task), .toggleMaskTool)
+            XCTAssertEqual(action(.undo, task: task), .undoMask)
         }
     }
 
@@ -20,6 +21,7 @@ final class EditKeysTests: XCTestCase {
         XCTAssertNil(action(.smaller, field: true))
         XCTAssertNil(action(.larger, field: true))
         XCTAssertNil(action(.eraser, field: true))
+        XCTAssertNil(action(.selectTool, field: true))
         XCTAssertEqual(action(.undo, field: true), .undoText)
     }
 
@@ -28,12 +30,14 @@ final class EditKeysTests: XCTestCase {
                             (.edit, .upscale)] {
             XCTAssertNil(action(.smaller, mode: mode, task: task))
             XCTAssertNil(action(.eraser, mode: mode, task: task))
+            XCTAssertNil(action(.selectTool, mode: mode, task: task))
             XCTAssertEqual(action(.undo, mode: mode, task: task), .undoText, "⌘Z keeps its usual meaning")
         }
     }
 
     func testNoBrushWhileRunning() {
         XCTAssertNil(action(.larger, running: true))
+        XCTAssertNil(action(.selectTool, running: true))
         XCTAssertEqual(action(.undo, running: true), .undoText)
     }
 
@@ -47,6 +51,9 @@ final class EditKeysTests: XCTestCase {
         XCTAssertEqual(EditKey(characters: "[", modifiers: []), .smaller)
         XCTAssertEqual(EditKey(characters: "e", modifiers: []), .eraser)
         XCTAssertEqual(EditKey(characters: "E", modifiers: .shift), .eraser)
+        XCTAssertEqual(EditKey(characters: "s", modifiers: []), .selectTool)
+        XCTAssertEqual(EditKey(characters: "S", modifiers: .shift), .selectTool)
+        XCTAssertNil(EditKey(characters: "s", modifiers: .command), "⌘S is a shortcut")
     }
 
     func testCommandAndControlAreNotBrushKeys() {
@@ -60,13 +67,17 @@ final class EditKeysTests: XCTestCase {
     // MARK: - The Undo menu item
 
     private func undo(window: Bool = true, field: Bool = false, canUndoText: Bool = false, mode: StudioState.Mode = .edit,
-                      task: ImageTask = .replace, running: Bool = false, strokes: Bool = true) -> UndoCommand {
+                      task: ImageTask = .replace, running: Bool = false, strokes: Bool = true,
+                      title: String = "Undo Brush Stroke") -> UndoCommand {
         EditKeys.undo(UndoState(inStudioWindow: window, fieldFocused: field, canUndoText: canUndoText, mode: mode,
-                                editTask: task, isRunning: running, hasStrokes: strokes))
+                                editTask: task, isRunning: running, canUndoMask: strokes, undoTitle: title))
     }
 
-    func testUndoNamesTheBrushStrokeWhenItUndoesOne() {
-        XCTAssertEqual(undo(), UndoCommand(action: .undoStroke, title: "Undo Brush Stroke", isEnabled: true))
+    func testUndoNamesTheMaskChangeItUndoes() {
+        XCTAssertEqual(undo(), UndoCommand(action: .undoMask, title: "Undo Brush Stroke", isEnabled: true))
+        XCTAssertEqual(undo(title: "Undo Selection"), UndoCommand(action: .undoMask, title: "Undo Selection",
+                                                                  isEnabled: true))
+        XCTAssertEqual(undo(title: "Undo Clear").title, "Undo Clear")
     }
 
     func testUndoFallsBackToTheUsualUndo() {

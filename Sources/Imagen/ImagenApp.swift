@@ -118,7 +118,8 @@ private extension ImagenApp {
     var undoCommand: UndoCommand {
         EditKeys.undo(UndoState(inStudioWindow: undoStatus.inStudioWindow, fieldFocused: undoStatus.fieldFocused,
                                 canUndoText: undoStatus.canUndo, mode: studio.mode, editTask: studio.editTask,
-                                isRunning: studio.isRunning, hasStrokes: !studio.maskLayers.isEmpty))
+                                isRunning: studio.isRunning, canUndoMask: studio.canUndoMask,
+                                undoTitle: studio.undoMaskTitle ?? "Undo"))
     }
 }
 

@@ -4,30 +4,34 @@ import XCTest
 @testable import ImagenCore
 
 /// Stands in for the Core ML segmenter: records each warm-up and click, returns `result` (or throws, or waits until
-/// cancelled).
+/// cancelled, or waits for `gate`).
 actor FakeSegmentEngine: SegmentEngine {
     private let result: RegionMask?
     private let failure: Error?
     private let waitForCancel: Bool
+    private let gate: Gate?
     private(set) var prepared: [SegmentImage] = []
     private(set) var requests: [SegmentRequest] = []
     private(set) var releases = 0
 
-    init(result: RegionMask? = nil, failure: Error? = nil, waitForCancel: Bool = false) {
+    init(result: RegionMask? = nil, failure: Error? = nil, waitForCancel: Bool = false, gate: Gate? = nil) {
         self.result = result
         self.failure = failure
         self.waitForCancel = waitForCancel
+        self.gate = gate
     }
 
     var calls: Int { prepared.count + requests.count }
 
     func prepare(_ image: SegmentImage) async throws {
         prepared.append(image)
+        await gate?.wait()
         if let failure { throw failure }
     }
 
     func segment(_ request: SegmentRequest) async throws -> RegionMask? {
         requests.append(request)
+        await gate?.wait()
         if let failure { throw failure }
         if waitForCancel {
             try await Task.sleep(for: .seconds(30))

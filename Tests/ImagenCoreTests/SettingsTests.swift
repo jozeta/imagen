@@ -228,6 +228,17 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(store.string(forKey: "style"), "neonSign")
     }
 
+    func testTheMaskToolDefaultsToTheBrushAndRoundTrips() {
+        let store = defaults()
+        var settings = AppSettings(defaults: store)
+        XCTAssertEqual(settings.maskTool, .brush)
+        settings.maskTool = .select
+        XCTAssertEqual(AppSettings(defaults: store).maskTool, .select)
+        XCTAssertEqual(store.string(forKey: "maskTool"), "select")
+        store.set("lasso", forKey: "maskTool")
+        XCTAssertEqual(AppSettings(defaults: store).maskTool, .brush, "a value that can't be read")
+    }
+
     /// The three-profile version stored the last profile and each profile's own last style.
     func testTheEarlierProfileChoiceIsReadOnce() {
         let cases: [([String: String], Style)] = [

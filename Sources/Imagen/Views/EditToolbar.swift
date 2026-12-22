@@ -144,10 +144,10 @@ struct EditToolbar: View {
                 .accessibilityHidden(true)
 
             Spacer(minLength: 0)
-            Button { state.undoStroke() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+            Button { state.undoMask() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                 .buttonStyle(.lg(.ghost))
-                .disabled(state.maskLayers.isEmpty || state.isRunning)
-                .accessibilityHint("Removes the last brush stroke. Command-Z.")
+                .disabled(!state.canUndoMask || state.isRunning)
+                .accessibilityHint("Undoes the last change to the mask. Command-Z.")
             Button { state.clearMask() } label: { Label("Clear", systemImage: "xmark.circle") }
                 .buttonStyle(.lg(.ghost))
                 .disabled(state.maskLayers.isEmpty || state.isRunning)
@@ -284,7 +284,8 @@ extension StudioState {
         case .smallerBrush: adjustBrush(larger: false)
         case .largerBrush: adjustBrush(larger: true)
         case .toggleEraser: erasing.toggle()
-        case .undoStroke: undoStroke()
+        case .toggleMaskTool: maskTool = maskTool == .brush ? .select : .brush
+        case .undoMask: undoMask()
         case .undoText: NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
         }
     }

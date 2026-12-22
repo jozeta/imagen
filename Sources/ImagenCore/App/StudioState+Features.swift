@@ -17,7 +17,8 @@ public extension StudioState {
     /// Upscale, there is text; Extend needs a layout and Upscale a factor the image allows. A missing mask is reported
     /// by `edit()` instead, so the user learns what to do.
     var canEdit: Bool {
-        guard mode == .edit, !isRunning, !isImproving, !isOpening, source != nil, isAvailable(currentFeature) else {
+        guard mode == .edit, !isRunning, !isImproving, !isOpening, !isSelecting, source != nil,
+              isAvailable(currentFeature) else {
             return false
         }
         switch editTask {

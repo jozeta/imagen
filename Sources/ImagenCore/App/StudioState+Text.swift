@@ -211,7 +211,25 @@ public extension StudioState {
 
     /// The tooltip of a greyed-out feature's control.
     nonisolated static func unavailableHelp(_ feature: AppFeature) -> String {
-        "\(feature.displayName) needs a model. Download one in Settings → Models."
+        if feature == .select, let model = ModelCatalog.bundled.variants.first(where: { $0.tasks.contains(.select) }) {
+            return "Needs a download: \(model.displayName)"
+        }
+        return "\(feature.displayName) needs a model. Download one in Settings → Models."
+    }
+
+    // MARK: Click-to-select
+
+    nonisolated static let selectLowConfidence = "Not sure about that one. Try Next outline, or Shift-click to add more."
+    nonisolated static let selectNothingFound = "Nothing found there. Try another spot, or use the brush."
+    nonisolated static let selectFailed = "Couldn't select there. Try another spot, or use the brush."
+    nonisolated static let selectNothingToSubtract = "Nothing to take away yet."
+    nonisolated static let selectPreparing = "Getting click-to-select ready…"
+
+    /// What VoiceOver says after a click: the region's share of the image, rounded ("less than 1 %" under ½ %).
+    nonisolated static func selectAnnouncement(coverage: Double) -> String {
+        let percent = coverage * 100
+        guard percent >= 0.5 else { return "Selected less than 1 % of the image." }
+        return "Selected about \(Int(percent.rounded())) % of the image."
     }
 
     /// The note under a finished image that isn't in the history: where it was saved, and for a read-only history

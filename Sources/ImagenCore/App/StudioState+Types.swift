@@ -1,6 +1,21 @@
 import CoreGraphics
 import Foundation
 
+/// How Replace and Remove mark the mask. Raw values are stored (`AppSettings.maskTool`): never rename one.
+public enum MaskTool: String, CaseIterable, Sendable {
+    case brush, select
+}
+
+/// What a click does to the mask: becomes it, adds to it (Shift) or takes away from it (Option).
+public enum SelectMode: Sendable {
+    case replace, add, subtract
+}
+
+/// What a mask change was, for the Undo item's title.
+public enum MaskChange: Sendable {
+    case stroke, selection, clear
+}
+
 /// `StudioState`'s nested types, and the initializer the app uses.
 public extension StudioState {
     enum Mode: String, CaseIterable, Sendable {
@@ -49,6 +64,9 @@ public extension StudioState {
         let original: String
         let improved: String
     }
+
+    /// How many mask changes ⌘Z can undo.
+    static let maskUndoLimit = 100
 
     /// The brush radius range, in image pixels.
     static let brushRadii: ClosedRange<CGFloat> = 5...200
