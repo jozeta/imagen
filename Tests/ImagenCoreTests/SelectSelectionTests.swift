@@ -104,6 +104,7 @@ final class SelectSelectionTests: XCTestCase {
             XCTAssertEqual(row.sizeText, "80 MB")
             XCTAssertEqual(row.recommendedTier, .small)
             XCTAssertEqual(row.recommendedMemoryText, "16 GB")
+            XCTAssertEqual(row.memoryNote, "Memory use estimated")
             XCTAssertEqual(row.badges, [.recommended], "\(tier)")
             XCTAssertEqual(row.action, .download(bytes: 79_644_968))
         }
