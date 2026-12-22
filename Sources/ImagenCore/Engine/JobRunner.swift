@@ -33,6 +33,8 @@ public enum JobError: Error, Equatable {
     case tooManyReferences(max: Int)
     /// The prompt is outside the content limits (`ContentLimits`); nothing was started.
     case contentRefused(ContentLimits.Reason)
+    /// An Adult style with reference images or an edit: Adult styles make images from text only (Z-Image).
+    case adultTextOnly
     /// No installed model does this (or the one chosen failed its check). The studio greys such features out, and
     /// models download only from Settings → Models or the studio's banner, so this is a safety net.
     case modelMissing
@@ -150,6 +152,7 @@ public actor JobRunner {
         if request.task == .select { throw JobError.unsupportedTask(.select) }
         if request.task == .upscale { return try await performUpscale(request, events: events) }
         let referenced = request.usedReferences
+        if request.style.isAdult, request.task != .create || !referenced.isEmpty { throw JobError.adultTextOnly }
         guard referenced.count <= ReferenceScaling.maxCount else {
             throw JobError.tooManyReferences(max: ReferenceScaling.maxCount)
         }

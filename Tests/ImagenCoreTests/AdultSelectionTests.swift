@@ -28,7 +28,7 @@ final class AdultSelectionTests: XCTestCase {
     }
 
     func testAdultStyleRefusesEveryOtherTask() {
-        for task in ImageTask.allCases where task != .create {
+        for task in ImageTask.allCases where task != .create && task.engine == .flux2 {
             XCTAssertThrowsError(try ModelSelector.select(style: .adultPhoto, task: task, tier: .xlarge,
                                                           catalog: .bundled, installed: Self.allInstalled)) {
                 XCTAssertEqual($0 as? SelectionError, .featureUnavailable(task), "\(task)")
@@ -37,6 +37,15 @@ final class AdultSelectionTests: XCTestCase {
         XCTAssertThrowsError(try ModelSelector.select(style: .adultPhoto, task: .create, kind: .reference, tier: .xlarge,
                                                       catalog: .bundled, installed: Self.allInstalled)) {
             XCTAssertEqual($0 as? SelectionError, .featureUnavailable(.create), "no reference images")
+        }
+    }
+
+    /// Upscale and Select run their own engines and ignore the style: an Adult style left chosen doesn't block them.
+    func testUpscaleAndSelectIgnoreAnAdultStyle() throws {
+        for task in [ImageTask.upscale, .select] {
+            let selection = try ModelSelector.select(style: .adultPhoto, task: task, tier: .xlarge, catalog: .bundled,
+                                                     installed: Self.allInstalled)
+            XCTAssertEqual(selection.preferred.engine, task.engine, "\(task)")
         }
     }
 
@@ -116,5 +125,32 @@ extension AdultSelectionTests {
                        "Adult styles need a Mac with at least 24 GB of memory.")
         XCTAssertEqual(StudioState.message(for: .selection(.needsMoreMemory(.large))),
                        "This needs a Mac with at least 48 GB of memory.")
+    }
+}
+
+/// Adult styles make images from text only: references, or any edit, are refused with that reason before anything
+/// loads.
+extension JobRunnerTests {
+    func testAdultVariantWithAReferenceIsRefused() async throws {
+        let fixture = try makeFixture()
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine)
+        let image = Self.solid(64, 64, red: 0, green: 0, blue: 1)
+        let requests = [
+            JobRequest(task: .create, style: .adultPhoto, prompt: "a woman on a beach", references: [image]),
+            JobRequest(task: .instruct, style: .adultPainting, prompt: "make it night", source: image),
+        ]
+        for request in requests {
+            do {
+                _ = try await runner.run(request, events: { _ in })
+                XCTFail("\(request.task)")
+            } catch {
+                XCTAssertEqual(error as? JobError, .adultTextOnly, "\(request.task)")
+            }
+        }
+        let message = await StudioState.message(for: .adultTextOnly)
+        XCTAssertEqual(message, "Adult styles make images from text only.")
+        let calls = await engine.requests.count
+        XCTAssertEqual(calls, 0)
     }
 }

@@ -160,11 +160,12 @@ public enum ModelSelector {
     public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, improving: WorkKind = .create,
                               tier: MemoryTier, catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
-        if style.isAdult { return try adult(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed) }
         guard task.engine == .flux2 else {
             return try otherEngine(task: task, kind: kind, maxSide: WorkSizes.maxSide(tier: tier, kind: kind, style: style),
                                    catalog: catalog, installed: installed)
         }
+        // Upscale and Select (above) ignore the style; every FLUX task with an Adult style goes to Z-Image or nowhere.
+        if style.isAdult { return try adult(task: task, kind: kind, tier: tier, catalog: catalog, installed: installed) }
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
               let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: style) else {

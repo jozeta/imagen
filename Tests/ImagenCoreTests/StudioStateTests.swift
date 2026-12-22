@@ -181,14 +181,15 @@ final class StudioStateTests: XCTestCase {
             .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask(.empty), .missingSource, .modelMissing,
             .engine("raw-engine"), .composite, .save("raw-save"), .cancelled, .tooManyReferences(max: 3),
             .contentRefused(.sexualContentWithPerson), .contentRefused(.minors), .layoutUnavailable(.taller, .imageTooThin),
-            .upscaleTooLarge(.x2), .missingUpscaleFactor, .unsupportedTask(.select),
+            .upscaleTooLarge(.x2), .missingUpscaleFactor, .unsupportedTask(.select), .adultTextOnly,
+            .selection(.needsMoreMemory(.large)),
         ]
         for error in errors {
             // Exhaustive on purpose: a new JobError case doesn't compile here until it is given a message.
             switch error {
             case .prompt, .selection, .memory, .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask, .missingSource,
                  .modelMissing, .engine, .composite, .save, .cancelled, .tooManyReferences, .contentRefused,
-                 .layoutUnavailable, .upscaleTooLarge, .missingUpscaleFactor, .unsupportedTask:
+                 .layoutUnavailable, .upscaleTooLarge, .missingUpscaleFactor, .unsupportedTask, .adultTextOnly:
                 let message = StudioState.message(for: error)
                 XCTAssertFalse(message.isEmpty, "\(error)")
                 XCTAssertFalse(message.contains("raw"), "\(error) leaks the raw error: \(message)")
