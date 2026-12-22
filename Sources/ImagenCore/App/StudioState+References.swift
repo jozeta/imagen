@@ -36,19 +36,23 @@ public extension StudioState {
         let load = loadImage
         Task {
             let results = await Task.detached(priority: .userInitiated) {
-                files.map { url in (url.lastPathComponent, Result { try load(url) }) }
+                files.map { url in
+                    (url.lastPathComponent, Result {
+                        (try load(url), ImageExporter.metadata(at: url)[ProvenanceStamp.metadataKey] != nil)
+                    })
+                }
             }.value
             addingReferences -= 1
             guard generation == referenceGeneration else { return }
             var problem: String?
             for (name, result) in results {
                 switch result {
-                case let .success(image):
+                case let .success((image, stamped)):
                     guard references.count < Self.maxReferences else {
                         problem = problem ?? Self.referenceLimitMessage
                         continue
                     }
-                    references.append(ReferenceImage(image: image, name: name))
+                    references.append(ReferenceImage(image: image, name: name, stamped: stamped))
                 case let .failure(error):
                     problem = problem ?? "\(name): \(Self.message(for: error as? ImageLoadError ?? .unreadable))"
                 }
@@ -94,9 +98,12 @@ public extension StudioState {
         let generation = referenceGeneration
         addingReferences += 1
         let load = loadImage
+        let stamped = item.referencesStamped
         Task {
             let loaded = await Task.detached(priority: .userInitiated) {
-                urls.map { url in (try? load(url)).map { ReferenceImage(image: $0, name: url.lastPathComponent) } }
+                urls.map { url in
+                    (try? load(url)).map { ReferenceImage(image: $0, name: url.lastPathComponent, stamped: stamped) }
+                }
             }.value
             addingReferences -= 1
             guard generation == referenceGeneration else { return }

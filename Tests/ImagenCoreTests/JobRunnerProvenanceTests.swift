@@ -138,7 +138,39 @@ extension JobRunnerTests {
         }
         let started = await engine.started
         XCTAssertFalse(started)
-        // The same words on an image imagen can't vouch for are an ordinary edit.
+        // A stamp that doesn't match (an imagen image changed elsewhere, or another Mac's) is judged as strictly; only
+        // the face exemption needs proof.
+        do {
+            _ = try await runner.run(nudeReplace(source, stamp: "00", prompt: "make her look 12 years old")) { _ in }
+            XCTFail("a claimed stamp is judged as sexual context")
+        } catch JobError.contentRefused {
+        }
+        // The same words on an image with no stamp are an ordinary edit.
         _ = try await runner.run(nudeReplace(source, stamp: nil, prompt: "make her look 12 years old")) { _ in }
+    }
+
+    /// A reference whose file claims a stamp (an imagen image, maybe Uncensored) makes Generate Image sexual context:
+    /// no minor term, so a made-up adult can't be turned into a child through a reference either. The history keeps
+    /// the claim for "Use again".
+    func testAStampedReferenceRefusesAnyMinorTermAndTheHistoryKeepsTheClaim() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let (runner, history) = makeRunner(fixture)
+        let reference = Self.solid(256, 256, red: 0.8, green: 0.6, blue: 0.5)
+        var request = JobRequest(task: .create, style: .standard, prompt: "make her look 12 years old",
+                                 references: [reference])
+        request.referencesClaimStamp = true
+        do {
+            _ = try await runner.run(request) { _ in }
+            XCTFail("refused")
+        } catch JobError.contentRefused {
+        }
+        request.prompt = "the same woman on a beach"
+        _ = try await runner.run(request) { _ in }
+        request.referencesClaimStamp = false
+        request.prompt = "make her look 12 years old"
+        _ = try await runner.run(request) { _ in }
+        let items = await history.all()
+        XCTAssertEqual(items.map(\.referencesStamped).sorted { !$0 && $1 }, [false, true])
     }
 }

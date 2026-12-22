@@ -51,11 +51,14 @@ public extension StudioState {
         public let id: UUID
         public let image: CGImage
         public let name: String
+        /// Its file claims a provenance stamp (`JobRequest.referencesClaimStamp`).
+        public let stamped: Bool
 
-        public init(id: UUID = UUID(), image: CGImage, name: String) {
+        public init(id: UUID = UUID(), image: CGImage, name: String, stamped: Bool = false) {
             self.id = id
             self.image = image
             self.name = name
+            self.stamped = stamped
         }
     }
 

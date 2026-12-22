@@ -26,6 +26,9 @@ public struct JobRequest: Sendable {
     /// Edits: the opened file's `provenance` metadata as the file states it. Untrusted: the job checks it against
     /// `source`'s pixels with this Mac's key (`JobRunner+Provenance`) and sets `sourceIsProven` on its own copy.
     public var sourceStamp: String?
+    /// Create: a reference's file claims a provenance stamp (imagen made it, maybe Uncensored). Never checked: a claim
+    /// only makes the content limits stricter (`JobRunner.checkLimits`).
+    public var referencesClaimStamp = false
     /// Set only by the job, after the stamp matched `source`: imagen made the opened image.
     var sourceIsProven = false
 

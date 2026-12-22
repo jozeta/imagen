@@ -29,6 +29,8 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var layout: ExtendLayout?
     /// Upscale's factor (its label); nil for other tasks and items from before Upscale.
     public var upscaleFactor: UpscaleFactor?
+    /// A reference's file claimed a provenance stamp: "Use again" restores the claim with the copies, which have none.
+    public var referencesStamped = false
 
     public init(id: UUID = UUID(), file: URL, date: Date, task: ImageTask, style: Style, prompt: String,
                 variantID: String, seed: UInt64, width: Int, height: Int, references: [String] = [],
@@ -51,7 +53,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, file, date, task, style, prompt, variantID, seed, width, height, references, originalPrompt, layout
-        case upscaleFactor
+        case upscaleFactor, referencesStamped
         /// Written by earlier versions in place of `style`: one of five profiles.
         case profile
     }
@@ -77,6 +79,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         // An unknown layout (from a later version) reads as none rather than failing the whole history.
         layout = try? container.decodeIfPresent(ExtendLayout.self, forKey: .layout)
         upscaleFactor = try? container.decodeIfPresent(UpscaleFactor.self, forKey: .upscaleFactor)
+        referencesStamped = (try? container.decodeIfPresent(Bool.self, forKey: .referencesStamped)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -95,6 +98,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(originalPrompt, forKey: .originalPrompt)
         try container.encodeIfPresent(layout, forKey: .layout)
         try container.encodeIfPresent(upscaleFactor, forKey: .upscaleFactor)
+        if referencesStamped { try container.encode(true, forKey: .referencesStamped) }
     }
 }
 

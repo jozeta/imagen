@@ -26,13 +26,12 @@ extension JobRunner {
             throw JobError.save(error.localizedDescription)
         }
         do {
-            try await history.add(HistoryItem(file: url, date: date, task: request.task, style: request.style,
-                                              prompt: request.prompt, variantID: variant.id, seed: seed,
-                                              width: image.width, height: image.height,
-                                              originalPrompt: request.originalPrompt,
-                                              layout: request.task == .extend ? request.layout : nil,
-                                              upscaleFactor: factor),
-                                  references: references)
+            var item = HistoryItem(file: url, date: date, task: request.task, style: request.style,
+                                   prompt: request.prompt, variantID: variant.id, seed: seed,
+                                   width: image.width, height: image.height, originalPrompt: request.originalPrompt,
+                                   layout: request.task == .extend ? request.layout : nil, upscaleFactor: factor)
+            item.referencesStamped = request.referencesClaimStamp && !references.isEmpty
+            try await history.add(item, references: references)
         } catch HistoryError.readOnly(let file) {
             // The image is the user's work and is kept; only the history misses it.
             return JobResult(file: url, historyProblem: .readOnly(file))

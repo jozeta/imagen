@@ -90,7 +90,9 @@ import os
     public internal(set) var source: CGImage?
     /// The opened file's name (for the canvas's accessibility label).
     public internal(set) var sourceName = ""
-    public private(set) var isOpening = false
+    /// The opened file's provenance stamp as the file states it (untrusted; the job checks it), nil when it has none.
+    public internal(set) var sourceStamp: String?
+    public internal(set) var isOpening = false
     /// The mask, in image pixels, in the order made: brush strokes and selected regions.
     public internal(set) var maskLayers: [MaskLayer] = []
     /// The mask's brush strokes, in order (the brush overlay draws them).
@@ -146,9 +148,9 @@ import os
     /// The running job has an Adult style: turning Adult content off stops it.
     var jobIsAdult = false
     /// Identifies the latest open, so an older, slower open can't replace a newer image.
-    private var openID: UUID?
+    var openID: UUID?
     /// A file asked to open while a job ran (from Finder or the command line); the newest opens when the job ends.
-    private var pendingOpen: URL?
+    var pendingOpen: URL?
 
     /// `loadImage` opens a file to edit or a reference (tests can slow it down); `improve` runs ✨ Improve prompt
     /// (none: the button stays off); `referenceURL` finds a history item's reference copies (`HistoryStore.referenceURL`);
@@ -180,9 +182,10 @@ import os
         guard canGenerate else { return }
         let original = improvement?.original
         // Adult styles make images from text only: references stay listed (greyed) for another style, but aren't sent.
-        start(JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect,
-                         references: style.isAdult ? [] : references.map(\.image), originalPrompt: original),
-              shownPrompt: prompt)
+        var request = JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect,
+                                 references: style.isAdult ? [] : references.map(\.image), originalPrompt: original)
+        request.referencesClaimStamp = references.contains(where: \.stamped)
+        start(request, shownPrompt: prompt)
     }
 
     /// Starts the chosen edit on the open image; does nothing if `canEdit` is false. Replace and Remove without a painted
@@ -212,64 +215,6 @@ import os
         endJob()
     }
 
-    // MARK: - Opening
-
-    /// Opens an image file to edit (from the Open panel, a drop, Finder or the command line) and switches to Edit.
-    /// Loading happens off the main actor; failures show as the phase's message and keep the current image.
-    /// While a job runs the file waits, and the newest one asked for opens when the job ends.
-    public func open(_ url: URL) {
-        guard !isRunning else {
-            pendingOpen = url
-            return
-        }
-        mode = .edit
-        dismissMessage()
-        let id = UUID()
-        openID = id
-        isOpening = true
-        Task {
-            let load = self.loadImage
-            let result = await Task.detached(priority: .userInitiated) { Result { try load(url) } }.value
-            guard id == self.openID else { return }
-            self.openID = nil
-            self.isOpening = false
-            // A job started meanwhile (Create, from the other mode) owns the phase and the result.
-            let jobRunning = self.isRunning
-            switch result {
-            case let .success(image):
-                self.source = image
-                self.sourceName = url.lastPathComponent
-                self.maskLayers = []
-                self.imageOpened()
-                self.updateExtendLayout(keepingChoice: false)
-                self.updateUpscaleFactor()
-                if !jobRunning {
-                    self.editResult = nil
-                    self.phase = .idle
-                }
-            case let .failure(error):
-                if !jobRunning { self.phase = .failed(Self.message(for: error as? ImageLoadError ?? .unreadable)) }
-            }
-        }
-    }
-
-    /// Opens a finished image from the history to edit it.
-    public func edit(_ item: HistoryItem) {
-        open(item.file)
-    }
-
-    /// Makes the finished edit the image to edit next, with a fresh mask.
-    public func useResultAsSource() {
-        guard let editResult else { return }
-        open(editResult)
-    }
-
-    /// Goes back from the finished edit to the image and mask it was made from (the result stays saved).
-    public func discardEditResult() {
-        editResult = nil
-        if case .done = phase { phase = .idle }
-    }
-
     // MARK: - Job
 
     /// Makes a new job current: clears the last job's notes, shows `phase` and tells the app (`onJobStart`).
@@ -293,6 +238,8 @@ import os
     }
 
     func start(_ request: JobRequest, shownPrompt: String) {
+        var request = request
+        if request.source != nil { request.sourceStamp = sourceStamp }
         editResult = nil
         self.shownPrompt = shownPrompt
         let (stream, events) = AsyncStream.makeStream(of: JobEvent.self)
