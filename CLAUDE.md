@@ -268,7 +268,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
   history, settings, About, signed/notarized DMG. M2 (done) = extend canvas, upscale, click-to-select. Qwen-Image / Qwen-Image-Edit were dropped from M2 on
-  2026-12-22 (no Swift MLX package runs them); revisit only if one appears.
+  2026-12-22; the one Swift MLX port (mzbac/qwen.image.swift) is GPL-3.0, which an MIT app can't take in. Revisit only
+  if a permissively licensed one appears. An adult mode is not planned: FLUX.2 Klein is safety-tuned, and the best
+  alternative (Z-Image Turbo) needs macOS 26 and about twice Klein's memory
+  (`docs/superpowers/specs/2026-12-22-z-image-spike.md`).
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
   (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.
 
