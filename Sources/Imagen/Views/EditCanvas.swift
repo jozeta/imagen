@@ -24,6 +24,18 @@ struct EditCanvas: View {
     private var brushes: Bool { masks && !state.isRunning && state.maskTool == .brush }
     /// The Select tool takes clicks on the canvas.
     private var selects: Bool { masks && state.maskTool == .select }
+    /// Which of the two gestures take events (`.none` on the outer click would switch the inner brush off too).
+    private var reach: (brush: GestureReach, click: GestureReach) {
+        CanvasGestures.reach(brushes: brushes, selects: selects)
+    }
+
+    private static func mask(_ reach: GestureReach) -> GestureMask {
+        switch reach {
+        case .enabled: return .all
+        case .childrenOnly: return .subviews
+        }
+    }
+
     /// Region previews already drawn, so hovering doesn't redraw them.
     @State private var previews = RegionPreviews()
     /// Extend's plan for the chosen layout, while Extend is chosen.
@@ -60,8 +72,8 @@ struct EditCanvas: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .contentShape(Rectangle())
-            .gesture(brush(geometry), including: brushes ? .all : .none)
-            .gesture(click(geometry), including: selects ? .all : .none)
+            .gesture(brush(geometry), including: Self.mask(reach.brush))
+            .gesture(click(geometry), including: Self.mask(reach.click))
             .pointerStyle(selects ? .rectSelection : nil)
             .onContinuousHover(coordinateSpace: .local) { phase in
                 switch phase {
