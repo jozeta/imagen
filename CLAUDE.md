@@ -285,9 +285,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `sexualContext` when made and when read back; no seed), `PromptDetails` (no age/body/school words, a test checks),
   `blurAdultThumbnails` (on; `revealed` is the session's), More like this (Use again + Create, no references). `JobRunner+Limits.checkInputs` refuses an Uncensored style with any image
   input or task but Create (`JobError.adultTextOnly`). Catalog: one variant `zimage-turbo` (`engine: zimage`,
-  `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`; `zimage-turbo-q8` and
-  `-bf16` on the same component load it at 8 bits or leave it at bf16 (`ZImageFolders.transformerBits`), measured with
-  `IMAGEN_ZIMAGE_VARIANT`, recommended from 64 GB), work sides 768 / 1024 /
+  `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`; `zimage-turbo-bf16` on
+  the same component leaves it at bf16 (`ZImageFolders.transformerBits`), measured with `IMAGEN_ZIMAGE_VARIANT`,
+  recommended from 64 GB; 8-bit measured slower than bf16 at the same memory and was left out; twins on the same
+  components go together on Remove, `ModelStore.twins`), work sides 768 / 1024 /
   1024 / 1536 by tier, measured peaks (`scripts/measure-zimage-peaks.sh`), recommended from Large (48 GB): the bf16 load before int4 quantization sets the peak (31 / 43 / 53 GB). Settings →
   Models lists it only while the switch is on; turning it off cancels its download and frees its kept model.
 - Model quality (`ModelQuality`, catalog `quality`: good / better / best, every bundled variant has one; Settings →

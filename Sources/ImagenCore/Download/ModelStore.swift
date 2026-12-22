@@ -214,9 +214,20 @@ public struct ModelStore: Sendable {
         }
     }
 
-    /// The components other installed variants use.
+    /// Installed variants on exactly the same components as `variant`: removing it removes them too.
+    public func twins(of variant: ModelVariant, in catalog: ModelCatalog) -> [ModelVariant] {
+        catalog.variants.filter { other in
+            other.id != variant.id && Set(other.componentIDs) == Set(variant.componentIDs) && isInstalled(other, in: catalog)
+        }
+    }
+
+    /// The components other installed variants use. A twin on exactly the same components (Z-Image Turbo 4-bit and
+    /// bf16) is the same download in another form: it doesn't keep them, and goes with them.
     private func sharedComponentIDs(of variant: ModelVariant, in catalog: ModelCatalog) -> Set<String> {
-        Set(catalog.variants.filter { $0.id != variant.id && isInstalled($0, in: catalog) }.flatMap(\.componentIDs))
+        let own = Set(variant.componentIDs)
+        return Set(catalog.variants.filter { other in
+            other.id != variant.id && Set(other.componentIDs) != own && isInstalled(other, in: catalog)
+        }.flatMap(\.componentIDs))
     }
 
     /// Whether `url` lies strictly inside `root`, after resolving `.` and `..` (symbolic links are not resolved).

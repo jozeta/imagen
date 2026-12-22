@@ -254,9 +254,13 @@ public extension StudioState {
     static let settingFailedMessage = "The setting couldn't be changed. Try again."
 
     /// The question before a model is removed.
-    static func removeQuestion(_ modelName: String, freedBytes: Int64) -> String {
-        "Remove \(modelName)? This frees \(diskSize(freedBytes)). Features that need it are turned off until you "
-            + "download it again."
+    /// `alsoRemoves`: installed models on exactly the same files (`ModelStore.twins`), which go with it.
+    static func removeQuestion(_ modelName: String, freedBytes: Int64, alsoRemoves: [String] = []) -> String {
+        let twins = alsoRemoves.isEmpty ? ""
+            : " and also removes \(alsoRemoves.joined(separator: " and ")), which "
+                + (alsoRemoves.count == 1 ? "uses" : "use") + " the same files"
+        return "Remove \(modelName)? This frees \(diskSize(freedBytes))\(twins). Features that need it are turned off "
+            + "until you download it again."
     }
 
     /// The user-facing text for a setting that couldn't change.

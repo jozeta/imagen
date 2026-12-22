@@ -28,10 +28,10 @@ final class SelectSelectionTests: XCTestCase {
     func testSelectPicksSAMOnEverySupportedTier() throws {
         for tier in supported {
             // Installed: the best one, the others as fallbacks; none given (what to recommend): the best of all.
-            // Each case: what is installed → the order the selection tries (preferred first).
+            // Each case: what is installed → the one model a click uses (the best; never another as a fallback, so
+            // clicks on one image never switch models and re-encode).
             let cases: [(installed: Set<String>?, order: [String])] = [
-                (nil, [best, "sam2-1-baseplus", sam]), ([sam], [sam]), (fluxIDs.union([sam, upscaler]), [sam]),
-                ([sam, best], [best, sam]),
+                (nil, [best]), ([sam], [sam]), (fluxIDs.union([sam, upscaler]), [sam]), ([sam, best], [best]),
             ]
             for (installed, order) in cases {
                 let selection = try select(tier, installed: installed)
@@ -96,7 +96,9 @@ final class SelectSelectionTests: XCTestCase {
         XCTAssertEqual(MemoryGuard.decide(selection, availableBytes: 4 * gib),
                        .load(LoadPlan(variant: selection.preferred, side: 0)))
         XCTAssertEqual(MemoryGuard.decide(selection, availableBytes: 3 * gib),
-                       .refuse(neededBytes: 3 * gib + 536_870_912, availableBytes: 3 * gib))
+                       .refuse(neededBytes: 3 * gib + (selection.preferred.peak(kind: .select, side: 0) ?? 0),
+                               availableBytes: 3 * gib))
+        XCTAssertEqual(selection.preferred.id, best, "judged on the model a click would use")
     }
 
     func testSettingsRowForSAM() throws {

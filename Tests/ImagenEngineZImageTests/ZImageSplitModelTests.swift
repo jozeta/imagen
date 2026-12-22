@@ -7,8 +7,14 @@ import XCTest
 /// Z-Image models with their own transformer (Base, the realism fine-tune) on Turbo's text encoder, VAE and tokenizer,
 /// and Base's classifier-free guidance with a fixed negative prompt.
 final class ZImageSplitModelTests: XCTestCase {
+    private struct Models {
+        let catalog: ModelCatalog
+        let store: ModelStore
+        let variant: ModelVariant
+    }
+
     /// Turbo's folder (everything) and a second folder with only a transformer (and Base's scheduler).
-    private func models(guidance: Double?) throws -> (catalog: ModelCatalog, store: ModelStore, variant: ModelVariant) {
+    private func models(guidance: Double?) throws -> Models {
         let base = try ZImageTestModels(self)
         let files = ["transformer/model.safetensors", "scheduler/scheduler_config.json"].map {
             ModelFile(path: $0, size: 3, sha256: String(repeating: "c", count: 64), installName: nil)
@@ -26,11 +32,10 @@ final class ZImageSplitModelTests: XCTestCase {
             try Data("abc".utf8).write(to: url)
         }
         try base.store.writeVerifiedMarker(for: own)
-        return (catalog, base.store, variant)
+        return Models(catalog: catalog, store: base.store, variant: variant)
     }
 
-    private func run(_ models: (catalog: ModelCatalog, store: ModelStore, variant: ModelVariant)) async throws
-        -> FakeZImageDriver {
+    private func run(_ models: Models) async throws -> FakeZImageDriver {
         let factory = FakeZImageFactory()
         let host = ZImageHost(catalog: models.catalog, factory: factory.make)
         let request = EngineRequest(variant: models.variant, modelDirectory: models.store.root, input: .text,

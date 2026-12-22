@@ -1212,40 +1212,6 @@
       "adult": true
     },
     {
-      "id": "zimage-turbo-q8",
-      "quality": "better",
-      "displayName": "Z-Image Turbo (8-bit)",
-      "engine": "zimage",
-      "quantization": "q8",
-      "licence": "Apache-2.0",
-      "licenceURL": "https://github.com/Tongyi-MAI/Z-Image/blob/26f23eda626ffadda020b04ff79488e1d72004cd/LICENSE",
-      "componentIDs": [
-        "zimage-turbo-bf16"
-      ],
-      "peaks": [
-        {
-          "kind": "create",
-          "side": 768,
-          "bytes": 34516197320
-        },
-        {
-          "kind": "create",
-          "side": 1024,
-          "bytes": 52925637008
-        },
-        {
-          "kind": "create",
-          "side": 1536,
-          "bytes": 52925637008
-        }
-      ],
-      "defaultSteps": 8,
-      "tasks": [
-        "create"
-      ],
-      "adult": true
-    },
-    {
       "id": "zimage-turbo-bf16",
       "quality": "best",
       "displayName": "Z-Image Turbo (bf16)",

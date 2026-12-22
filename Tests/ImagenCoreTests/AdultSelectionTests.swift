@@ -12,7 +12,7 @@ final class AdultSelectionTests: XCTestCase {
                                                      installed: Self.allInstalled)
             // The best Z-Image that fits (bf16 at 64 GB), the other precisions next; never a FLUX fallback.
             XCTAssertEqual(selection.preferred.id, "zimage-turbo-bf16", "\(style)")
-            XCTAssertEqual(selection.fallbacks.map(\.id), ["zimage-turbo-q8", Self.zImage], "no FLUX fallback for \(style)")
+            XCTAssertEqual(selection.fallbacks.map(\.id), [Self.zImage], "no FLUX fallback for \(style)")
         }
     }
 

@@ -58,7 +58,7 @@ final class UpscaleSelectionTests: XCTestCase {
         second.id = "second-upscaler"
         let catalog = try ModelCatalog(components: catalog.components, variants: catalog.variants + [second])
         let both = try select(.small, catalog: catalog)
-        XCTAssertEqual([both.preferred.id] + both.fallbacks.map(\.id), [upscaler, "second-upscaler"])
+        XCTAssertEqual([both.preferred.id] + both.fallbacks.map(\.id), [upscaler], "equal rank: catalog order, no fallback")
         XCTAssertEqual(try select(.small, installed: ["second-upscaler"], catalog: catalog).preferred.id, "second-upscaler")
     }
 

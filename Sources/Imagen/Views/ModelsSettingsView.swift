@@ -29,7 +29,10 @@ struct ModelsSettingsView: View {
         .lgBackdrop()
         .lgCompact()
         .onAppear { services.refreshInstalled() }
-        .confirmationDialog(removing.map { StudioState.removeQuestion($0.variant.displayName, freedBytes: freed($0)) } ?? "",
+        .confirmationDialog(removing.map {
+                                StudioState.removeQuestion($0.variant.displayName, freedBytes: freed($0),
+                                                           alsoRemoves: services.twinNames(of: $0.variant))
+                            } ?? "",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { row in
             Button("Remove", role: .destructive) { apply { try services.delete(row.variant) } }

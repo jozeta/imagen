@@ -165,7 +165,8 @@ public enum ModelSelector {
         }
         // Upscale and Select (above) ignore the style; every FLUX task with an Adult style goes to Z-Image or nowhere.
         if style.isAdult {
-            return try adult(style: style, task: task, kind: kind, tier: tier, catalog: catalog, installed: installed)
+            guard task == .create, kind == .create else { throw SelectionError.featureUnavailable(task) }
+            return try adult(style: style, tier: tier, catalog: catalog, installed: installed)
         }
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
@@ -190,9 +191,9 @@ public enum ModelSelector {
     }
 
     /// Adult styles: the catalog's adult variants (Z-Image), Generate Image from text only, on a tier they are meant for.
-    private static func adult(style: Style, task: ImageTask, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
+    private static func adult(style: Style, tier: MemoryTier, catalog: ModelCatalog,
                               installed: Set<String>?) throws -> Selection {
-        guard task == .create, kind == .create else { throw SelectionError.featureUnavailable(task) }
+        let task = ImageTask.create, kind = WorkKind.create
         guard let maxSide = WorkSizes.adultSide(tier: tier) else { throw SelectionError.unsupportedMac }
         // A photo-only model (the realism fine-tune) makes Uncensored photos and nothing else.
         let candidates = catalog.variants.filter { $0.isAdult && (!$0.isPhotoOnly || style == .adultPhoto) }
@@ -202,11 +203,15 @@ public enum ModelSelector {
         if let needed = WorkSizes.recommendedTier(for: preferred), needed > tier {
             throw SelectionError.needsMoreMemory(needed)
         }
-        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
+        // Every model but the one meant for the least memory (4-bit Turbo) is used at the full size only: short of
+        // memory, that one steps down rather than a better one shrinking the image.
+        let anchor = usable.min { (WorkSizes.recommendedTier(for: $0) ?? .xlarge) < (WorkSizes.recommendedTier(for: $1) ?? .xlarge) }
+        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide,
+                         fullSizeOnly: usable.map(\.id).filter { $0 != anchor?.id })
     }
 
     /// The catalog's variants of the task's engine that do it (installed ones only when `installed` is given), on any
-    /// supported tier, in `byQuality` order: the first preferred, the rest fallbacks.
+    /// supported tier: the first in `byQuality` order, with no fallbacks.
     private static func otherEngine(task: ImageTask, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
                                     installed: Set<String>?) throws -> Selection {
         guard let maxSide = WorkSizes.maxSide(tier: tier, kind: kind, style: .standard) else { throw SelectionError.unsupportedMac }
@@ -214,7 +219,9 @@ public enum ModelSelector {
         guard !candidates.isEmpty else { throw SelectionError.featureUnavailable(task) }
         let usable = byQuality(installed.map { ids in candidates.filter { ids.contains($0.id) } } ?? candidates, tier: tier)
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
-        return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide)
+        // No fallbacks: these models are small (under 1 GB), and switching between them would reload the model and,
+        // for Select, re-encode the image on every click that landed on another one.
+        return Selection(preferred: preferred, fallbacks: [], kind: kind, maxSide: maxSide)
     }
 
     /// Models of one kind in the order to try them: those meant for this tier or less, best first (a photo-only one

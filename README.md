@@ -143,9 +143,9 @@ Settings → Models only while Uncensored content is on (Settings → General). 
 image model is made 4-bit, so its measured memory use is high: about 31 GB at 768 × 768, 43 GB at 1024 and 53 GB at
 1536 (about 15 s, 30 s and 90 s per image on an M5 Pro). It is recommended from 48 GB; Uncensored styles make images at
 up to 1024 × 1024 on 48–63 GB Macs and 1536 × 1536 from 64 GB, and are greyed out below 48 GB. The same download also
-runs at higher precision, listed as two more models with no extra download: Z-Image Turbo (8-bit, ★★ Better) and
-(bf16, ★★★ Best), each recommended from 64 GB (measured peaks up to 53 GB; about 50 s and 40 s at 1024 × 1024). The
-4-bit model is ★ Good; with several installed, imagen uses the best one that fits your Mac.
+runs at full precision, listed as Z-Image Turbo (bf16, ★★★ Best) with no extra download: recommended from 64 GB
+(measured peaks up to 53 GB; about 40 s at 1024 × 1024), used at its full size only, else the 4-bit model (★ Good)
+steps in. Removing either removes both, since they are the same files.
 
 Click to select uses SAM 2.1 (Apache-2.0, Meta) in Apple's Core ML conversions, in three sizes, each listed in Settings →
 Models with its own Download button: Tiny (80 MB, ★ Good), Base+ (166 MB, ★★ Better) and Large (457 MB, ★★★ Best,

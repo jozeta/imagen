@@ -45,7 +45,7 @@ final class ModelQualityTests: XCTestCase {
         XCTAssertFalse(catalog.variants.contains { $0.engine == .coreMLSegmenter && $0.hasProvisionalPeaks })
     }
 
-    /// Two segmenters, the better one listed second: the better installed one is used, the other is its fallback.
+    /// Two segmenters, the better one listed second: the better installed one is used, with no other as a fallback.
     func testTheBestInstalledSegmenterIsUsed() throws {
         let tiny = try XCTUnwrap(catalog.variant(id: "sam2-1-tiny"))
         var large = tiny
@@ -55,7 +55,7 @@ final class ModelQualityTests: XCTestCase {
         let both = try ModelSelector.select(style: .standard, task: .select, tier: .small, catalog: twoSAMs,
                                             installed: [tiny.id, large.id])
         XCTAssertEqual(both.preferred.id, "sam-large")
-        XCTAssertEqual(both.fallbacks.map(\.id), [tiny.id])
+        XCTAssertEqual(both.fallbacks.map(\.id), [])
         let onlyTiny = try ModelSelector.select(style: .standard, task: .select, tier: .small, catalog: twoSAMs,
                                                 installed: [tiny.id])
         XCTAssertEqual(onlyTiny.preferred.id, tiny.id)
@@ -78,21 +78,31 @@ final class ModelQualityTests: XCTestCase {
         XCTAssertEqual(try select(.xlarge), big.id)
     }
 
-    /// Turbo at 8 bits and bf16: the same download, measured on an M5 Pro (scripts/measure-zimage-peaks.sh), meant for
-    /// 64 GB; on a 48 GB Mac the 4-bit model is used.
+    /// Turbo at bf16: the same download, measured on an M5 Pro (scripts/measure-zimage-peaks.sh), meant for 64 GB; on
+    /// a 48 GB Mac the 4-bit model is used. (8-bit was measured too, slower than bf16 at the same memory, and left out.)
     func testTurboPrecisions() throws {
-        let ids = ["zimage-turbo", "zimage-turbo-q8", "zimage-turbo-bf16"]
+        let ids = ["zimage-turbo", "zimage-turbo-bf16"]
         let variants = try ids.map { try XCTUnwrap(catalog.variant(id: $0)) }
-        XCTAssertEqual(variants.map(\.quality), [.good, .better, .best])
-        XCTAssertEqual(variants.map(\.quantization), [.q4, .q8, .bf16])
+        XCTAssertEqual(variants.map(\.quality), [.good, .best])
+        XCTAssertEqual(variants.map(\.quantization), [.q4, .bf16])
         XCTAssertEqual(Set(variants.map(\.componentIDs)).count, 1, "one download")
         XCTAssertFalse(variants.contains(where: \.hasProvisionalPeaks))
-        XCTAssertEqual(variants.map { WorkSizes.recommendedTier(for: $0) }, [.large, .xlarge, .xlarge])
+        XCTAssertEqual(variants.map { WorkSizes.recommendedTier(for: $0) }, [.large, .xlarge])
         let pick = { (tier: MemoryTier) in
             try ModelSelector.select(style: .adultPhoto, task: .create, tier: tier, catalog: self.catalog,
                                      installed: Set(ids)).preferred.id
         }
         XCTAssertEqual(try pick(.large), "zimage-turbo")
         XCTAssertEqual(try pick(.xlarge), "zimage-turbo-bf16")
+    }
+
+    /// bf16 is used only at the tier's full size; short of memory, the 4-bit model steps down instead of bf16 shrinking.
+    func testBF16IsUsedOnlyAtFullSize() throws {
+        let selection = try ModelSelector.select(style: .adultPhoto, task: .create, tier: .xlarge, catalog: catalog,
+                                                 installed: ["zimage-turbo", "zimage-turbo-bf16"])
+        XCTAssertEqual(selection.fullSizeOnly, ["zimage-turbo-bf16"])
+        let plan = { (gigabytes: Int64) in MemoryGuard.decide(selection, availableBytes: gigabytes * 1_000_000_000).plan }
+        XCTAssertEqual(plan(60).map { [$0.variant.id, "\($0.side)"] }, ["zimage-turbo-bf16", "1536"])
+        XCTAssertEqual(plan(48).map { [$0.variant.id, "\($0.side)"] }, ["zimage-turbo", "1024"])
     }
 }
