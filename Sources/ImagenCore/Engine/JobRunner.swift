@@ -264,6 +264,8 @@ public actor JobRunner {
         if selection.kind == .select { return try await guardedClick(selection, allows: allows) }
         await segmenter.waitUntilIdle()
         try Task.checkCancellation()
+        // LaMa runs on another engine: like a click, it frees FLUX's kept model only when it must.
+        if selection.kind == .erase { return try await guardedClick(selection, allows: allows) }
         let held = await engine.heldModel()
         try Task.checkCancellation()
         let available = Int64(clamping: memory.availableMemory())
@@ -288,9 +290,9 @@ public actor JobRunner {
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
 
-    /// A click decides on the free memory first: one that fits leaves FLUX alone and never asks it what it holds (that
-    /// answer waits for a run in progress, a whole Create). Only a click that doesn't fit waits for FLUX's answer, frees
-    /// its kept model and the upscaler's, and decides again. The segmenter keeps its own.
+    /// A click (or a LaMa fill) decides on the free memory first: one that fits leaves FLUX alone and never asks it what
+    /// it holds (that answer waits for a run in progress, a whole Create). Only one that doesn't fit waits for FLUX's
+    /// answer, frees its kept model, the upscaler's and the other small engine's, and decides again. Each keeps its own.
     private func guardedClick(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async throws
         -> MemoryDecision {
         let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
@@ -303,6 +305,12 @@ public actor JobRunner {
             try Task.checkCancellation()
         }
         await upscaler.releaseMemory()
+        try Task.checkCancellation()
+        if selection.kind == .erase {
+            await segmenter.releaseMemory()
+        } else {
+            await inpainter.releaseMemory()
+        }
         try Task.checkCancellation()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }

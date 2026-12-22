@@ -39,9 +39,11 @@ final class FakeInpaintEngine: InpaintEngine, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var requests: [InpaintRequest] = []
     private(set) var released = 0
+    var failure: Error?
 
     func inpaint(_ request: InpaintRequest) async throws -> CGImage {
         lock.withLock { requests.append(request) }
+        if let failure { throw failure }
         return JobRunnerTests.solid(request.image.width, request.image.height, red: 1, green: 0, blue: 0)
     }
 
@@ -118,5 +120,49 @@ extension JobRunnerTests {
         XCTAssertTrue(inpainter.requests.isEmpty)
         let started = await engine.started
         XCTAssertTrue(started)
+    }
+
+    /// LaMa runs beside FLUX's kept model when both fit: FLUX keeps it for the next job.
+    func testLaMaLeavesFLUXLoadedWhenItFits() async throws {
+        let fixture = try laMaFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine(held: "flux2-klein-4b-bf16", heldRoot: fixture.store.root)
+        let (runner, _) = makeRunner(fixture, engine: engine, inpainter: FakeInpaintEngine(),
+                                     objectNamer: NamedAreas(answer: "lamp post").name)
+        _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "",
+                                            source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
+                                            strokes: [centreStroke])) { _ in }
+        let releases = await engine.releases
+        XCTAssertEqual(releases, 0)
+    }
+
+    /// A LaMa that fails (a broken install, a compile this macOS refuses, an area too thin for its square) gives way to
+    /// FLUX when FLUX can do the Remove.
+    func testAFailingLaMaGivesWayToFLUX() async throws {
+        let fixture = try laMaFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine(), inpainter = FakeInpaintEngine()
+        inpainter.failure = FakeEngineError.boom
+        let (runner, _) = makeRunner(fixture, engine: engine, inpainter: inpainter,
+                                     objectNamer: NamedAreas(answer: "lamp post").name)
+        _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "",
+                                            source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
+                                            strokes: [centreStroke])) { _ in }
+        let sent = await engine.requests
+        XCTAssertEqual(sent.first?.prompt, "remove the lamp post")
+    }
+
+    /// Without FLUX, LaMa's failure is the job's.
+    func testAFailingLaMaAloneFailsTheJob() async throws {
+        let fixture = try laMaFixture()
+        let inpainter = FakeInpaintEngine()
+        inpainter.failure = FakeEngineError.boom
+        let (runner, _) = makeRunner(fixture, inpainter: inpainter, objectNamer: NamedAreas(answer: "lamp post").name)
+        do {
+            _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "",
+                                                source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
+                                                strokes: [centreStroke])) { _ in }
+            XCTFail("expected the engine's failure")
+        } catch JobError.engine {}
     }
 }

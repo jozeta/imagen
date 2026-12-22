@@ -32,14 +32,15 @@ final class JobRunnerSelectTests: XCTestCase {
     }
 
     func setUp(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), segmenter: FakeSegmentEngine? = nil,
-               upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
+               upscaler: FakeUpscaleEngine = FakeUpscaleEngine(), inpainter: InpaintEngine = FakeInpaintEngine(),
                probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib)) throws -> Setup {
         let fallback = FakeSegmentEngine(result: try Self.region())
         let segmenter = segmenter ?? fallback
         let faces = FaceCounter()
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: nil, store: fixture.store,
-                               engine: engine, upscaler: upscaler, segmenter: segmenter, outputFolder: fixture.output,
-                               history: HistoryStore(file: fixture.historyFile), faceDetector: { _ in
+                               engine: engine, upscaler: upscaler, segmenter: segmenter, inpainter: inpainter,
+                               outputFolder: fixture.output, history: HistoryStore(file: fixture.historyFile),
+                               faceDetector: { _ in
             faces.add()
             return true
         })
@@ -195,8 +196,10 @@ final class JobRunnerSelectTests: XCTestCase {
         let memory = ResidentMemory(physicalMemory: 64 * Self.gib, free: 72 * Self.gib / 10, resident: 4 * Self.gib)
         memory.load()
         let engine = FakeEngine(memory: memory, held: Self.fluxID, heldRoot: fixture.store.root)
-        let setup = try setUp(fixture, engine: engine, probe: memory)
+        let inpainter = FakeInpaintEngine()
+        let setup = try setUp(fixture, engine: engine, inpainter: inpainter, probe: memory)
         _ = try await setup.runner.select(image: image, key: UUID(), at: .zero)
+        XCTAssertEqual(inpainter.released, 1, "LaMa's kept model goes too")
         let releases = await engine.releases
         let upscalerReleases = await setup.upscaler.releases
         let segmenterReleases = await setup.segmenter.releases

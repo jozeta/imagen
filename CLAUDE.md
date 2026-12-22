@@ -321,7 +321,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   the mask binary). `JobRunner+Erase`: after naming and the limits, a Remove the job named itself whose name isn't
   `ObjectNamer.personName` runs on LaMa when one is present (`.inpaint` over the grown blend mask, the usual finish);
   else FLUX. Remove is available with LaMa alone (`FeatureAvailability`); a person then needs FLUX (`modelMissing`).
-  The guard frees the inpainter with the upscaler and segmenter. GPU check: `LaMaGPUTests` (`IMAGEN_LAMA_PACKAGE`).
+  A LaMa fill is guarded like a click (frees FLUX only when it must); a failing LaMa gives way to FLUX when FLUX can
+  do the Remove (not on cancel or memory). The guard frees the inpainter with the upscaler and segmenter. GPU check: `LaMaGPUTests` (`IMAGEN_LAMA_PACKAGE`).
 - Engines in the catalog: each variant names its `engine` (`flux2`, `zimage`, `coreml-upscaler`, `coreml-segmenter`,
   `coreml-inpainter`); `ModelSelector` picks FLUX
   variants for every task but `upscale`/`select`, the upscaler only for `upscale` and the segmenter only for `select`
