@@ -4,4 +4,5 @@ baseline=2026-11              # held to the full security and UX baseline (rollo
 design=family
 design_decided=2026-12-21
 pwa=no                        # DES-PWA-1: a native macOS app, not a web app
+waive=HYG-PUB-2: GPL-3.0-or-later, not MIT (owner's decision, 2026-12-22): the better image and editing engines on the Mac (Qwen-Image via mzbac/qwen.image.swift, Draw Things' engine) are GPL-3.0, which an MIT app cannot include
 waive=SEC-3P-1: the only network requests are model downloads from huggingface.co at pinned revisions, verified by SHA-256, and huggingface.co/api/whoami-v2, the only non-download request, made only when the user presses Save on an optional Hugging Face token in Settings; no other third-party loads

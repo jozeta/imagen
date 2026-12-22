@@ -28,7 +28,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.graphics-design</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>MIT licence</string>
+	<string>Copyright © 2026 Johan Zetterström. GPL-3.0-or-later.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

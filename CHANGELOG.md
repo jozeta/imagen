@@ -4,6 +4,8 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Licence:** imagen's code is now GPL-3.0-or-later (was MIT), so GPL-licensed engines can be used. Model
+  licences are unchanged.
 - **History:** clicking a Generate Image thumbnail also puts its settings back (description, style, shape and
   references, as Use again); ⌘Z brings back text you had typed.
 - **Characters and details (Adult styles):** saved characters (a name and description of a fictional adult, checked

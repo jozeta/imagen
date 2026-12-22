@@ -426,7 +426,7 @@ this Mac if it's there, else the best installed one the memory guard allows. To 
 files yourself if you want to keep them.
 
 **See the version and licences.** Choose **imagen > About imagen**: the version, that images are for non-commercial
-use, and the licence of imagen (MIT) and of each installed model, with a link to it.
+use, and the licence of imagen (GPL-3.0-or-later) and of each installed model, with a link to it.
 
 ## Privacy and security
 
@@ -470,7 +470,7 @@ click one (Settings → General → Blur Adult thumbnails).
 
 ## Licence of the images
 
-The imagen code is MIT-licensed. Each model has its own licence, which Settings → Models links to next to its
+The imagen code is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). Each model has its own licence, which Settings → Models links to next to its
 Download button (FLUX.2 Klein 4B: Apache-2.0; FLUX.2 Klein 9B: FLUX Non-Commercial; Real-ESRGAN x4plus:
 BSD-3-Clause; SAM 2.1 Tiny: Apache-2.0; Z-Image Turbo: Apache-2.0, run with the MIT-licensed z-image-swift code
 inside the app). imagen is meant for **non-commercial use** of the images you make.
@@ -631,4 +631,6 @@ Apple's Core ML conversion published as `apple/coreml-sam2.1-tiny` on Hugging Fa
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright © 2026 Johan Zetterström. imagen is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for details.

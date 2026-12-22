@@ -12,7 +12,8 @@ with one Style menu (`Style`, 38 in all, in `StyleGroup` sections, one model), a
 size, recommended memory, Download/Remove) and recommends one for the Mac; features without an installed model are
 greyed out with a banner that offers the download. The app picks each job's model and size itself. An optional Adult
 content switch (Settings → General, off, confirmed when turned on) adds three Adult styles that run on a second
-engine, Z-Image Turbo, from text only. Public and open source (MIT code); images are for non-commercial use.
+engine, Z-Image Turbo, from text only. Public and open source (GPL-3.0-or-later code since 2026-12-22, MIT before; the owner switched so GPL engines can be
+used); images are for non-commercial use.
 
 Project type: Swift / macOS app. Created 2026-12-21. **The approved design is
 `docs/superpowers/specs/2026-12-21-imagen-design.md`**: read it before planning or building.
@@ -313,8 +314,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
   history, settings, About, signed/notarized DMG. M2 (done) = extend canvas, upscale, click-to-select. Qwen-Image / Qwen-Image-Edit were dropped from M2 on
-  2026-12-22; the one Swift MLX port (mzbac/qwen.image.swift) is GPL-3.0, which an MIT app can't take in. Revisit only
-  if a permissively licensed one appears. Adult mode (owner's decision, 2026-12-22): Z-Image Turbo as
+  2026-12-22; the one Swift MLX port (mzbac/qwen.image.swift) is GPL-3.0, which the MIT app couldn't take in then; imagen is GPL-3.0-or-later since 2026-12-22, so it can
+  be revisited. Adult mode (owner's decision, 2026-12-22): Z-Image Turbo as
   an optional second engine, its core vendored for macOS 15 (`docs/superpowers/specs/2026-12-22-z-image-spike.md`);
   no check of the finished image (owner's decision), the prompt limits stay.
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`

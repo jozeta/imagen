@@ -19,7 +19,7 @@ struct AboutView: View {
                     .textCase(.uppercase)
                     .padding(.top, LadaGlass.Spacing.xs)
                     .accessibilityAddTraits(.isHeader)
-                row("imagen") { Text("MIT").foregroundStyle(LadaGlass.Colors.text) }
+                row("imagen") { Text("GPL-3.0-or-later").foregroundStyle(LadaGlass.Colors.text) }
                 ForEach(services.installed) { variant in
                     row(variant.displayName) {
                         if LGAboutLink.isSafe(variant.licenceURL) {
