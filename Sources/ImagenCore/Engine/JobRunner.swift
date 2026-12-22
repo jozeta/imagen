@@ -1,59 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// What the user asked for. `source` and `strokes` are for edits (Replace and Remove need both, Instruct needs
-/// `source`, Extend needs `source` and `layout`); `aspect` and `references` are for Create. `removeTarget` names what
-/// Remove takes away (optional, see `ProfilePreset.styledPrompt`). `seed` is random unless given (tests give one to be deterministic).
-public struct JobRequest: Sendable {
-    public var task: ImageTask
-    /// The look, from the Style menu.
-    public var style: Style
-    public var prompt: String
-    public var aspect: AspectRatio
-    public var source: CGImage?
-    public var strokes: [BrushStroke]
-    public var removeTarget: String?
-    /// Create only (edits ignore them): 0–3 reference images, in the order "image 1", "image 2"… The job scales its
-    /// own copies, so changing the list after the job starts changes nothing for it.
-    public var references: [CGImage]
-    /// The user's text before ✨ Improve rewrote it into `prompt` (kept in the history); nil when not improved.
-    public var originalPrompt: String?
-    /// Extend only: the shape the opened image grows to.
-    public var layout: ExtendLayout?
-    /// Upscale only: how much larger.
-    public var upscaleFactor: UpscaleFactor?
-    public var seed: UInt64?
-
-    public init(task: ImageTask, style: Style, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
-                strokes: [BrushStroke] = [], removeTarget: String? = nil, references: [CGImage] = [],
-                originalPrompt: String? = nil, layout: ExtendLayout? = nil, upscaleFactor: UpscaleFactor? = nil,
-                seed: UInt64? = nil) {
-        self.task = task
-        self.style = style
-        self.prompt = prompt
-        self.aspect = aspect
-        self.source = source
-        self.strokes = strokes
-        self.removeTarget = removeTarget
-        self.references = references
-        self.originalPrompt = originalPrompt
-        self.layout = layout
-        self.upscaleFactor = upscaleFactor
-        self.seed = seed
-    }
-
-    /// Reference images count for Create only.
-    var usedReferences: [CGImage] { task == .create ? references : [] }
-
-    /// The kind of model work, which decides the memory peak: Remove with an object name is an instruct edit of the
-    /// crop (see `EditInput`), Create with references is reference work, every other task its own kind.
-    public var workKind: WorkKind {
-        if task == .remove && ProfilePreset.removeInstructionTarget(removeTarget) != nil { return .instruct }
-        if !usedReferences.isEmpty { return .reference }
-        return task.workKind
-    }
-}
-
 /// What a running job reports, in order.
 public enum JobEvent: Sendable, Equatable {
     /// Model files already in place are hashed before they count (a models folder from elsewhere, an earlier version's

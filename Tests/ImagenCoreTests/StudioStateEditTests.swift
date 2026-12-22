@@ -228,6 +228,36 @@ extension StudioStateEditTests {
         fake.fail(JobError.cancelled)
     }
 
+    func testOnlyErasingLayersShowTheMaskMessage() async throws {
+        let fake = FakeJob()
+        let state = try await openedState(fake)
+        state.editTask = .remove
+        let region = try MaskLayerTests.region(CGSize(width: 300, height: 200)) { _, _ in true }
+        state.maskLayers = [.region(region, erases: true), .stroke(BrushStroke(points: [.zero], radius: 9, erases: true))]
+
+        state.edit()
+
+        XCTAssertEqual(state.phase, .failed("Brush over the part you want to change first."))
+        XCTAssertFalse(fake.started)
+    }
+
+    func testReplaceSendsTheMaskLayers() async throws {
+        let fake = FakeJob()
+        let state = try await openedState(fake)
+        state.editPrompt = "a small wooden boat"
+        let region = try MaskLayerTests.region(CGSize(width: 300, height: 200)) { (100..<150).contains($0) && $1 > 10 }
+        state.maskLayers = [.region(region, erases: false)]
+        state.addStroke(stroke)
+        XCTAssertEqual(state.strokes, [stroke], "the stroke layers")
+
+        state.edit()
+
+        try await waitFor { fake.started }
+        let request = try XCTUnwrap(fake.requests.first)
+        XCTAssertEqual(request.maskLayers, [.region(region, erases: false), .stroke(stroke)])
+        fake.fail(JobError.cancelled)
+    }
+
     func testInstructIgnoresStrokes() async throws {
         let fake = FakeJob()
         let state = try await openedState(fake)

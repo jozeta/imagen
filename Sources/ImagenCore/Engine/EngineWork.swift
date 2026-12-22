@@ -30,7 +30,7 @@ struct EditInput {
         } else {
             // Replace and Remove.
             layout = nil
-            mask = try Mask.render(request.strokes, size: CGSize(width: source.width, height: source.height))
+            mask = try Mask.render(request.maskLayers, size: CGSize(width: source.width, height: source.height))
         }
     }
 

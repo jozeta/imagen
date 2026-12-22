@@ -69,7 +69,7 @@ public extension StudioState {
     internal func stageSource(_ image: CGImage, name: String, strokes: [BrushStroke]) {
         source = image
         sourceName = name
-        self.strokes = strokes
+        maskLayers = strokes.map(MaskLayer.stroke)
         updateExtendLayout(keepingChoice: false)
         updateUpscaleFactor()
     }

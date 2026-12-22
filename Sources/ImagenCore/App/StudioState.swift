@@ -88,8 +88,10 @@ import os
     /// The opened file's name (for the canvas's accessibility label).
     public internal(set) var sourceName = ""
     public private(set) var isOpening = false
-    /// The mask, in image pixels, in the order painted.
-    public internal(set) var strokes: [BrushStroke] = []
+    /// The mask, in image pixels, in the order made: brush strokes and selected regions.
+    public internal(set) var maskLayers: [MaskLayer] = []
+    /// The mask's brush strokes, in order (the brush overlay draws them).
+    public var strokes: [BrushStroke] { maskLayers.compactMap(\.stroke) }
     public var erasing = false
     /// In image pixels, held within `brushRadii`.
     public var brushRadius: CGFloat {
@@ -144,13 +146,13 @@ import os
         let task = editTask == .create ? .replace : editTask
         if task == .extend { return startExtend(source) }
         if task == .upscale { return startUpscale(source) }
-        if task != .instruct, !strokes.contains(where: { !$0.erases }) {
+        if task != .instruct, !maskLayers.contains(where: \.paints) {
             phase = .failed(Self.message(for: .mask(.empty)))
             return
         }
         let target = task == .remove ? ProfilePreset.removeInstructionTarget(removeTarget) : nil
         let request = JobRequest(task: task, style: style, prompt: task == .remove ? "" : editPrompt, source: source,
-                                 strokes: task == .instruct ? [] : strokes, removeTarget: target)
+                                 maskLayers: task == .instruct ? [] : maskLayers, removeTarget: target)
         start(request, shownPrompt: task == .remove ? target.map { "Removed the \($0)" } ?? "Removed part of the image"
             : editPrompt)
     }
@@ -208,7 +210,7 @@ import os
             case let .success(image):
                 self.source = image
                 self.sourceName = url.lastPathComponent
-                self.strokes = []
+                self.maskLayers = []
                 self.updateExtendLayout(keepingChoice: false)
                 self.updateUpscaleFactor()
                 if !jobRunning {
@@ -328,7 +330,7 @@ import os
 public extension StudioState {
     func addStroke(_ stroke: BrushStroke) {
         guard !stroke.points.isEmpty else { return }
-        strokes.append(stroke)
+        maskLayers.append(.stroke(stroke))
         dismissMessage()
     }
 
@@ -339,11 +341,11 @@ public extension StudioState {
     }
 
     func undoStroke() {
-        _ = strokes.popLast()
+        _ = maskLayers.popLast()
     }
 
     func clearMask() {
-        strokes = []
+        maskLayers = []
     }
 }
 

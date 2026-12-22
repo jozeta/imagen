@@ -146,11 +146,11 @@ struct EditToolbar: View {
             Spacer(minLength: 0)
             Button { state.undoStroke() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                 .buttonStyle(.lg(.ghost))
-                .disabled(state.strokes.isEmpty || state.isRunning)
+                .disabled(state.maskLayers.isEmpty || state.isRunning)
                 .accessibilityHint("Removes the last brush stroke. Command-Z.")
             Button { state.clearMask() } label: { Label("Clear", systemImage: "xmark.circle") }
                 .buttonStyle(.lg(.ghost))
-                .disabled(state.strokes.isEmpty || state.isRunning)
+                .disabled(state.maskLayers.isEmpty || state.isRunning)
                 .accessibilityHint("Removes the whole mask")
         }
         .disabled(state.isRunning)
