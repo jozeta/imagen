@@ -86,8 +86,10 @@ enum HistoryActions {
     static func copyImage(_ file: URL) {
         let item = NSPasteboardItem()
         item.setString(file.absoluteString, forType: .fileURL)
-        item.setDataProvider(PNGProvider.shared, forTypes: [.png])
-        PNGProvider.shared.files[ObjectIdentifier(item)] = file
+        // One provider per copy, kept until the next copy replaces it: a finished earlier copy can't touch this one.
+        let provider = PNGProvider(file: file)
+        PNGProvider.current = provider
+        item.setDataProvider(provider, forTypes: [.png])
         let board = NSPasteboard.general
         board.clearContents()
         board.writeObjects([item])
@@ -132,21 +134,24 @@ private struct Thumbnail: View {
     }
 }
 
-/// Supplies Copy Image's PNG bytes when a paste asks for them.
+/// Supplies one Copy Image's PNG bytes when a paste asks for them. AppKit asks on the main thread; the read is the
+/// file's bytes only (no decoding), at most `ImageLoader.defaultMaxBytes`, about a tenth of a second from an internal
+/// disk at that size. Reading at copy time instead would have to finish before the pasteboard is claimed, or a later
+/// copy could be overwritten.
 private final class PNGProvider: NSObject, NSPasteboardItemDataProvider {
-    static let shared = PNGProvider()
-    /// The file of each pasteboard item still on the pasteboard.
-    var files: [ObjectIdentifier: URL] = [:]
+    /// The latest copy's provider, kept alive while its item may be pasted.
+    static var current: PNGProvider?
+    private let file: URL
+
+    init(file: URL) {
+        self.file = file
+    }
 
     func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
-        guard let file = files[ObjectIdentifier(item)], HistoryItem.isPlainImageFile(file),
+        guard HistoryItem.isPlainImageFile(file),
               let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               Int64(size) <= ImageLoader.defaultMaxBytes,
               let data = try? Data(contentsOf: file) else { return }
         item.setData(data, forType: type)
-    }
-
-    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
-        files = [:]
     }
 }
