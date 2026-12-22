@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import XCTest
 @testable import ImagenCore
+import ImagenEngineCoreML
 @testable import ImagenEngineMLX
 
 /// Create with reference images and ✨ Improve prompt on this Mac's GPU, through `JobRunner` and the real engine.
@@ -134,7 +135,7 @@ final class ReferenceImproveGPUTests: XCTestCase {
         let images = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
         return JobRunner(catalog: .bundled, memory: SystemMemoryProbe(), chosenTier: tier, store: ModelStore(root: modelsRoot),
-                         engine: MLXImageEngine(), outputFolder: images,
+                         engine: MLXImageEngine(), upscaler: CoreMLUpscaleEngine(), outputFolder: images,
                          history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
 

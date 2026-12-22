@@ -26,12 +26,14 @@ final class ModelSelectorTests: XCTestCase {
         XCTAssertEqual(try select(.standard, .replace, .xlarge).maxSide, 1536)
         XCTAssertEqual(try select(.standard, .remove, .xlarge).maxSide, 1536)
         XCTAssertEqual(try select(.standard, .instruct, .xlarge).maxSide, 1536)
-        for task in ImageTask.allCases { XCTAssertEqual(try select(.standard, task, .xlarge).preferred.id, bf16) }
+        for task in ImageTask.allCases where task.engine == .flux2 {
+            XCTAssertEqual(try select(.standard, task, .xlarge).preferred.id, bf16)
+        }
     }
 
     func testSmallIsQ4At768() throws {
         for style in Style.allCases {
-            for task in ImageTask.allCases {
+            for task in ImageTask.allCases where task.engine == .flux2 {
                 let sel = try select(style, task, .small)
                 XCTAssertEqual(sel.preferred.id, small4)
                 XCTAssertEqual(sel.maxSide, 768)
@@ -101,7 +103,7 @@ final class ModelSelectorTests: XCTestCase {
 
     func testEveryStyleTaskTierResolvesWithBundledCatalog() throws {
         for style in Style.allCases {
-            for task in ImageTask.allCases {
+            for task in ImageTask.allCases where task.engine == .flux2 {
                 for tier in supported {
                     let sel = try select(style, task, tier)
                     XCTAssertEqual(sel.kind, task.workKind)
@@ -127,13 +129,14 @@ final class ModelSelectorTests: XCTestCase {
             switch task {
             case .create: return lettering.contains(style) ? 1024 : 2048
             case .replace, .remove, .instruct, .extend: return 1536
+            case .upscale: return 0
             }
         }
     }
 
     func testWorkSizesMatchTheSpecTable() throws {
         for tier in supported {
-            for task in ImageTask.allCases {
+            for task in ImageTask.allCases where task.engine == .flux2 {
                 for style in Style.allCases {
                     let expected = Self.specSide(tier, task, style)
                     XCTAssertEqual(try select(style, task, tier).maxSide, expected, "\(tier) \(task) \(style)")

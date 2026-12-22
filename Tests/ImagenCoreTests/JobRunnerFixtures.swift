@@ -95,6 +95,36 @@ actor FakeEngine: ImageEngine {
     }
 }
 
+/// Stands in for the Core ML upscaler: returns a solid image `factor` times the source, waits until cancelled, or throws.
+actor FakeUpscaleEngine: UpscaleEngine {
+    private let waitForCancel: Bool
+    private let failure: Error?
+    private(set) var requests: [UpscaleRequest] = []
+    private(set) var releases = 0
+
+    init(waitForCancel: Bool = false, failure: Error? = nil) {
+        self.waitForCancel = waitForCancel
+        self.failure = failure
+    }
+
+    func upscale(_ request: UpscaleRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> CGImage {
+        requests.append(request)
+        progress(0.5)
+        if let failure { throw failure }
+        if waitForCancel {
+            try await Task.sleep(for: .seconds(30))
+            throw FakeEngineError.boom
+        }
+        progress(1)
+        let factor = request.factor.rawValue
+        return JobRunnerTests.solid(request.image.width * factor, request.image.height * factor, red: 0, green: 0, blue: 1)
+    }
+
+    func releaseMemory() async {
+        releases += 1
+    }
+}
+
 /// Opens once; waiting on it is not cancellable.
 actor Gate {
     private var isOpen = false
@@ -251,7 +281,7 @@ extension XCTestCase {
             let factor = Int64(4000 + 2000 * index)
             // Improve has no image, so its one peak is at side 0.
             let improve = PeakMemory(kind: .improve, side: 0, bytes: factor * 1000)
-            let measured = peaks ? [improve] + WorkKind.allCases.filter { $0 != .improve }.flatMap { kind in
+            let measured = peaks ? [improve] + WorkKind.allCases.filter { !$0.isSizeless }.flatMap { kind in
                 [512, 768, 1024, 1536, 2048].filter { kind != .reference || referenceSides.contains($0) }.map {
                     PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * factor + (kind == .instruct ? instructExtra : 0)
                                + (kind == .reference ? referenceExtra : 0) + (kind == .extend ? extendExtra : 0))
@@ -259,7 +289,7 @@ extension XCTestCase {
             } : []
             variants.append(ModelVariant(id: id, displayName: id, quantization: [.q4, .q8, .bf16][index], licence: "Apache-2.0",
                                          licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: ["c-\(id)"],
-                                         peaks: measured, defaultSteps: 4, tasks: Set(ImageTask.allCases)))
+                                         peaks: measured, defaultSteps: 4, tasks: ImageTask.flux))
         }
         return Fixture(catalog: try ModelCatalog(components: components, variants: variants), contents: contents,
                        store: ModelStore(root: root.appendingPathComponent("Models")),
@@ -282,7 +312,7 @@ extension JobRunnerTests {
                     faces: Bool = false) -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
-                               engine: engine, outputFolder: fixture.output, history: history,
+                               engine: engine, upscaler: FakeUpscaleEngine(), outputFolder: fixture.output, history: history,
                                faceDetector: { _ in faces })
         return (TestRunner(runner: runner), history)
     }

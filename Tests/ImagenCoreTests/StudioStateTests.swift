@@ -181,13 +181,14 @@ final class StudioStateTests: XCTestCase {
             .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask(.empty), .missingSource, .modelMissing,
             .engine("raw-engine"), .composite, .save("raw-save"), .cancelled, .tooManyReferences(max: 3),
             .contentRefused(.sexualContentWithPerson), .contentRefused(.minors), .layoutUnavailable(.taller, .imageTooThin),
+            .upscaleTooLarge(.x2), .missingUpscaleFactor,
         ]
         for error in errors {
             // Exhaustive on purpose: a new JobError case doesn't compile here until it is given a message.
             switch error {
             case .prompt, .selection, .memory, .sizeUnavailable, .imageTooSmall, .areaTooThin, .mask, .missingSource,
                  .modelMissing, .engine, .composite, .save, .cancelled, .tooManyReferences, .contentRefused,
-                 .layoutUnavailable:
+                 .layoutUnavailable, .upscaleTooLarge, .missingUpscaleFactor:
                 let message = StudioState.message(for: error)
                 XCTAssertFalse(message.isEmpty, "\(error)")
                 XCTAssertFalse(message.contains("raw"), "\(error) leaks the raw error: \(message)")
@@ -213,6 +214,8 @@ final class StudioStateTests: XCTestCase {
         XCTAssertEqual(StudioState.message(for: .layoutUnavailable(.zoomOut, .canvasTooThin)),
                        "This image is too long and narrow to zoom out at this Mac's image size.")
         XCTAssertEqual(StudioState.message(for: .layoutUnavailable(nil, .alreadyThatShape)), "Choose a layout first.")
+        XCTAssertEqual(StudioState.message(for: .upscaleTooLarge(.x4)), "The result would be over 64 megapixels.")
+        XCTAssertEqual(StudioState.message(for: .missingUpscaleFactor), "Choose how much larger first.")
         XCTAssertEqual(StudioState.message(for: .tooManyReferences(max: 3)), "Use up to 3 images. Remove one and try again.")
         XCTAssertEqual(StudioState.message(for: .imageTooSmall), "This image is too small to edit (at least 64 × 64 pixels).")
         XCTAssertEqual(StudioState.message(for: .areaTooThin),

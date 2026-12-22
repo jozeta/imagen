@@ -4,13 +4,13 @@ import XCTest
 @testable import ImagenCore
 
 final class HistoryStoreTests: XCTestCase {
-    private func item(_ seconds: TimeInterval, prompt: String = "a cat") -> HistoryItem {
+    fileprivate func item(_ seconds: TimeInterval, prompt: String = "a cat") -> HistoryItem {
         HistoryItem(id: UUID(), file: URL(fileURLWithPath: "/tmp/imagen-\(seconds).png"),
                     date: Date(timeIntervalSince1970: 1_800_000_000 + seconds), task: .create, style: .standard,
                     prompt: prompt, variantID: "flux2-klein-4b-bf16", seed: 42, width: 1024, height: 1024)
     }
 
-    private func historyFile() throws -> URL {
+    fileprivate func historyFile() throws -> URL {
         try DownloadFixtures.temporaryRoot(self).appendingPathComponent("history.json")
     }
 
@@ -298,5 +298,44 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(reread.count, 1)
         XCTAssertNil(reread.first?.layout)
         XCTAssertEqual(reread.first.map(StudioState.historyLabel), "Extended")
+    }
+}
+
+// MARK: - Upscale
+
+extension HistoryStoreTests {
+    func testAnUpscaleItemRoundTrips() async throws {
+        let file = try historyFile()
+        var entry = item(1, prompt: "")
+        entry.task = .upscale
+        entry.upscaleFactor = .x4
+        try await HistoryStore(file: file).add(entry)
+        let data = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(data.contains("\"upscaleFactor\" : 4"), "the raw value is stored")
+
+        let items = await HistoryStore(file: file).all()
+        let reread = try XCTUnwrap(items.first)
+        XCTAssertEqual(reread.task, .upscale)
+        XCTAssertEqual(reread.upscaleFactor, .x4)
+    }
+
+    /// A factor imagen doesn't know (a later version, or an edited file) is ignored, not the whole history; items from
+    /// before Upscale have none.
+    func testAnUnknownFactorIsIgnoredAndOldItemsHaveNone() async throws {
+        let file = try historyFile()
+        var upscaled = item(1, prompt: "")
+        upscaled.task = .upscale
+        upscaled.upscaleFactor = .x2
+        try await HistoryStore(file: file).add(item(2, prompt: "a cat"))
+        try await HistoryStore(file: file).add(upscaled)
+        var objects = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+        let index = try XCTUnwrap(objects.firstIndex { $0["task"] as? String == "upscale" })
+        objects[index]["upscaleFactor"] = 3
+        try JSONSerialization.data(withJSONObject: objects).write(to: file)
+
+        let reread = await HistoryStore(file: file).all()
+
+        XCTAssertEqual(reread.count, 2)
+        XCTAssertEqual(reread.map(\.upscaleFactor), [nil, nil])
     }
 }

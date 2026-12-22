@@ -1,5 +1,6 @@
 import AppKit
 import ImagenCore
+import ImagenEngineCoreML
 import ImagenEngineMLX
 import SwiftUI
 
@@ -35,6 +36,7 @@ struct ImagenApp: App {
         let environment = ProcessInfo.processInfo.environment
         _services = State(initialValue: AppServices(catalog: catalog, settings: AppSettings(), environment: environment,
                                                     memory: SystemMemoryProbe(), engine: MLXImageEngine(catalog: catalog),
+                                                    upscaler: CoreMLUpscaleEngine(catalog: catalog),
                                                     history: HistoryStore(file: HistoryStore.defaultFile),
                                                     account: HuggingFaceAccount(store: Self.tokenStore(environment))))
     }

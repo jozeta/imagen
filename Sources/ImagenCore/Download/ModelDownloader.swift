@@ -14,7 +14,12 @@ public enum DownloadError: Error, Equatable {
     /// Hugging Face refused a model marked "Needs account" because no token could be read for it (signed out meanwhile,
     /// an unreadable Keychain) or it didn't accept the token sent (401: revoked or expired): sign in again.
     case needsSignIn
+    /// A model zip matched its pin but what it holds didn't pass the unpack checks (`Unpacker`); the zip's path.
+    case badArchive(file: String)
 }
+
+/// Unpacks a verified model zip into its component's folder (`Unpacker.unpack`); tests stand in for it.
+typealias ArchiveUnpack = @Sendable (_ archive: URL, _ file: ModelFile, _ folder: URL) throws -> Void
 
 /// The app's only network code: downloads a variant's pinned model files from Hugging Face into a `ModelStore`.
 ///
@@ -25,18 +30,20 @@ public enum DownloadError: Error, Equatable {
 /// the file CDN or any other host). Each file streams into
 /// `<file>.partial` while it is hashed with SHA-256; it moves into place only when its size and hash match the
 /// catalog, and the component's marker (with each file's verified size and date) is written only after every file
-/// has. An interrupted download resumes with a `Range` request.
+/// has. An interrupted download resumes with a `Range` request. A model zip is then unpacked and checked (`Unpacker`) and
+/// kept beside what it unpacked to, so a damaged unpacked file is reinstalled from it without the network.
 public actor ModelDownloader {
     /// Free space kept on top of the bytes still to download.
     static let diskMargin: Int64 = 1 << 30
     private static let hashChunk = 8 << 20
 
-    private let store: ModelStore
+    let store: ModelStore
     private let session: URLSession
     /// The user's Hugging Face token, read once per download of a model marked `needsAccount`.
     private let token: @Sendable () -> String?
-    private let diskSpace: @Sendable (URL) -> Int64
+    let diskSpace: @Sendable (URL) -> Int64
     private let writeChunk: @Sendable (FileHandle, Data) throws -> Void
+    let unpack: ArchiveUnpack
     /// Component installs in progress, by component ID. Variants share components (every one shares the VAE), so a
     /// second download of a component waits for the running one instead of writing the same partial file.
     private var inFlight: [String: Flight] = [:]
@@ -62,14 +69,16 @@ public actor ModelDownloader {
         self.init(store: store, session: session, token: token, diskSpace: diskSpace) { try $0.write(contentsOf: $1) }
     }
 
-    /// Tests: `writeChunk` stands in for writing a received chunk to the partial file.
+    /// Tests: `writeChunk` stands in for writing a received chunk to the partial file, `unpack` for unpacking a zip.
     init(store: ModelStore, session: URLSession, token: @escaping @Sendable () -> String? = { nil },
-         diskSpace: @escaping @Sendable (URL) -> Int64, writeChunk: @escaping @Sendable (FileHandle, Data) throws -> Void) {
+         diskSpace: @escaping @Sendable (URL) -> Int64, writeChunk: @escaping @Sendable (FileHandle, Data) throws -> Void,
+         unpack: @escaping ArchiveUnpack = ModelDownloader.unpackArchive) {
         self.store = store
         self.session = session
         self.token = token
         self.diskSpace = diskSpace
         self.writeChunk = writeChunk
+        self.unpack = unpack
     }
 
     /// Space available for important downloads on the volume holding `url` (or its nearest existing parent).
@@ -128,7 +137,9 @@ public actor ModelDownloader {
         let needed = catalog.components(of: variant).filter { !store.isInstalled($0) }
         let remaining = store.bytesToDownload(variant, in: catalog)
         if !needed.isEmpty {
-            let required = remaining + Self.diskMargin
+            // An archive's files take room twice more: unpacked, and compiled for Core ML on first use.
+            let unpacked = needed.flatMap(\.files).flatMap { $0.unpack ?? [] }.reduce(Int64(0)) { $0 + $1.size }
+            let required = remaining + Self.diskMargin + 2 * unpacked
             let available = diskSpace(store.root)
             guard available >= required else { throw DownloadError.notEnoughDisk(needed: required, available: available) }
         }
@@ -192,7 +203,10 @@ public actor ModelDownloader {
         for file in component.files {
             try await fetch(file, of: component, access: access, meter: meter)
         }
-        // Every file's hash matched as it was fetched (or, for one already in place, just now): stamp them.
+        for file in component.files where file.unpack != nil {
+            try await unpackOffActor(file, of: component)
+        }
+        // Every file's hash matched as it was fetched or unpacked (or, for one already in place, just now): stamp them.
         try store.writeVerifiedMarker(for: component)
     }
 

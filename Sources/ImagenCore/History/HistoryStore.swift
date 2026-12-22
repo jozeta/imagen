@@ -27,10 +27,12 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var originalPrompt: String?
     /// Extend's layout (its label when the prompt is empty); nil for other tasks and items from before Extend.
     public var layout: ExtendLayout?
+    /// Upscale's factor (its label); nil for other tasks and items from before Upscale.
+    public var upscaleFactor: UpscaleFactor?
 
     public init(id: UUID = UUID(), file: URL, date: Date, task: ImageTask, style: Style, prompt: String,
                 variantID: String, seed: UInt64, width: Int, height: Int, references: [String] = [],
-                originalPrompt: String? = nil, layout: ExtendLayout? = nil) {
+                originalPrompt: String? = nil, layout: ExtendLayout? = nil, upscaleFactor: UpscaleFactor? = nil) {
         self.id = id
         self.file = file
         self.date = date
@@ -44,10 +46,12 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         self.references = references
         self.originalPrompt = originalPrompt
         self.layout = layout
+        self.upscaleFactor = upscaleFactor
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, file, date, task, style, prompt, variantID, seed, width, height, references, originalPrompt, layout
+        case upscaleFactor
         /// Written by earlier versions in place of `style`: one of five profiles.
         case profile
     }
@@ -72,6 +76,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         originalPrompt = try container.decodeIfPresent(String.self, forKey: .originalPrompt)
         // An unknown layout (from a later version) reads as none rather than failing the whole history.
         layout = try? container.decodeIfPresent(ExtendLayout.self, forKey: .layout)
+        upscaleFactor = try? container.decodeIfPresent(UpscaleFactor.self, forKey: .upscaleFactor)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -89,6 +94,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         try container.encode(references, forKey: .references)
         try container.encodeIfPresent(originalPrompt, forKey: .originalPrompt)
         try container.encodeIfPresent(layout, forKey: .layout)
+        try container.encodeIfPresent(upscaleFactor, forKey: .upscaleFactor)
     }
 }
 

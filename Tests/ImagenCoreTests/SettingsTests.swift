@@ -7,11 +7,9 @@ final class SettingsTests: XCTestCase {
     private var suiteNames: [ObjectIdentifier: String] = [:]
 
     private func defaults() -> UserDefaults {
-        let name = "imagen-settings-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        suiteNames[ObjectIdentifier(defaults)] = name
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-        return defaults
+        let suite = TestDefaults.make("imagen-settings-tests", for: self)
+        suiteNames[ObjectIdentifier(suite.defaults)] = suite.name
+        return suite.defaults
     }
 
     /// Settings over `store`, reading saved-only values (the earlier tier) from the store's own domain.
@@ -189,6 +187,10 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(StudioState.diskSize(7_751_105_712), "7.8 GB")
         XCTAssertEqual(StudioState.diskSize(1_000_000_000), "1.0 GB")
         XCTAssertEqual(StudioState.diskSize(0), "0.0 GB")
+        XCTAssertEqual(StudioState.diskSize(30_996_079), "31 MB", "under a gigabyte in whole megabytes")
+        XCTAssertEqual(StudioState.diskSize(1_600_000), "2 MB")
+        XCTAssertEqual(StudioState.diskSize(999_400_000), "999 MB")
+        XCTAssertEqual(StudioState.diskSize(999_600_000), "1.0 GB")
     }
 
     func testRemoveQuestion() {

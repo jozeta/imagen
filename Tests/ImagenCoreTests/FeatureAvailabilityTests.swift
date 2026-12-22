@@ -13,7 +13,7 @@ final class FeatureAvailabilityTests: XCTestCase {
     func testNothingInstalledRecommendsTheTiersModel() throws {
         let expected: [MemoryTier: String] = [.small: fourBit, .medium: eightBit, .large: bf16, .xlarge: bf16]
         for (tier, id) in expected {
-            for feature in AppFeature.allCases {
+            for feature in AppFeature.flux {
                 let recommended = try XCTUnwrap(catalog.variant(id: id))
                 XCTAssertEqual(availability(feature, tier, installed: []), .unavailable(.noModel(recommended: recommended)),
                                "\(feature) on \(tier)")
@@ -22,14 +22,14 @@ final class FeatureAvailabilityTests: XCTestCase {
     }
 
     func testOnlyQ4OnAnExtraLargeMacStillWorks() throws {
-        for feature in AppFeature.allCases {
+        for feature in AppFeature.flux {
             XCTAssertEqual(availability(feature, .xlarge, installed: [fourBit]), .available(try XCTUnwrap(catalog.variant(id: fourBit))))
         }
     }
 
     func testQ8OnAMediumMac() throws {
         let model = try XCTUnwrap(catalog.variant(id: eightBit))
-        for feature in AppFeature.allCases {
+        for feature in AppFeature.flux {
             XCTAssertEqual(availability(feature, .medium, installed: [fourBit, eightBit]), .available(model))
             XCTAssertTrue(availability(feature, .medium, installed: [eightBit]).isAvailable)
         }
@@ -46,7 +46,7 @@ final class FeatureAvailabilityTests: XCTestCase {
     }
 
     func testAnUnsupportedMacHasNothing() {
-        for feature in AppFeature.allCases {
+        for feature in AppFeature.flux {
             XCTAssertEqual(availability(feature, .unsupported, installed: [fourBit, eightBit, bf16]), .unavailable(.unsupportedMac))
         }
     }
@@ -54,7 +54,7 @@ final class FeatureAvailabilityTests: XCTestCase {
     func testAFeatureNoModelInTheCatalogDoesIsNotAvailableYet() throws {
         let createOnly = catalog.variants.map { variant -> ModelVariant in
             var copy = variant
-            copy.tasks = [.create]
+            if copy.engine == .flux2 { copy.tasks = [.create] }
             return copy
         }
         let catalog = try ModelCatalog(variants: createOnly)
@@ -80,9 +80,12 @@ final class FeatureAvailabilityTests: XCTestCase {
     }
 
     func testFeaturesFollowTheTasks() {
-        XCTAssertEqual(AppFeature.allCases.map(\.task), [.create, .replace, .remove, .instruct, .extend, .create])
+        XCTAssertEqual(AppFeature.allCases.map(\.task), [.create, .replace, .remove, .instruct, .extend, .create, .upscale])
         XCTAssertEqual(AppFeature.allCases.map(\.displayName),
-                       ["Generate Image", "Replace", "Remove", "Edit by instruction", "Extend", "Improve prompt"])
+                       ["Generate Image", "Replace", "Remove", "Edit by instruction", "Extend", "Improve prompt", "Upscale"])
+        XCTAssertEqual(AppFeature(task: .upscale), .upscale)
+        XCTAssertTrue(AppFeature.upscale.editsImages)
+        XCTAssertFalse(AppFeature.upscale.makesImages)
         XCTAssertEqual(AppFeature(task: .extend), .extend)
         XCTAssertTrue(AppFeature.extend.editsImages)
         XCTAssertFalse(AppFeature.extend.makesImages)

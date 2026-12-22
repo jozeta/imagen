@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import ImagenCore
+import ImagenEngineCoreML
 @testable import ImagenEngineMLX
 
 /// One Create per style on this Mac's GPU, to look at whether each preset gives its look. Opt-in:
@@ -28,7 +29,8 @@ final class StyleGPUTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         let store = ModelStore(root: root)
         let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: .medium, store: store,
-                               engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
+                               engine: MLXImageEngine(catalog: catalog),
+                               upscaler: CoreMLUpscaleEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: HistoryStore(file: folder.appendingPathComponent("history.json")))
         let styles = environment["IMAGEN_CHECK_STYLES"].map { $0.split(separator: ",").compactMap { Style(rawValue: String($0)) } }
             ?? Self.defaultStyles

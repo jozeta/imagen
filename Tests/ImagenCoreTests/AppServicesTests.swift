@@ -10,9 +10,7 @@ final class AppServicesTests: XCTestCase {
     func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
                       memory: UInt64? = nil, account: HuggingFaceAccount? = nil,
                       configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
-        let name = "imagen-services-tests-\(UUID().uuidString)"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-        var settings = AppSettings(defaults: UserDefaults(suiteName: name)!)
+        var settings = AppSettings(defaults: TestDefaults.make("imagen-services-tests", for: self).defaults)
         settings.outputFolder = fixture.output
         settings.modelFolder = fixture.store.root
         configure(&settings)
@@ -20,6 +18,7 @@ final class AppServicesTests: XCTestCase {
         let account = account ?? HuggingFaceAccount(store: InMemoryTokenStore()) { _ in .unreachable }
         return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
                            memory: FakeProbe(physicalMemory: memory ?? 64 * gib, available: 60 * gib), engine: engine,
+                           upscaler: FakeUpscaleEngine(),
                            history: HistoryStore(file: fixture.historyFile), account: account) { store, token in
             ModelDownloader(store: store, session: StubProtocol.session(), token: token) { _ in Int64(1) << 40 }
         }
@@ -266,7 +265,7 @@ final class AppServicesTests: XCTestCase {
         try await services.stageScreenshot(.noModels(prompt: "a lighthouse at dusk"))
 
         let eightBit = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q8"))
-        for feature in AppFeature.allCases {
+        for feature in AppFeature.flux {
             XCTAssertEqual(services.studio.availability[feature], .unavailable(.noModel(recommended: eightBit)))
         }
         XCTAssertEqual(services.studio.prompt, "a lighthouse at dusk")

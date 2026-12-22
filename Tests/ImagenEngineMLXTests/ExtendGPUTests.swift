@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import XCTest
 @testable import ImagenCore
+import ImagenEngineCoreML
 @testable import ImagenEngineMLX
 
 /// Extend on this Mac's GPU, through `JobRunner` and the real engine. Opt-in and slow:
@@ -144,7 +145,7 @@ final class ExtendGPUTests: XCTestCase {
         let images = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
         return JobRunner(catalog: .bundled, memory: SystemMemoryProbe(), chosenTier: tier, store: ModelStore(root: modelsRoot),
-                         engine: MLXImageEngine(), outputFolder: images,
+                         engine: MLXImageEngine(), upscaler: CoreMLUpscaleEngine(), outputFolder: images,
                          history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
 }

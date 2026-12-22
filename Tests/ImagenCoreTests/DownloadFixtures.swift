@@ -24,7 +24,7 @@ enum DownloadFixtures {
         ModelVariant(id: id, displayName: id, quantization: .q4, licence: "Apache-2.0",
                      licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: components,
                      peaks: [PeakMemory(kind: .create, side: 512, bytes: 1000)], defaultSteps: 4,
-                     tasks: Set(ImageTask.allCases))
+                     tasks: ImageTask.flux)
     }
 
     /// Deterministic bytes of the given length.
@@ -57,6 +57,16 @@ enum DownloadFixtures {
             try store.writeVerifiedMarker(for: component)
         }
     }
+}
+
+extension ImageTask {
+    /// The tasks a FLUX variant does: every one but Upscale.
+    static let flux = Set(allCases.filter { $0.engine == .flux2 })
+}
+
+extension AppFeature {
+    /// The features FLUX models do: every one but Upscale, in the app's order.
+    static let flux = allCases.filter { $0.task.engine == .flux2 }
 }
 
 /// Serves canned replies to every request of a session built with `StubProtocol.session()`. No real network.

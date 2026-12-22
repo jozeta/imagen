@@ -275,7 +275,8 @@ extension AppServicesTests {
         let saving = Task { await account.save(Self.accountToken) }
         while store.saveStarted.wait(timeout: .now()) == .timedOut { try await Task.sleep(for: .milliseconds(1)) }
         try services.download(gated)
-        try await Task.sleep(for: .milliseconds(50)) // the download's refresh queues behind the blocked Save
+        // The download's refresh is queued behind the blocked Save: two store calls asked for and not finished.
+        try await waitFor({ account.pendingStoreCalls == 2 }, timeout: .seconds(5))
         store.finishSave.signal()
         _ = await saving.value
         try await waitFor({ services.downloads.isEmpty }, timeout: .seconds(5))

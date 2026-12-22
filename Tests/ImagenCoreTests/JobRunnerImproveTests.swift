@@ -201,7 +201,8 @@ extension JobRunnerTests {
         try install("flux2-klein-4b-q8", in: fixture)
         let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * Self.gib,
                                                                          available: 60 * Self.gib),
-                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               chosenTier: nil, store: fixture.store, engine: engine,
+                               upscaler: FakeUpscaleEngine(), outputFolder: fixture.output,
                                history: HistoryStore(file: fixture.historyFile), faceDetector: { _ in faces })
         return (runner, Lines())
     }
@@ -215,7 +216,8 @@ extension JobRunnerTests {
                                                       "The woman from image 1 on a beach "])
         let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * Self.gib,
                                                                          available: 60 * Self.gib),
-                               chosenTier: nil, store: fixture.store, engine: engine, outputFolder: fixture.output,
+                               chosenTier: nil, store: fixture.store, engine: engine,
+                               upscaler: FakeUpscaleEngine(), outputFolder: fixture.output,
                                history: HistoryStore(file: fixture.historyFile), faceDetector: { _ in true })
         let seen = Lines()
         do {

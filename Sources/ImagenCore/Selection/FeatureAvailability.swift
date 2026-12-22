@@ -2,7 +2,7 @@
 /// catalog entry lists. New features (Upscale…) are added here with their task. ✨ Improve prompt runs the text encoder
 /// of the model Generate Image would use, so it counts as a `.create` feature (`init(task:)` never gives it).
 public enum AppFeature: String, CaseIterable, Sendable {
-    case generate, replace, remove, instruct, extend, improve
+    case generate, replace, remove, instruct, extend, improve, upscale
 
     public init(task: ImageTask) {
         switch task {
@@ -11,6 +11,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .remove: self = .remove
         case .instruct: self = .instruct
         case .extend: self = .extend
+        case .upscale: self = .upscale
         }
     }
 
@@ -21,6 +22,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .remove: return .remove
         case .instruct: return .instruct
         case .extend: return .extend
+        case .upscale: return .upscale
         }
     }
 
@@ -33,6 +35,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
         case .instruct: return "Edit by instruction"
         case .extend: return "Extend"
         case .improve: return "Improve prompt"
+        case .upscale: return "Upscale"
         }
     }
 
@@ -40,7 +43,7 @@ public enum AppFeature: String, CaseIterable, Sendable {
     var makesImages: Bool { self == .generate }
 
     /// Whether the feature changes an opened image.
-    var editsImages: Bool { [.replace, .remove, .instruct, .extend].contains(self) }
+    var editsImages: Bool { [.replace, .remove, .instruct, .extend, .upscale].contains(self) }
 }
 
 /// Why a feature can't be used on this Mac right now.

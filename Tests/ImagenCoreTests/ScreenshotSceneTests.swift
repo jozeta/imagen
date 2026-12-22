@@ -233,5 +233,36 @@ final class ScreenshotSceneTests: XCTestCase {
         XCTAssertEqual(fake.count, 0)
         XCTAssertEqual(state.history, [])
     }
+
+    func testReadsTheUpscaleScene() {
+        let image = URL(fileURLWithPath: "/photos/lighthouse.png")
+        XCTAssertNil(ScreenshotScene.from(environment: ["IMAGEN_SCREENSHOT_STATE": "upscale"]), "needs an image")
+        func scene(_ factor: String?) -> ScreenshotScene? {
+            var environment = ["IMAGEN_SCREENSHOT_STATE": "upscale", "IMAGEN_SCREENSHOT_IMAGE": image.path]
+            environment["IMAGEN_SCREENSHOT_FACTOR"] = factor
+            return ScreenshotScene.from(environment: environment)
+        }
+        XCTAssertEqual(scene(nil), .upscale(image: image, factor: .x2))
+        XCTAssertEqual(scene("4"), .upscale(image: image, factor: .x4))
+        XCTAssertEqual(scene("2"), .upscale(image: image, factor: .x2))
+        XCTAssertEqual(scene("3"), .upscale(image: image, factor: .x2), "anything else is ×2")
+        XCTAssertEqual(scene("x4"), .upscale(image: image, factor: .x2))
+    }
+
+    func testUpscaleSceneShowsTheFactorWithoutAJob() async throws {
+        let fake = FakeJob()
+        let state = try await studio(fake)
+        state.editPrompt = "left over"
+        try await state.stage(.upscale(image: try png(), factor: .x4))
+        XCTAssertEqual(state.mode, .edit)
+        XCTAssertEqual(state.editTask, .upscale)
+        XCTAssertEqual(state.upscaleFactor, .x4)
+        XCTAssertEqual(state.strokes, [])
+        XCTAssertEqual(state.source?.width, 400)
+        XCTAssertNotNil(state.upscaleNote)
+        XCTAssertTrue(state.canEdit)
+        XCTAssertEqual(fake.count, 0)
+        XCTAssertEqual(state.history, [])
+    }
 }
 #endif

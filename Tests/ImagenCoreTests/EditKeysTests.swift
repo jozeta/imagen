@@ -24,7 +24,8 @@ final class EditKeysTests: XCTestCase {
     }
 
     func testNoBrushOutsideTheMaskedEdits() {
-        for (mode, task) in [(StudioState.Mode.create, ImageTask.replace), (.edit, .instruct), (.edit, .extend)] {
+        for (mode, task) in [(StudioState.Mode.create, ImageTask.replace), (.edit, .instruct), (.edit, .extend),
+                            (.edit, .upscale)] {
             XCTAssertNil(action(.smaller, mode: mode, task: task))
             XCTAssertNil(action(.eraser, mode: mode, task: task))
             XCTAssertEqual(action(.undo, mode: mode, task: task), .undoText, "⌘Z keeps its usual meaning")

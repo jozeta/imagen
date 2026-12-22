@@ -10,8 +10,8 @@ final class Klein9BCatalogTests: XCTestCase {
     /// One 9B variant: a bf16 twin on the same files would share every file (so removing either freed nothing) and
     /// reload the model between jobs.
     func testOneVariantIsListedAfterThe4BOnes() {
-        XCTAssertEqual(catalog.variants.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16",
-                                                    Self.nineB])
+        XCTAssertEqual(catalog.variants.filter { $0.engine == .flux2 }.map(\.id),
+                       ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16", Self.nineB])
     }
 
     func testTheyNeedAnAccountAndCarryTheNonCommercialLicence() throws {
@@ -24,12 +24,13 @@ final class Klein9BCatalogTests: XCTestCase {
             XCTAssertEqual(variant.licence, "FLUX Non-Commercial")
             XCTAssertEqual(variant.licenceURL.absoluteString, "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B/blob/"
                            + "1498bcb8aaebb230bae82c34b02ecc4087beebac/LICENSE.md")
-            XCTAssertEqual(variant.tasks, Set(ImageTask.allCases), "the same tasks as 4B, Extend included")
+            XCTAssertEqual(variant.tasks, Set(ImageTask.allCases.filter { $0.engine == .flux2 }),
+                           "the same tasks as 4B, Extend included")
             XCTAssertEqual(variant.defaultSteps, 4)
             XCTAssertEqual(variant.componentIDs, ["transformer-9b-bf16", "vae", "text-encoder-8b-8bit"])
             XCTAssertFalse(variant.hasProvisionalPeaks, "measured")
         }
-        for variant in catalog.variants where variant.family == .klein4B {
+        for variant in catalog.variants where variant.engine == .flux2 && variant.family == .klein4B {
             XCTAssertNil(variant.needsAccount)
             XCTAssertFalse(variant.hasProvisionalPeaks)
         }

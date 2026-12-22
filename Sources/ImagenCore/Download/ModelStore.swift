@@ -6,7 +6,8 @@ import Foundation
 /// as the engine spike's "How the app feeds the package" section lays it out. A download in progress is a
 /// `<file>.partial` next to its final place. A component is installed only when its `.imagen-complete` marker holds the
 /// catalog revision and a verified stamp (each file's size and modification date when its SHA-256 last matched), and
-/// every file is in place at its catalog size with that same size and date. A partial file never counts, and a file
+/// every file is in place at its catalog size with that same size and date. "Every file" is `installedFiles`: a model
+/// zip and the files it unpacked to (`Unpacker`). A partial file never counts, and a file
 /// that changed since it was hashed counts only after `ModelCheck` hashes it again. Markers from earlier versions (the
 /// bare revision, no stamp) and folders adopted from elsewhere are checked the same way, once.
 public struct ModelStore: Sendable {
@@ -102,7 +103,7 @@ public struct ModelStore: Sendable {
             ?? String(bytes: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard revision == component.revision else { return .missing }
         var stamped = marker != nil
-        for file in component.files {
+        for file in component.installedFiles {
             guard let stamp = Self.stamp(at: fileURL(file, of: component)), stamp.size == file.size else { return .missing }
             if marker?.files[file.installRelativePath] != stamp { stamped = false }
         }
@@ -125,10 +126,11 @@ public struct ModelStore: Sendable {
         try writeMarker(for: component, stamps: currentStamps(of: component))
     }
 
-    /// Each file's size and modification date now; nil if a file isn't a regular file.
+    /// Each installed file's size and modification date now (an archive's unpacked files too); nil if one isn't a
+    /// regular file.
     func currentStamps(of component: ModelComponent) -> [String: Stamp]? {
         var stamps: [String: Stamp] = [:]
-        for file in component.files {
+        for file in component.installedFiles {
             guard let stamp = Self.stamp(at: fileURL(file, of: component)) else { return nil }
             stamps[file.installRelativePath] = stamp
         }
@@ -183,10 +185,11 @@ public struct ModelStore: Sendable {
     }
 
     /// A partial file larger than the file is started again, and a file in place whose hash failed is replaced, so
-    /// both count in full.
+    /// both count in full; so does an archive one of whose unpacked files failed (it is unpacked again).
     func remainingBytes(_ file: ModelFile, of component: ModelComponent) -> Int64 {
         if Self.regularFileSize(at: fileURL(file, of: component)) == file.size {
-            return failedHash(file, of: component) ? file.size : 0
+            let failed = ([file] + (file.unpack ?? [])).contains { failedHash($0, of: component) }
+            return failed ? file.size : 0
         }
         guard let partial = Self.regularFileSize(at: partialURL(file, of: component)),
               partial <= file.size else { return file.size }

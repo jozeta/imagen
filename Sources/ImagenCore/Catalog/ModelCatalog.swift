@@ -11,13 +11,23 @@ public struct ModelFile: Codable, Equatable, Sendable {
     public var size: Int64
     public var sha256: String
     public var installName: String?
+    /// For a `.zip` file: the files it holds, pinned like downloaded ones. Their `path` is relative to the component's
+    /// folder and every one lies under one top folder (`RealESRGAN-x4plus.mlpackage/…`), which the unpacker moves into
+    /// place whole. The zip itself stays beside it.
+    public var unpack: [ModelFile]?
 
     /// Where the file goes, relative to its component's `installPath`.
     public var installRelativePath: String { installName ?? path }
+
+    /// The folder an archive unpacks to (the first component of its inner paths); nil for a file that isn't unpacked.
+    public var unpackTopFolder: String? {
+        unpack?.first.flatMap { $0.path.split(separator: "/").first.map(String.init) }
+    }
 }
 
+/// What a component is to its engine. FLUX uses the first three, the Core ML upscaler only `upscaler`.
 public enum ComponentRole: String, Codable, Sendable {
-    case transformer, vae, textEncoder
+    case transformer, vae, textEncoder, upscaler
 }
 
 /// A set of files from one Hugging Face repo at a pinned commit. Variants share components.
@@ -29,6 +39,12 @@ public struct ModelComponent: Codable, Equatable, Identifiable, Sendable {
     /// Folder relative to the models root, as the spike's "How the app feeds the package" section lays it out.
     public var installPath: String
     public var files: [ModelFile]
+
+    /// Every file that must be in place for the component to be installed: the downloaded ones, then each archive's
+    /// unpacked files. The marker stamps them all; downloads count only `files`.
+    public var installedFiles: [ModelFile] {
+        files + files.flatMap { $0.unpack ?? [] }
+    }
 }
 
 /// The measured peak memory footprint of one kind of work at one square side.
@@ -40,7 +56,31 @@ public struct PeakMemory: Codable, Equatable, Sendable {
 
 public enum Quantization: String, Codable, Sendable {
     // swiftlint:disable:next identifier_name
-    case q4, q8, bf16
+    case q4, q8, bf16, fp16
+}
+
+/// The code that runs a variant. Raw values are stored in the catalog: never rename one.
+public enum ModelEngine: String, Codable, Sendable {
+    /// FLUX.2 on MLX (`ImagenEngineMLX`): every task but Upscale.
+    case flux2
+    /// A fixed-shape image upscaler on Core ML (`ImagenEngineCoreML`).
+    case coreMLUpscaler = "coreml-upscaler"
+
+    /// The quantizations its variants may have.
+    var quantizations: Set<Quantization> {
+        switch self {
+        case .flux2: return [.q4, .q8, .bf16]
+        case .coreMLUpscaler: return [.fp16]
+        }
+    }
+
+    /// The component roles its variants may use.
+    var roles: Set<ComponentRole> {
+        switch self {
+        case .flux2: return [.transformer, .vae, .textEncoder]
+        case .coreMLUpscaler: return [.upscaler]
+        }
+    }
 }
 
 /// Which FLUX.2 model a variant runs: it decides the package's model and its Qwen3 text encoder size.
@@ -64,6 +104,10 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
     /// The model's files download only for a signed-in Hugging Face account that accepted the model's terms (a gated
     /// repo). Absent means no.
     public var needsAccount: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
+    /// The code that runs it; absent in the catalog means FLUX (`ModelVariant.init(from:)`).
+    public var engine: ModelEngine = .flux2
+    /// A credit line for About ("© 2021 Xintao Wang"), when the licence asks for one.
+    public var copyright: String? = nil // swiftlint:disable:this implicit_optional_initialization
     /// The catalog's `family`; absent means Klein 4B. Read `family`.
     public var declaredFamily: ModelFamily? = nil // swiftlint:disable:this implicit_optional_initialization
     /// The catalog's `provisionalPeaks`: the peaks are estimates, not yet measured on a Mac. Read `hasProvisionalPeaks`.
@@ -71,11 +115,12 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, displayName, quantization, licence, licenceURL, componentIDs, peaks, defaultSteps, tasks, needsAccount
+        case engine, copyright
         case declaredFamily = "family"
         case provisionalPeaks
     }
 
-    /// The FLUX.2 model this variant runs.
+    /// The FLUX.2 model this variant runs (FLUX variants only).
     public var family: ModelFamily { declaredFamily ?? .klein4B }
 
     /// Its peaks are a conservative estimate (Settings → Models says "Memory estimated"), to be replaced by measured ones.
@@ -94,6 +139,27 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+extension ModelVariant {
+    /// Decodes a catalog entry; one without `engine` (every entry before the upscaler) is a FLUX variant.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        displayName = try values.decode(String.self, forKey: .displayName)
+        quantization = try values.decode(Quantization.self, forKey: .quantization)
+        licence = try values.decode(String.self, forKey: .licence)
+        licenceURL = try values.decode(URL.self, forKey: .licenceURL)
+        componentIDs = try values.decode([String].self, forKey: .componentIDs)
+        peaks = try values.decode([PeakMemory].self, forKey: .peaks)
+        defaultSteps = try values.decode(Int.self, forKey: .defaultSteps)
+        tasks = try values.decode(Set<ImageTask>.self, forKey: .tasks)
+        needsAccount = try values.decodeIfPresent(Bool.self, forKey: .needsAccount)
+        engine = try values.decodeIfPresent(ModelEngine.self, forKey: .engine) ?? .flux2
+        copyright = try values.decodeIfPresent(String.self, forKey: .copyright)
+        declaredFamily = try values.decodeIfPresent(ModelFamily.self, forKey: .declaredFamily)
+        provisionalPeaks = try values.decodeIfPresent(Bool.self, forKey: .provisionalPeaks)
+    }
+}
+
 public enum CatalogError: Error, Equatable {
     case malformed
     case invalidRevision(String)
@@ -108,8 +174,15 @@ public enum CatalogError: Error, Equatable {
     case incomplete(String)
     /// Two components install to the same folder, or one inside the other (the later component's ID).
     case overlappingInstallPath(String)
-    /// Two files of a component install to the same place (the component's ID).
+    /// Two files of a component install to the same place, or a downloaded file lies where an archive unpacks (the
+    /// component's ID).
     case duplicateInstallFile(String)
+    /// A variant lists a task another engine runs, or a quantization, step count or component its engine can't use
+    /// (the variant's ID).
+    case wrongEngine(String)
+    /// `unpack` on a file that isn't a `.zip`, an empty or nested list, an inner `installName`, or inner files not under
+    /// one top folder (the archive's path).
+    case badArchive(String)
 }
 
 /// The models the app can download. It ships inside the app (`Resources/catalog.json`) and is never fetched.
@@ -170,7 +243,8 @@ public struct ModelCatalog: Sendable {
         }
     }
 
-    /// Bytes to download for the variant from nothing; a component listed twice counts once.
+    /// Bytes to download for the variant from nothing (archives once, not what they unpack to); a component listed twice
+    /// counts once.
     public func downloadSize(of variant: ModelVariant) -> Int64 {
         components(of: variant).flatMap(\.files).reduce(0) { $0 + $1.size }
     }
@@ -193,7 +267,7 @@ public struct ModelCatalog: Sendable {
         var variantIDs = Set<String>()
         for variant in variants {
             guard variantIDs.insert(variant.id).inserted else { throw CatalogError.duplicateID(variant.id) }
-            try validate(variant, componentIDs: componentIDs)
+            try validate(variant, componentIDs: componentIDs, components: components)
         }
     }
 
@@ -202,8 +276,9 @@ public struct ModelCatalog: Sendable {
         guard isLowerHex(component.revision, length: 40) else { throw CatalogError.invalidRevision(component.revision) }
         try requireSafePath(component.installPath)
         guard !component.files.isEmpty else { throw CatalogError.incomplete(component.id) }
+        for file in component.files { try validate(archive: file) }
         var installed = Set<String>()
-        for file in component.files {
+        for file in component.installedFiles {
             guard installed.insert(file.installRelativePath).inserted else {
                 throw CatalogError.duplicateInstallFile(component.id)
             }
@@ -212,19 +287,60 @@ public struct ModelCatalog: Sendable {
             try requireSafePath(file.path)
             if let installName = file.installName { try requireSafePath(installName) }
         }
+        try requireArchiveFoldersApart(component)
     }
 
-    private static func validate(_ variant: ModelVariant, componentIDs: Set<String>) throws {
+    /// An archive's top folder is replaced whole when it unpacks: no downloaded file may live in it or be it.
+    private static func requireArchiveFoldersApart(_ component: ModelComponent) throws {
+        let tops = Set(component.files.compactMap(\.unpackTopFolder))
+        for file in component.files {
+            let path = file.installRelativePath
+            if tops.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) {
+                throw CatalogError.duplicateInstallFile(component.id)
+            }
+        }
+    }
+
+    /// `unpack` only on a `.zip`, one level deep, with files under one top folder that isn't hidden.
+    private static func validate(archive file: ModelFile) throws {
+        guard let inner = file.unpack else { return }
+        let name = file.installRelativePath
+        guard name.hasSuffix(".zip"), !inner.isEmpty,
+              inner.allSatisfy({ $0.unpack == nil && $0.installName == nil }) else {
+            throw CatalogError.badArchive(name)
+        }
+        for entry in inner { try requireSafePath(entry.path) }
+        let parts = inner.map { $0.path.split(separator: "/") }
+        guard let top = parts.first?.first, !top.hasPrefix("."),
+              parts.allSatisfy({ $0.count >= 2 && $0.first == top }) else {
+            throw CatalogError.badArchive(name)
+        }
+    }
+
+    /// FLUX variants run FLUX tasks with q4/q8/bf16 weights and FLUX parts; the upscaler runs Upscale alone, in one
+    /// pass, from exactly one fp16 `upscaler` component.
+    private static func validateEngine(of variant: ModelVariant, components: [ModelComponent]) throws {
+        let engine = variant.engine
+        let roles = variant.componentIDs.compactMap { id in components.first { $0.id == id }?.role }
+        var fits = variant.tasks.allSatisfy { $0.engine == engine } && engine.quantizations.contains(variant.quantization)
+            && roles.allSatisfy { engine.roles.contains($0) }
+        if engine == .coreMLUpscaler { fits = fits && variant.defaultSteps == 1 && Set(variant.componentIDs).count == 1 }
+        guard fits else { throw CatalogError.wrongEngine(variant.id) }
+    }
+
+    private static func validate(_ variant: ModelVariant, componentIDs: Set<String>,
+                                 components: [ModelComponent]) throws {
         guard !variant.componentIDs.isEmpty, !variant.tasks.isEmpty, variant.defaultSteps > 0 else {
             throw CatalogError.incomplete(variant.id)
         }
         for id in variant.componentIDs where !componentIDs.contains(id) {
             throw CatalogError.unknownComponent(id)
         }
+        try validateEngine(of: variant, components: components)
         var cells = Set<String>()
         for peak in variant.peaks {
-            // Improve makes no image: its one peak is at side 0, and only its.
-            let sideIsValid = peak.kind == .improve ? peak.side == PromptImprovement.side : peak.side > 0
+            // Improve and Upscale have no work size: their one peak is at side 0, and only theirs.
+            let sideIsValid = peak.kind.isSizeless ? peak.side == 0 : peak.side > 0
             guard sideIsValid, peak.bytes > 0, cells.insert("\(peak.kind.rawValue)/\(peak.side)").inserted else {
                 throw CatalogError.malformed
             }
@@ -244,9 +360,12 @@ public struct ModelCatalog: Sendable {
 
     /// A path inside the models root: relative, non-empty, and with no empty, `.` or `..` component.
     private static func requireSafePath(_ path: String) throws {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
-              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+        // Bytes, not Characters: a combining mark after "/" or "\\" makes one Character of it, which a Character split
+        // or `contains` would miss, while the file system still sees the separator.
+        let bytes = Array(path.utf8)
+        let parts = bytes.split(separator: 0x2F, omittingEmptySubsequences: false)
+        guard !bytes.isEmpty, bytes.first != 0x2F, !bytes.contains(0x5C),
+              parts.allSatisfy({ !$0.isEmpty && !$0.elementsEqual([0x2E]) && !$0.elementsEqual([0x2E, 0x2E]) }) else {
             throw CatalogError.unsafePath(path)
         }
     }

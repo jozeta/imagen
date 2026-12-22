@@ -234,6 +234,37 @@
           "sha256": "4f88f8bcb9cfba739d2bbba2397041ecc97825c79cd05f7a514c68dfa6582708"
         }
       ]
+    },
+    {
+      "id": "upscaler-realesrgan-x4plus",
+      "role": "upscaler",
+      "repo": "VincentGOURBIN/RealESRGAN-CoreML",
+      "revision": "da0d01ce79946e6a62563eaf900ff9844af1f67f",
+      "installPath": "upscalers/realesrgan-x4plus",
+      "files": [
+        {
+          "path": "RealESRGAN-x4plus.mlpackage.zip",
+          "size": 30996079,
+          "sha256": "61d44a58bb8549a0c0485c95d2b384c598b48a648231206b3e7c2ac221e64599",
+          "unpack": [
+            {
+              "path": "RealESRGAN-x4plus.mlpackage/Manifest.json",
+              "size": 617,
+              "sha256": "080bb45dd81bab93748b9718a3dd5b5f35556cf12997c96610431fd2d4d3468f"
+            },
+            {
+              "path": "RealESRGAN-x4plus.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+              "size": 645662,
+              "sha256": "7c51349f28c7b3cc13d1d7174409bd222f29abf0fd030b6e741e2b3f6e13ce78"
+            },
+            {
+              "path": "RealESRGAN-x4plus.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+              "size": 33440896,
+              "sha256": "b0771b2a3874414cc1bc409300447a3398f8096fd92515b27f348d1137c6db3e"
+            }
+          ]
+        }
+      ]
     }
   ],
   "variants": [
@@ -779,6 +810,29 @@
       ],
       "needsAccount": true,
       "family": "klein9B"
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "displayName": "Real-ESRGAN x4plus",
+      "engine": "coreml-upscaler",
+      "quantization": "fp16",
+      "licence": "BSD-3-Clause",
+      "licenceURL": "https://github.com/xinntao/Real-ESRGAN/blob/a4abfb2979a7bbff3f69f58f58ae324608821e27/LICENSE",
+      "copyright": "© 2021 Xintao Wang",
+      "componentIDs": [
+        "upscaler-realesrgan-x4plus"
+      ],
+      "peaks": [
+        {
+          "kind": "upscale",
+          "side": 0,
+          "bytes": 2147483648
+        }
+      ],
+      "defaultSteps": 1,
+      "tasks": [
+        "upscale"
+      ]
     }
   ]
 }

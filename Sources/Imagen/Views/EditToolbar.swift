@@ -2,8 +2,9 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// Below the edit canvas: Replace, Remove, Instruct or Extend; the brush (tool, size, undo, clear) for the masked
-/// edits, or Extend's layouts; the text for the edit and the button that runs it (⌘↩). The brush keys ([ ] E) are
+/// Below the edit canvas: Replace, Remove, Instruct, Extend or Upscale; the brush (tool, size, undo, clear) for the
+/// masked edits, Extend's layouts or Upscale's factors; the text for the edit (none for Upscale) and the button that
+/// runs it (⌘↩). The brush keys ([ ] E) are
 /// handled by the canvas, ⌘Z by the app's Edit menu (`EditKeys` decides what each does).
 struct EditToolbar: View {
     @Bindable var state: StudioState
@@ -20,7 +21,7 @@ struct EditToolbar: View {
             }
             if let note = state.sizeNote {
                 LGChip(note)
-            } else if let note = state.extendNote {
+            } else if let note = state.extendNote ?? state.upscaleNote {
                 LGChip(note)
             }
             HStack(spacing: LadaGlass.Spacing.s) {
@@ -29,6 +30,7 @@ struct EditToolbar: View {
                     segment("Remove", .remove)
                     segment("Instruct", .instruct)
                     segment("Extend", .extend)
+                    segment("Upscale", .upscale)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -45,6 +47,9 @@ struct EditToolbar: View {
             case .extend:
                 ExtendLayoutButtons(state: state)
                     .disabled(!available || state.isRunning)
+            case .upscale:
+                UpscaleFactorButtons(state: state)
+                    .disabled(!available || state.isRunning)
             case .instruct:
                 EmptyView()
             case .create, .replace, .remove:
@@ -52,19 +57,24 @@ struct EditToolbar: View {
                     .disabled(!available)
             }
             HStack(alignment: .center, spacing: LadaGlass.Spacing.s) {
-                TextField(placeholder, text: text, axis: .vertical)
-                    .lineLimit(1...3)
-                    .textFieldStyle(.plain)
-                    .font(LadaGlass.Typography.body)
-                    .padding(.horizontal, LadaGlass.Spacing.m)
-                    .padding(.vertical, LadaGlass.Spacing.s)
-                    .lgSurface(cornerRadius: LadaGlass.Radius.control)
-                    .focused(focus, equals: .field)
-                    .accessibilityLabel(fieldLabel)
-                    .onSubmit { state.edit() }
-                    .disabled(!available)
+                // Upscale takes no text and no style: the upscaler works from the image alone.
+                if state.editTask == .upscale {
+                    Spacer(minLength: 0)
+                } else {
+                    TextField(placeholder, text: text, axis: .vertical)
+                        .lineLimit(1...3)
+                        .textFieldStyle(.plain)
+                        .font(LadaGlass.Typography.body)
+                        .padding(.horizontal, LadaGlass.Spacing.m)
+                        .padding(.vertical, LadaGlass.Spacing.s)
+                        .lgSurface(cornerRadius: LadaGlass.Radius.control)
+                        .focused(focus, equals: .field)
+                        .accessibilityLabel(fieldLabel)
+                        .onSubmit { state.edit() }
+                        .disabled(!available)
+                }
                 // Remove uses its own fill; Extend takes its look from the opened image.
-                if state.editTask != .remove, state.editTask != .extend {
+                if ![.remove, .extend, .upscale].contains(state.editTask) {
                     StyleMenu(state: state)
                         .disabled(!available)
                 }
@@ -89,7 +99,7 @@ struct EditToolbar: View {
         }
     }
 
-    private static let editFeatures: [AppFeature] = [.replace, .remove, .instruct, .extend]
+    private static let editFeatures: [AppFeature] = [.replace, .remove, .instruct, .extend, .upscale]
 
     /// The chosen edit has a model (otherwise the banner above the canvas says why).
     private var available: Bool { state.isAvailable(state.currentFeature) }
@@ -155,7 +165,7 @@ struct EditToolbar: View {
         case .remove: return "What are you removing? (optional — naming it works best)"
         case .instruct: return "Describe the change, like “make it night”"
         case .extend: return "Describe the whole scene (optional)"
-        case .create, .replace: return "Describe what goes there"
+        case .create, .replace, .upscale: return "Describe what goes there"
         }
     }
 
@@ -164,7 +174,7 @@ struct EditToolbar: View {
         case .remove: return "What you're removing"
         case .instruct: return "Instruction"
         case .extend: return "Scene description"
-        case .create, .replace: return "What goes there"
+        case .create, .replace, .upscale: return "What goes there"
         }
     }
 
@@ -173,6 +183,7 @@ struct EditToolbar: View {
         case .remove: return "Remove"
         case .instruct: return "Apply"
         case .extend: return "Extend"
+        case .upscale: return "Upscale"
         case .create, .replace: return "Replace"
         }
     }
@@ -182,6 +193,7 @@ struct EditToolbar: View {
         case .remove: return "Removes what you brushed over. Command-Return."
         case .instruct: return "Changes the whole image as described. Command-Return."
         case .extend: return "Grows the image to the chosen layout and draws the new area. Command-Return."
+        case .upscale: return "Makes the image two or four times larger. Command-Return."
         case .create, .replace: return "Replaces what you brushed over with the description. Command-Return."
         }
     }
@@ -211,6 +223,40 @@ private struct ExtendLayoutButtons: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Layout")
+    }
+}
+
+/// Upscale's two factors, as a labelled group of buttons: the chosen one highlighted, one that would make the result too
+/// large greyed out with the reason as its help and hint.
+private struct UpscaleFactorButtons: View {
+    @Bindable var state: StudioState
+
+    var body: some View {
+        HStack(spacing: LadaGlass.Spacing.s) {
+            ForEach(state.upscaleFactors, id: \.factor) { option in
+                let selected = state.upscaleFactor == option.factor
+                let help = option.unavailable.map(StudioState.upscaleUnavailableHelp)
+                Button(option.factor.displayName) { state.chooseUpscaleFactor(option.factor) }
+                    .buttonStyle(.lg(selected ? .primary : .ghost))
+                    .disabled(option.unavailable != nil)
+                    .help(help ?? "")
+                    .accessibilityLabel(option.factor.accessibilityName)
+                    .accessibilityHint(help ?? "Chooses how much larger the image gets.")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Upscale by")
+    }
+}
+
+private extension UpscaleFactor {
+    var accessibilityName: String {
+        switch self {
+        case .x2: return "Two times larger"
+        case .x4: return "Four times larger"
+        }
     }
 }
 

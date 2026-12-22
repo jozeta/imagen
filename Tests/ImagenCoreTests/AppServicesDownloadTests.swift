@@ -17,7 +17,7 @@ extension AppServicesTests {
         let fixture = try makeFixture()
         let services = makeServices(fixture, memory: 36 * (1 << 30))
         let eightBit = try variant("flux2-klein-4b-q8", fixture)
-        for feature in AppFeature.allCases {
+        for feature in AppFeature.flux {
             XCTAssertEqual(services.studio.availability[feature], .unavailable(.noModel(recommended: eightBit)))
         }
 

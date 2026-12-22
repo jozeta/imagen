@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import ImagenCore
+import ImagenEngineCoreML
 @testable import ImagenEngineMLX
 
 /// The studio's state driving the real job runner and the real engine on this Mac's GPU. Opt-in:
@@ -29,7 +30,8 @@ final class StudioGPUTests: XCTestCase {
         let store = ModelStore(root: root)
         let history = HistoryStore(file: folder.appendingPathComponent("history.json"))
         let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: tier, store: store,
-                               engine: MLXImageEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
+                               engine: MLXImageEngine(catalog: catalog),
+                               upscaler: CoreMLUpscaleEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
                                history: history)
         return (StudioState(runner: runner, history: history), history)
     }
@@ -201,6 +203,51 @@ final class StudioGPUTests: XCTestCase {
             state.useResultAsSource()
             try await waitUntil(timeout: .seconds(30)) { state.source?.width == result.width && !state.isOpening }
             XCTAssertEqual(state.editTask, .extend)
+        }
+    }
+
+    /// Upscale ×2, keeps the result, then Upscale ×2 again, as the Edit screen runs them (no text). Needs
+    /// `IMAGEN_CHECK_SOURCE` and the upscaler; `IMAGEN_CHECK_OUTPUT` keeps `up-*.png` to look at.
+    func testUpscalesAPhotoTwiceThroughTheStudio() async throws {
+        guard let sourcePath = environment["IMAGEN_CHECK_SOURCE"] else {
+            throw XCTSkip("set IMAGEN_CHECK_SOURCE (and IMAGEN_CHECK_OUTPUT to keep the results) to run the Upscale check")
+        }
+        let (state, history) = makeStudio()
+        state.mode = .edit
+        state.open(URL(fileURLWithPath: sourcePath))
+        try await waitUntil(timeout: .seconds(30)) { !state.isOpening }
+        XCTAssertNotNil(state.source, "the photo didn't open: \(state.phase)")
+        state.editTask = .upscale
+        state.editPrompt = "left in the field"
+
+        for round in 1...2 {
+            let before = try XCTUnwrap(state.source)
+            state.chooseUpscaleFactor(.x2)
+            XCTAssertEqual(state.upscaleFactor, .x2, "×2 isn't offered for \(before.width)x\(before.height)")
+            let started = Date()
+            state.edit()
+            XCTAssertTrue(state.isRunning, "round \(round) didn't start: \(state.phase)")
+            try await waitUntil(timeout: .seconds(600)) { !state.isRunning }
+            guard case let .done(url) = state.phase, state.editResult == url else {
+                return XCTFail("round \(round): expected a result, got \(state.phase)")
+            }
+            let result = try ImageLoader.load(url)
+            XCTAssertEqual([result.width, result.height], [before.width * 2, before.height * 2])
+            let item = await history.all().first
+            XCTAssertEqual(item?.task, .upscale)
+            XCTAssertEqual(item?.upscaleFactor, .x2)
+            XCTAssertEqual(item?.prompt, "", "Upscale keeps no text")
+            XCTAssertEqual(state.history.first.map(StudioState.historyLabel), "Upscaled ×2")
+            print(String(format: "check upscale %d: %.1f s, %dx%d -> %dx%d, %@", round, Date().timeIntervalSince(started),
+                         before.width, before.height, result.width, result.height, item?.variantID ?? "?"))
+            if let output = environment["IMAGEN_CHECK_OUTPUT"] {
+                let copy = URL(fileURLWithPath: output).appendingPathComponent("up-\(round).png")
+                try? FileManager.default.removeItem(at: copy)
+                try FileManager.default.copyItem(at: url, to: copy)
+            }
+            state.useResultAsSource()
+            try await waitUntil(timeout: .seconds(60)) { state.source?.width == result.width && !state.isOpening }
+            XCTAssertEqual(state.editTask, .upscale)
         }
     }
 

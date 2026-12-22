@@ -29,7 +29,7 @@ public enum ModelCheck {
                               hash: @Sendable (URL, @escaping @Sendable (Int64) -> Void) throws -> String,
                               progress: @escaping @Sendable (Double) -> Void) throws -> Bool {
         let pending = components.filter { store.state(of: $0) == .unchecked }
-        let total = max(1, pending.flatMap(\.files).reduce(Int64(0)) { $0 + $1.size })
+        let total = max(1, pending.flatMap(\.installedFiles).reduce(Int64(0)) { $0 + $1.size })
         let done = ByteCount()
         progress(0)
         var allMatched = true
@@ -39,7 +39,7 @@ public enum ModelCheck {
             let before = store.currentStamps(of: component)
             var matched = before != nil
             var failed: [String: ModelStore.Stamp] = [:]
-            for file in component.files where matched {
+            for file in component.installedFiles where matched {
                 let digest = try hash(store.fileURL(file, of: component)) { bytes in
                     progress(min(1, Double(done.add(bytes)) / Double(total)))
                 }

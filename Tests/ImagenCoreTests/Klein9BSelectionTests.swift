@@ -56,7 +56,7 @@ final class Klein9BSelectionTests: XCTestCase {
         XCTAssertEqual(try select(.xlarge, installed: all), [nineB, bf16, q8, q4])
         XCTAssertEqual(try select(.medium, installed: all), [nineB, q8, q4, bf16])
         XCTAssertEqual(try select(.large, installed: [q8, nineB]), [nineB, q8])
-        for task in ImageTask.allCases {
+        for task in ImageTask.allCases where task.engine == .flux2 {
             XCTAssertEqual(try select(.large, installed: all, task: task).first, nineB, "\(task)")
         }
     }
@@ -89,15 +89,15 @@ final class Klein9BSelectionTests: XCTestCase {
     func testSettingsRowFor9B() throws {
         let store = ModelStore(root: URL(fileURLWithPath: "/nonexistent-imagen"))
         let medium = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 36 * gib, tier: .medium, downloads: [:])
-        let row = try XCTUnwrap(medium.last)
+        let row = try XCTUnwrap(medium.first { $0.id == nineB })
         XCTAssertEqual(row.id, nineB)
         XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount], "listed on Medium, but recommended from 48 GB")
         XCTAssertEqual(row.recommendedMemoryText, "48 GB")
         XCTAssertEqual(row.action, .needsAccount)
-        XCTAssertEqual(medium.map(\.memoryNote), [nil, nil, nil, nil], "measured: no estimate note")
+        XCTAssertEqual(medium.map(\.memoryNote), [nil, nil, nil, nil, nil], "all measured, the upscaler too")
         XCTAssertEqual(medium.first { $0.badges.contains(.recommended) }?.id, q8)
         let large = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 48 * gib, tier: .large, downloads: [:])
-        XCTAssertEqual(large.last?.badges, [.needsAccount], "enough memory: no warning")
+        XCTAssertEqual(large.first { $0.id == nineB }?.badges, [.needsAccount], "enough memory: no warning")
     }
 
     @MainActor func testTheMemoryWarningNamesTheTierThatLists9B() {
@@ -130,7 +130,7 @@ final class Klein9BSelectionTests: XCTestCase {
         XCTAssertTrue(store.isInstalled(variant, in: catalog))
         let rows = ModelTable.rows(catalog: catalog, store: store, physicalMemory: 64 * gib, tier: .xlarge, downloads: [:],
                                    signedIn: true)
-        XCTAssertEqual(rows.last?.action, .remove(freedBytes: 27_042_645_686))
+        XCTAssertEqual(rows.first { $0.id == nineB }?.action, .remove(freedBytes: 27_042_645_686))
 
         let fourB = try XCTUnwrap(catalog.variant(id: bf16))
         for component in catalog.components(of: fourB) { try Self.installSparse(component, in: store) }
