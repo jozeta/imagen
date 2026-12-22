@@ -51,3 +51,6 @@ Local.xcconfig
 
 # Release output (scripts/release.sh)
 release/
+# Local research notes and reports (not committed)
+research_notes/
+reports/
