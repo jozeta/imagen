@@ -52,14 +52,21 @@ struct HistoryStrip: View {
             Button("Use again") { useAgain(item) }
         }
         Divider()
-        Button("Copy Image") { HistoryActions.copyImage(item.file) }
+        // history.json is untrusted: copy, share and open act only on a plain PNG file.
+        let image = item.plainImageFile
+        Button("Copy Image") { if let image { HistoryActions.copyImage(image) } }
+            .disabled(image == nil)
         if !item.prompt.isEmpty {
             Button("Copy Prompt") { HistoryActions.copyText(item.prompt) }
         }
-        ShareLink("Share…", item: item.file)
+        if let image {
+            ShareLink("Share…", item: image)
+        }
         Divider()
-        Button("Open") { NSWorkspace.shared.open(item.file) }
+        Button("Open") { if let image { NSWorkspace.shared.open(image) } }
+            .disabled(image == nil)
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
+            .disabled(!item.file.isFileURL)
         Divider()
         Button("Remove from History") { remove(item, false) }
             .disabled(isRunning)
@@ -70,13 +77,21 @@ struct HistoryStrip: View {
 
 /// The pasteboard side of the history's menu.
 enum HistoryActions {
-    /// The image as PNG data and as the file, so it pastes into image editors and into Finder alike.
+    /// One pasteboard item with the file's PNG bytes (read off the main thread, not decoded, at most
+    /// `ImageLoader.defaultMaxBytes`) and the file itself, so it pastes once into image editors and into Finder.
     static func copyImage(_ file: URL) {
-        let board = NSPasteboard.general
-        board.clearContents()
-        var items: [NSPasteboardWriting] = [file as NSURL]
-        if let image = NSImage(contentsOf: file) { items.insert(image, at: 0) }
-        board.writeObjects(items)
+        Task.detached(priority: .userInitiated) {
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? .max
+            let data = size <= ImageLoader.defaultMaxBytes ? try? Data(contentsOf: file) : nil
+            await MainActor.run {
+                let item = NSPasteboardItem()
+                if let data { item.setData(data, forType: .png) }
+                item.setString(file.absoluteString, forType: .fileURL)
+                let board = NSPasteboard.general
+                board.clearContents()
+                board.writeObjects([item])
+            }
+        }
     }
 
     static func copyText(_ text: String) {

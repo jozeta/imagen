@@ -368,7 +368,8 @@ original** returns to the image and mask you started from. Every result is saved
 **Edit this**, **Use again** (its style, size, description and reference images back in Generate Image), **Copy
 Image**, **Copy Prompt**, **Share…**, **Open** (in your default image app), **Show in Finder**, **Remove from History**
 (the file stays) and **Move to Trash** (the item goes and the file moves to the Trash, where Finder's Put Back
-restores the file). Removing waits while an image is being made.
+restores the file). Removing waits while an image is being made. Copy Image, Share…, Open and Move to Trash act only on
+the PNG file imagen saved; for anything else (a missing file, a folder) they are greyed out or leave the file alone.
 
 **Use a model that needs a Hugging Face account.** Some models are only given to people who have accepted their
 terms on Hugging Face: FLUX.2 Klein 9B is. They show "Needs account" in Settings → Models. To

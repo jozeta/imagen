@@ -99,7 +99,7 @@ import os
         set { radius = min(max(newValue, Self.brushRadii.lowerBound), Self.brushRadii.upperBound) }
     }
     /// A finished edit, shown until the user keeps it (`useResultAsSource`) or goes back (`discardEditResult`).
-    public private(set) var editResult: URL?
+    public internal(set) var editResult: URL?
 
     // MARK: Mask undo and click-to-select (`StudioState+Mask`, `StudioState+Select`)
     /// Every mask change's earlier layers, oldest first, at most `maskUndoLimit`; emptied by an open.

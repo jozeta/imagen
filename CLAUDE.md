@@ -93,7 +93,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   an Improve, since `JobRunner` is a re-entrant actor; stored state is `public private(set)` except what the
   extension files set (`references`, `referenceMessage`, `isImproving`, `improveMessage`, the Extend/Upscale/Mask/Select
   state, and for `StudioState+History` (refresh, show, Remove from History / Move to Trash) `phase`, `history`,
-  `shownPrompt`, `steppedDown`, `largestSide`, `historyNote`), which are `public internal(set)`; only an untouched improvement keeps `originalPrompt`), `StudioState+References` (add/remove/reorder, files through
+  `shownPrompt`, `steppedDown`, `largestSide`, `historyNote`, `editResult`; the entry is removed before the file is
+  trashed, and Open/Share/Copy Image/Move to Trash act only on `HistoryItem.isPlainImageFile`: history.json is
+  untrusted), which are `public internal(set)`; only an untouched improvement keeps `originalPrompt`), `StudioState+References` (add/remove/reorder, files through
   `loadImage`, "Use again" loads history copies the same way), `StudioState+Improve` (streams into `prompt`, Stop or
   any failure restores the user's text, one-level ⌘Z; `AppFeature.improve` follows Generate Image's availability),
   `StudioState+Extend` (`extendLayout`, the first layout the image allows at `extendSide`, the tier's `.extend` side

@@ -28,9 +28,19 @@ final class StudioStateHistoryMenuTests: XCTestCase {
         }
     }
 
-    private func item(_ name: String) -> HistoryItem {
-        HistoryItem(file: URL(fileURLWithPath: "/tmp/imagen-tests/\(name).png"), date: Date(), task: .create,
-                    style: .standard, prompt: name, variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512)
+    private lazy var folder: URL = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("imagen-menu-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }()
+
+    /// An item whose image is a real PNG file (only those are ever trashed), or `file` as given.
+    private func item(_ name: String, file: URL? = nil) -> HistoryItem {
+        let url = file ?? folder.appendingPathComponent("\(name).png")
+        if file == nil { FileManager.default.createFile(atPath: url.path, contents: Data("png".utf8)) }
+        return HistoryItem(file: url, date: Date(), task: .create, style: .standard, prompt: name,
+                           variantID: "flux2-klein-4b-q4", seed: 1, width: 512, height: 512)
     }
 
     private func state(_ history: FakeHistory) async -> StudioState {
@@ -75,7 +85,8 @@ final class StudioStateHistoryMenuTests: XCTestCase {
         XCTAssertEqual(state.phase, .idle)
     }
 
-    func testAFailedTrashSaysSoAndKeepsTheItem() async {
+    /// The entry goes first: a file that then can't be trashed stays where it is, and the message says so.
+    func testAFailedTrashLeavesTheFileAndSaysSo() async {
         let first = item("a")
         let history = FakeHistory([first])
         history.trashFailure = CocoaError(.fileWriteNoPermission)
@@ -83,8 +94,47 @@ final class StudioStateHistoryMenuTests: XCTestCase {
 
         await state.removeFromHistory(first, trash: true)
 
-        XCTAssertEqual(state.history, [first], "the item stays when its file couldn't be trashed")
+        XCTAssertEqual(state.history, [])
         XCTAssertEqual(state.phase, .failed(StudioState.trashFailedMessage(first.file)))
+    }
+
+    /// history.json is untrusted: only a plain PNG file is ever moved to the Trash, never a folder, a link, an app or a
+    /// web address. The entry still goes.
+    func testOnlyAPlainImageFileIsTrashed() async throws {
+        let target = folder.appendingPathComponent("real.png")
+        FileManager.default.createFile(atPath: target.path, contents: Data("png".utf8))
+        let link = folder.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let odd = [folder, link, URL(fileURLWithPath: "/Applications/Safari.app"),
+                   try XCTUnwrap(URL(string: "https://example.invalid/a.png"))]
+        for file in odd {
+            let entry = item("x", file: file)
+            let history = FakeHistory([entry])
+            let state = await state(history)
+
+            await state.removeFromHistory(entry, trash: true)
+
+            XCTAssertEqual(history.trashed, [], "\(file)")
+            XCTAssertEqual(state.history, [], "\(file)")
+            XCTAssertEqual(state.phase, .failed(StudioState.trashFailedMessage(file)), "\(file)")
+        }
+        XCTAssertTrue(HistoryItem.isPlainImageFile(target))
+        XCTAssertFalse(HistoryItem.isPlainImageFile(link))
+    }
+
+    /// Trashing the edit result on screen takes it off the canvas, as Back to the original would.
+    func testTrashingTheShownEditResultClearsIt() async {
+        let first = item("a")
+        let history = FakeHistory([first])
+        let state = await state(history)
+        state.mode = .edit
+        state.editResult = first.file
+        state.phase = .done(first.file)
+
+        await state.removeFromHistory(first, trash: true)
+
+        XCTAssertNil(state.editResult)
+        XCTAssertEqual(state.phase, .idle)
     }
 
     func testAFailedRemoveSaysSo() async {
@@ -93,9 +143,10 @@ final class StudioStateHistoryMenuTests: XCTestCase {
         history.removeFailure = CocoaError(.fileWriteNoPermission)
         let state = await state(history)
 
-        await state.removeFromHistory(first, trash: false)
+        await state.removeFromHistory(first, trash: true)
 
         XCTAssertEqual(state.history, [first])
+        XCTAssertEqual(history.trashed, [], "nothing is trashed when the entry can't go")
         XCTAssertEqual(state.phase, .failed(StudioState.historyRemoveFailedMessage))
     }
 

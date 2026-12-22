@@ -308,10 +308,10 @@ public extension StudioState {
             + "runs short."
     }
 
-    /// Move to Trash couldn't move the image (the item stays in the history).
+    /// Move to Trash took the item out of the history but couldn't move its image (or it isn't a plain image file).
     public static func trashFailedMessage(_ file: URL) -> String {
-        "“\(file.lastPathComponent)” couldn't be moved to the Trash. Check that its folder can be changed, or remove it "
-            + "in Finder."
+        "Removed from the history, but “\(file.lastPathComponent)” couldn't be moved to the Trash. Remove it in Finder "
+            + "if you want it gone."
     }
 
     /// The history file couldn't be changed (read-only this session, or the disk refused).
