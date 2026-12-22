@@ -32,10 +32,10 @@ final class JobRunnerSelectTests: XCTestCase {
     }
 
     func setUp(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), segmenter: FakeSegmentEngine? = nil,
+               upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
                probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib)) throws -> Setup {
         let fallback = FakeSegmentEngine(result: try Self.region())
         let segmenter = segmenter ?? fallback
-        let upscaler = FakeUpscaleEngine()
         let faces = FaceCounter()
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: nil, store: fixture.store,
                                engine: engine, upscaler: upscaler, segmenter: segmenter, outputFolder: fixture.output,

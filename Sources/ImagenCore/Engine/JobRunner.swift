@@ -238,7 +238,8 @@ public actor JobRunner {
     ///
     /// Every other job and ✨ Improve first waits for the segmenter to be idle: a warm-up or click in progress (cancelled
     /// or not, Core ML runs on) returns before FLUX loads or free memory is read. Work cancelled while it waited (for
-    /// SAM or for FLUX's answer) throws `CancellationError` and frees nothing.
+    /// SAM or for FLUX's answer) throws `CancellationError` and frees nothing; cancelled while a model is being freed, it
+    /// frees no more (Stop mid-way keeps the segmenter's model, so the next click needs no reload).
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async throws
         -> MemoryDecision {
         if selection.kind == .select { return try await guardedClick(selection, allows: allows) }
@@ -253,10 +254,15 @@ public actor JobRunner {
         } ?? false
         let releaseOthers = !Self.fits(decision)
         guard releaseEngine || releaseOthers else { return decision }
-        if releaseEngine { await engine.releaseMemory() }
+        if releaseEngine {
+            await engine.releaseMemory()
+            try Task.checkCancellation()
+        }
         if releaseOthers {
             await upscaler.releaseMemory()
+            try Task.checkCancellation()
             await segmenter.releaseMemory()
+            try Task.checkCancellation()
         }
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
@@ -271,8 +277,12 @@ public actor JobRunner {
         guard !Self.fits(decision) else { return decision }
         let held = await engine.heldModel()
         try Task.checkCancellation()
-        if held != nil { await engine.releaseMemory() }
+        if held != nil {
+            await engine.releaseMemory()
+            try Task.checkCancellation()
+        }
         await upscaler.releaseMemory()
+        try Task.checkCancellation()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
 

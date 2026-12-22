@@ -105,12 +105,17 @@ actor FakeEngine: ImageEngine {
 actor FakeUpscaleEngine: UpscaleEngine {
     private let waitForCancel: Bool
     private let failure: Error?
+    /// Holds `releaseMemory()` until it opens, like a model that takes a while to free.
+    private let releaseGate: Gate?
     private(set) var requests: [UpscaleRequest] = []
     private(set) var releases = 0
+    /// True while `releaseMemory()` waits for its gate.
+    private(set) var releasing = false
 
-    init(waitForCancel: Bool = false, failure: Error? = nil) {
+    init(waitForCancel: Bool = false, failure: Error? = nil, releaseGate: Gate? = nil) {
         self.waitForCancel = waitForCancel
         self.failure = failure
+        self.releaseGate = releaseGate
     }
 
     func upscale(_ request: UpscaleRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> CGImage {
@@ -128,6 +133,9 @@ actor FakeUpscaleEngine: UpscaleEngine {
 
     func releaseMemory() async {
         releases += 1
+        releasing = true
+        await releaseGate?.wait()
+        releasing = false
     }
 }
 

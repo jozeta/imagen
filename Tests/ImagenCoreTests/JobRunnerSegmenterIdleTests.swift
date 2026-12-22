@@ -125,4 +125,56 @@ extension JobRunnerSelectTests {
         let releases = await [engine.releases, setup.upscaler.releases, setup.segmenter.releases]
         XCTAssertEqual(releases, [0, 0, 0])
     }
+
+    /// A Create that doesn't fit frees FLUX's kept model, then the upscaler's; Stop pressed while the upscaler frees its
+    /// model ends the job there: the segmenter keeps its model (the next click needs no reload).
+    func testAJobCancelledWhileFreeingMemoryFreesNoMore() async throws {
+        let fixture = try makeSelectFixture()
+        try install(Self.fluxID, in: fixture)
+        try installComponent("c-sam", in: fixture)
+        let gate = Gate(), engine = FakeEngine(held: Self.fluxID)
+        let upscaler = FakeUpscaleEngine(releaseGate: gate)
+        let setup = try setUp(fixture, engine: engine, upscaler: upscaler,
+                              probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 4 * Self.gib))
+        let runner = setup.runner
+        let job = Task { try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a boat")) { _ in } }
+        while await !upscaler.releasing { await Task.yield() }
+        job.cancel()
+        await gate.open()
+        do {
+            _ = try await job.value
+            XCTFail("expected a cancellation")
+        } catch {
+            XCTAssertEqual(error as? JobError, .cancelled)
+        }
+        let releases = await [engine.releases, upscaler.releases, setup.segmenter.releases]
+        XCTAssertEqual(releases, [1, 1, 0], "the segmenter's model was freed after Stop")
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
+
+    /// A click that doesn't fit frees FLUX's kept model and the upscaler's; cancelled meanwhile, it ends cancelled
+    /// without asking SAM.
+    func testAClickCancelledWhileFreeingMemoryEndsThere() async throws {
+        let fixture = try makeSelectFixture()
+        try install(Self.fluxID, in: fixture)
+        try installComponent("c-sam", in: fixture)
+        let gate = Gate(), engine = FakeEngine(held: Self.fluxID)
+        let upscaler = FakeUpscaleEngine(releaseGate: gate)
+        let setup = try setUp(fixture, engine: engine, upscaler: upscaler,
+                              probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 256 << 20))
+        let runner = setup.runner, image = image
+        let click = Task { try await runner.select(image: image, key: UUID(), at: .zero) }
+        while await !upscaler.releasing { await Task.yield() }
+        click.cancel()
+        await gate.open()
+        do {
+            _ = try await click.value
+            XCTFail("expected a cancellation")
+        } catch {
+            XCTAssertEqual(error as? JobError, .cancelled)
+        }
+        let calls = await setup.segmenter.calls
+        XCTAssertEqual(calls, 0, "SAM ran for a cancelled click")
+    }
 }
