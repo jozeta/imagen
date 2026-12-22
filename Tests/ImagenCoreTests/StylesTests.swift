@@ -16,7 +16,7 @@ final class StylesTests: XCTestCase {
         (.text, "Text", .text, ["Text", "Clean typography", "Neon sign", "Hand-lettered script", "Chalkboard",
                                 "Graffiti", "3D block letters", "Vintage sign painting", "Embossed metal",
                                 "Embroidered patch", "Retro 70s type", "Logo / icon", "Sticker", "Poster"]),
-        (.adult, "Adult", .art, ["Photo", "Painting", "Illustration"]),
+        (.adult, "Adult", .art, ["Adult photo", "Adult painting", "Adult illustration"]),
     ]
 
     /// Names that must never appear in a preset: artists, characters, publishers, studios, franchises, brands.

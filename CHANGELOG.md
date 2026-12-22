@@ -5,7 +5,7 @@ All notable changes to imagen are listed here, newest first.
 ## Unreleased
 
 - **Adult content (optional, off):** Settings → General → Adult content, confirmed with "I am 18 or older, and I'll
-  use this only for fictional adults.", adds an Adult section (Photo, Painting, Illustration) to the Style menu. Adult
+  use this only for fictional adults.", adds an Adult section (Adult photo, Adult painting, Adult illustration) to the Style menu. Adult
   styles run on a second engine, Z-Image Turbo (Apache-2.0, 20.5 GB, recommended from 48 GB; measured at 31 GB at
   768, 43 GB at 1024 and 53 GB at 1536), from a description only: references aren't sent, Improve is off, and Replace
   and Edit by instruction need another style. The content limits stay on, stricter with an Adult style (any word for

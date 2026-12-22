@@ -131,9 +131,9 @@ public enum Style: String, Codable, CaseIterable, Sendable {
         case .logoIcon: return "Logo / icon"
         case .sticker: return "Sticker"
         case .poster: return "Poster"
-        case .adultPhoto: return "Photo"
-        case .adultPainting: return "Painting"
-        case .adultIllustration: return "Illustration"
+        case .adultPhoto: return "Adult photo"
+        case .adultPainting: return "Adult painting"
+        case .adultIllustration: return "Adult illustration"
         }
     }
 
@@ -143,7 +143,7 @@ public enum Style: String, Codable, CaseIterable, Sendable {
     /// "Painting & drawing / Watercolour", or only the section when the style has its name ("Text"): what history and
     /// PNG metadata record.
     public var recordedName: String {
-        displayName == group.displayName ? displayName : "\(group.displayName) / \(displayName)"
+        displayName.hasPrefix(group.displayName) ? displayName : "\(group.displayName) / \(displayName)"
     }
 
     /// The style an earlier version's profile value stands for (it had five profiles and no styles); nil for others.

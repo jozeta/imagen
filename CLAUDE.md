@@ -271,7 +271,7 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   job as `MaskLayer`s rendered at full size (dilated), so Replace/Remove are unchanged.
 - Adult mode (`docs/superpowers/specs/2026-12-22-adult-mode-design.md`): `AppSettings.adultContent` (off; Settings →
   General's `AdultContentSettingsSection` asks "I am 18 or older, and I'll use this only for fictional adults." only
-  when turning it on). `StyleGroup.adult` (Photo, Painting, Illustration; raw values stored) shows in the Style menu
+  when turning it on). `StyleGroup.adult` (Adult photo, Adult painting, Adult illustration; raw values stored) shows in the Style menu
   only while it is on (`menuGroups(adultContent:)`; the edit toolbar uses `editGroups`, never Adult); a stored or
   "Use again" Adult style with it off is `Style.defaultStyle` ("Adult styles are off in Settings."). With an Adult
   style: `currentFeature` is `AppFeature.adult` ("Adult content"), Generate sends no references (kept, greyed),
