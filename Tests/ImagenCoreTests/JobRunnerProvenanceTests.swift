@@ -7,28 +7,6 @@ import XCTest
 /// Provenance in jobs: Uncensored images are stamped, and so is every edit of a stamped image; a stamped opened image
 /// is exempt from the face rule only (its faces are made up), never from the minors rule.
 extension JobRunnerTests {
-    static let provenanceKey = SymmetricKey(data: Data(repeating: 9, count: 32))
-
-    /// The job fixture plus one installed Z-Image variant with measured peaks.
-    func uncensoredFixture() throws -> Fixture {
-        let fixture = try makeFixture()
-        let data = DownloadFixtures.bytes(96, seed: 42)
-        let component = DownloadFixtures.component("c-zimage", installPath: "models/zimage",
-                                                   files: [DownloadFixtures.file("zimage.bin", content: data)])
-        let peaks = [512, 768, 1024, 1536].map { PeakMemory(kind: .create, side: $0, bytes: Int64($0 * $0) * 4000) }
-        let adult = ModelVariant(id: "zimage", displayName: "Z-Image", quantization: .q4, licence: "Apache-2.0",
-                                 licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: ["c-zimage"],
-                                 peaks: peaks, defaultSteps: 8, tasks: [.create], engine: .zImage, adult: true)
-        var contents = fixture.contents
-        contents["zimage.bin"] = data
-        let result = Fixture(catalog: try ModelCatalog(components: fixture.catalog.components + [component],
-                                                       variants: fixture.catalog.variants + [adult]),
-                             contents: contents, store: fixture.store, output: fixture.output,
-                             historyFile: fixture.historyFile)
-        try DownloadFixtures.install(component, contents: [data], in: result.store, marker: nil)
-        return result
-    }
-
     private func stampedMetadata(_ url: URL) throws -> (String, Bool) {
         let stamp = try XCTUnwrap(ImageExporter.metadata(at: url)[ProvenanceStamp.metadataKey], "no stamp")
         return (stamp, ProvenanceStamp.verify(try ImageLoader.load(url), stamp: stamp, key: Self.provenanceKey))
@@ -172,5 +150,29 @@ extension JobRunnerTests {
         _ = try await runner.run(request) { _ in }
         let items = await history.all()
         XCTAssertEqual(items.map(\.referencesStamped).sorted { !$0 && $1 }, [false, true])
+    }
+}
+
+extension XCTestCase {
+    static let provenanceKey = SymmetricKey(data: Data(repeating: 9, count: 32))
+
+    /// The job fixture plus one installed Z-Image variant with measured peaks.
+    func uncensoredFixture() throws -> Fixture {
+        let fixture = try makeFixture()
+        let data = DownloadFixtures.bytes(96, seed: 42)
+        let component = DownloadFixtures.component("c-zimage", installPath: "models/zimage",
+                                                   files: [DownloadFixtures.file("zimage.bin", content: data)])
+        let peaks = [512, 768, 1024, 1536].map { PeakMemory(kind: .create, side: $0, bytes: Int64($0 * $0) * 4000) }
+        let adult = ModelVariant(id: "zimage", displayName: "Z-Image", quantization: .q4, licence: "Apache-2.0",
+                                 licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: ["c-zimage"],
+                                 peaks: peaks, defaultSteps: 8, tasks: [.create], engine: .zImage, adult: true)
+        var contents = fixture.contents
+        contents["zimage.bin"] = data
+        let result = Fixture(catalog: try ModelCatalog(components: fixture.catalog.components + [component],
+                                                       variants: fixture.catalog.variants + [adult]),
+                             contents: contents, store: fixture.store, output: fixture.output,
+                             historyFile: fixture.historyFile)
+        try DownloadFixtures.install(component, contents: [data], in: result.store, marker: nil)
+        return result
     }
 }

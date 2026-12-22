@@ -43,7 +43,8 @@ struct ImagenApp: App {
                                                     upscaler: CoreMLUpscaleEngine(catalog: catalog),
                                                     segmenter: CoreMLSegmentEngine(),
                                                     history: HistoryStore(file: HistoryStore.defaultFile),
-                                                    account: HuggingFaceAccount(store: Self.tokenStore(environment))))
+                                                    account: HuggingFaceAccount(store: Self.tokenStore(environment)),
+                                                    provenanceKeys: Self.provenanceKeys(environment)))
     }
 
     private var studio: StudioState { services.studio }
@@ -56,6 +57,16 @@ struct ImagenApp: App {
         }
         #endif
         return KeychainTokenStore()
+    }
+
+    /// The Keychain; a screenshot run (debug builds) uses a key of its own in memory.
+    private static func provenanceKeys(_ environment: [String: String]) -> ProvenanceKeyStore {
+        #if DEBUG
+        if environment[ScreenshotScene.stateVariable] != nil || environment[ScreenshotScene.settingsVariable] != nil {
+            return InMemoryProvenanceKeyStore()
+        }
+        #endif
+        return KeychainProvenanceKeyStore()
     }
 
     var body: some Scene {

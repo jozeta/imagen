@@ -31,6 +31,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     public let physicalMemory: UInt64
     /// The optional Hugging Face account, for models marked "Needs account".
     public let account: HuggingFaceAccount
+    /// This Mac's provenance key (the Keychain in the app); nil stamps nothing.
+    let provenanceKeys: ProvenanceKeyStore?
     public internal(set) var settings: AppSettings
     public private(set) var store: ModelStore
     /// Counts the store/downloader sets made (tests check that choosing the current folder makes none).
@@ -74,11 +76,12 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// without network). `account` is the Hugging Face account (tests give one with an in-memory store).
     public init(catalog: ModelCatalog, settings: AppSettings, environment: [String: String], memory: MemoryProbe,
                 engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine, history: HistoryStore,
-                account: HuggingFaceAccount,
+                account: HuggingFaceAccount, provenanceKeys: ProvenanceKeyStore? = nil,
                 makeDownloader: @escaping (ModelStore, @escaping @Sendable () -> String?) -> ModelDownloader
                     = { ModelDownloader(store: $0, token: $1) }) {
         self.catalog = catalog
         self.account = account
+        self.provenanceKeys = provenanceKeys
         self.makeDownloader = makeDownloader
         self.settings = settings
         self.memory = memory
@@ -361,7 +364,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     private func rebuildRunner() {
         slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, store: store,
                                 engine: engine, upscaler: upscaler, segmenter: segmenter,
-                                outputFolder: settings.outputFolder, history: history)
+                                outputFolder: settings.outputFolder, history: history, provenanceKeys: provenanceKeys)
     }
 }
 

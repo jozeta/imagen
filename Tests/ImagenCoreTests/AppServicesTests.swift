@@ -10,6 +10,7 @@ final class AppServicesTests: XCTestCase {
     func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
                       memory: UInt64? = nil, account: HuggingFaceAccount? = nil,
                       segmenter: FakeSegmentEngine = FakeSegmentEngine(),
+                      provenanceKeys: ProvenanceKeyStore? = nil,
                       configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
         var settings = AppSettings(defaults: TestDefaults.make("imagen-services-tests", for: self).defaults)
         settings.outputFolder = fixture.output
@@ -20,7 +21,8 @@ final class AppServicesTests: XCTestCase {
         return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
                            memory: FakeProbe(physicalMemory: memory ?? 64 * gib, available: 60 * gib), engine: engine,
                            upscaler: FakeUpscaleEngine(), segmenter: segmenter,
-                           history: HistoryStore(file: fixture.historyFile), account: account) { store, token in
+                           history: HistoryStore(file: fixture.historyFile), account: account,
+                           provenanceKeys: provenanceKeys) { store, token in
             ModelDownloader(store: store, session: StubProtocol.session(), token: token) { _ in Int64(1) << 40 }
         }
     }
@@ -284,5 +286,23 @@ final class AppServicesTests: XCTestCase {
         XCTAssertEqual(services.studio.style, .silverAge)
         services.studio.style = .graffiti
         XCTAssertEqual(services.settings.style, .graffiti)
+    }
+}
+
+extension AppServicesTests {
+    /// The app's runner gets the key store, through every rebuild: an Uncensored image comes out stamped.
+    func testTheRunnerStampsWithTheServicesKey() async throws {
+        let fixture = try uncensoredFixture()
+        let services = makeServices(fixture, provenanceKeys: InMemoryProvenanceKeyStore(key: Self.provenanceKey)) {
+            $0.adultContent = true
+        }
+        try services.setOutputFolder(try folder("other-output"))
+        services.studio.style = .adultPhoto
+        services.studio.prompt = "a woman on a beach"
+        services.studio.generate()
+        try await waitFor({ !services.studio.isRunning }, timeout: .seconds(10))
+        guard case let .done(url) = services.studio.phase else { return XCTFail("\(services.studio.phase)") }
+        let stamp = try XCTUnwrap(ImageExporter.metadata(at: url)[ProvenanceStamp.metadataKey])
+        XCTAssertTrue(ProvenanceStamp.verify(try ImageLoader.load(url), stamp: stamp, key: Self.provenanceKey))
     }
 }
