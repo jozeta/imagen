@@ -225,6 +225,34 @@ final class JobRunnerSelectTests: XCTestCase {
 
     /// A Replace that doesn't fit as it stands frees the segmenter's and the upscaler's kept models before the guard
     /// decides again.
+    /// A Create in progress holds FLUX for a minute; a click that fits beside it doesn't wait for it to finish.
+    func testAClickThatFitsDoesntWaitForAFLUXRun() async throws {
+        let fixture = try makeSelectFixture()
+        try install(Self.fluxID, in: fixture)
+        try installComponent("c-sam", in: fixture)
+        let gate = Gate()
+        let engine = FakeEngine(.holdUntil(gate))
+        let setup = try setUp(fixture, engine: engine)
+        let job = Task {
+            try await setup.runner.run(JobRequest(task: .create, style: .standard, prompt: "a boat")) { _ in }
+        }
+        defer { job.cancel() }
+        while await !engine.started { await Task.yield() }
+        let runner = setup.runner, image = image
+        let click = Task { try await runner.select(image: image, key: UUID(), at: .zero) }
+        var calls = 0
+        for _ in 0..<300 where calls == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+            calls = await setup.segmenter.requests.count
+        }
+        XCTAssertEqual(calls, 1, "the click ran while FLUX was still busy")
+        await gate.open()
+        _ = try await click.value
+        _ = try await job.value
+        let releases = await engine.releases
+        XCTAssertEqual(releases, 0)
+    }
+
     func testAJobThatDoesntFitFreesTheSegmenterAndTheUpscaler() async throws {
         let fixture = try makeSelectFixture()
         try install(Self.fluxID, in: fixture)

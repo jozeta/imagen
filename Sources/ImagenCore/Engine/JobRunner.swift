@@ -235,21 +235,33 @@ public actor JobRunner {
     /// A click (`.select`) never throws FLUX's kept model away unless it must: FLUX's model and the upscaler's are freed
     /// only when the click doesn't fit as it stands (the segmenter keeps its own, which the click reuses).
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
+        if selection.kind == .select { return await guardedClick(selection, allows: allows) }
         let held = await engine.heldModel()
         let available = Int64(clamping: memory.availableMemory())
         let decision = MemoryGuard.decide(selection, availableBytes: available, allows: allows)
-        let selecting = selection.kind == .select
         let releaseEngine = held.map {
-            selecting ? !Self.fits(decision)
-                : worthReleasing($0, decision: decision, selection: selection, available: available, allows: allows)
+            worthReleasing($0, decision: decision, selection: selection, available: available, allows: allows)
         } ?? false
         let releaseOthers = !Self.fits(decision)
         guard releaseEngine || releaseOthers else { return decision }
         if releaseEngine { await engine.releaseMemory() }
         if releaseOthers {
             await upscaler.releaseMemory()
-            if !selecting { await segmenter.releaseMemory() }
+            await segmenter.releaseMemory()
         }
+        return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
+    }
+
+    /// A click decides on the free memory first: one that fits leaves FLUX alone and never asks it what it holds (that
+    /// answer waits for a run in progress, a whole Create). Only a click that doesn't fit waits for FLUX's answer, frees
+    /// its kept model and the upscaler's, and decides again. The segmenter keeps its own.
+    private func guardedClick(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async
+        -> MemoryDecision {
+        let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
+                                          allows: allows)
+        guard !Self.fits(decision) else { return decision }
+        if await engine.heldModel() != nil { await engine.releaseMemory() }
+        await upscaler.releaseMemory()
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
 

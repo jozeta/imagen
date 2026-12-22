@@ -27,6 +27,9 @@ actor FakeEngine: ImageEngine {
     /// A cancelled run still unloading: its memory is freed only once `heldModel()` answers (the real host waits for
     /// the unload before it does).
     private var unloading = false
+    /// The gate of a `.holdUntil` run in progress: `heldModel()` waits for it, as the real host answers only after the
+    /// run in progress.
+    private var runInProgress: Gate?
 
     /// `held` starts the engine holding that variant from `heldRoot` (by default a folder no job uses).
     init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil, held: String? = nil,
@@ -67,6 +70,7 @@ actor FakeEngine: ImageEngine {
     }
 
     func heldModel() async -> HeldModel? {
+        if let runInProgress { await runInProgress.wait() }
         if unloading {
             unloading = false
             memory?.unload()
@@ -87,7 +91,9 @@ actor FakeEngine: ImageEngine {
             try await Task.sleep(for: .seconds(30))
             throw FakeEngineError.boom
         case let .holdUntil(gate):
+            runInProgress = gate
             await gate.wait()
+            runInProgress = nil
             return JobRunnerTests.solid(request.width, request.height, red: 1, green: 0, blue: 0)
         case let .fail(error):
             throw error
