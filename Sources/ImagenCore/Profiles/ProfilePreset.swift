@@ -67,6 +67,9 @@ public enum ProfilePreset {
         case .replace: return "\(text), \(replacePlacement), \(replaceLook(chosen))"
         case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):
             return "\(text), \(style), \(noLetteringWithReferences)"
+        // An Adult look goes first: Z-Image's encoder keeps only the first 512 tokens, and a long prompt must lose its
+        // own tail, never "adults over 25".
+        case .create where chosen.isAdult: return "\(style), \(text)"
         case .create, .instruct, .remove: return "\(text), \(style)"
         }
     }

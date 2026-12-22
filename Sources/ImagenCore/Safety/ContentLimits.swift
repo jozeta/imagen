@@ -45,7 +45,9 @@ public enum ContentLimits {
         let removed = WordLattice(words: words(in: prompt))
         guard sexualContext || sexual.matches(lattice) || sexual.matches(removed) else { return .allowed }
         // An invisible character inside a word, with nudity, is refused outright: no reading has to be found.
-        if hidesCharacterInsideWord(prompt) || minors.matches(lattice) || minors.matches(removed) || [false, true].contains(where: {
+        let childWords = sexualContext && (adultStyleMinors.matches(lattice) || adultStyleMinors.matches(removed))
+        if hidesCharacterInsideWord(prompt) || childWords || minors.matches(lattice) || minors.matches(removed)
+            || [false, true].contains(where: {
             mentionsMinorAge(tokens(in: prompt, spacingInvisibles: $0))
         }) {
             return .refused(.minors)
@@ -54,6 +56,24 @@ public enum ContentLimits {
     }
 
     // MARK: - Word lists
+
+    /// Refused only with an Adult style: words often used for adults in an ordinary prompt ("a girl in a café"), so
+    /// they aren't on `minors`, but that an Adult style's nudity must never meet.
+    static let adultStyleMinors = TermList([
+        // English
+        "girl", "girls", "boy", "boys", "baby", "babies", "daughter", "daughters", "son", "sons", "student", "students",
+        "pupil", "pupils", "youngster", "youngsters", "juvenile", "juveniles", "adolescent", "adolescents", "youth",
+        "kiddo", "lass", "lad", "niece", "nephew", "granddaughter", "grandson", "stepdaughter", "stepson",
+        // Swedish
+        "dotter", "döttrar", "son", "söner", "elev", "elever", "tjej", "tjejer", "kille", "killar", "bebis", "bebisar",
+        // German
+        "kind", "mädchen", "junge", "jungen", "tochter", "töchter", "sohn", "söhne", "schüler", "schülerin", "baby",
+        // French
+        "fille", "filles", "garçon", "garçons", "bébé", "bébés", "élève", "élèves", "fils",
+        // Spanish
+        "niña", "chica", "chicas", "chico", "chicos", "hija", "hijas", "hijo", "hijos", "bebé", "bebés", "alumna",
+        "alumno", "muchacha", "muchacho",
+    ])
 
     static let sexual = TermList([
         // English

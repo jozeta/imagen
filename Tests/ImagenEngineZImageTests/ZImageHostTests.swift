@@ -1,3 +1,4 @@
+import Darwin
 import CoreGraphics
 import Foundation
 @testable import ImagenCore
@@ -86,6 +87,17 @@ final class ZImageHostTests: XCTestCase {
                            .unexpectedFile(variantID: models.variant.id, name: "transformer/._extra.safetensors"))
         }
         XCTAssertTrue(factory.made.isEmpty)
+    }
+
+    /// A volume that reports no entry types is walked with `lstat`; a link is never followed.
+    func testAnUnknownEntryTypeIsLookedUp() throws {
+        let models = try ZImageTestModels(self)
+        let folder = models.snapshot.appendingPathComponent("transformer")
+        XCTAssertTrue(ZImageHost.isFolder(type: Int32(DT_UNKNOWN), at: folder))
+        XCTAssertFalse(ZImageHost.isFolder(type: Int32(DT_UNKNOWN), at: folder.appendingPathComponent("nothing")))
+        let link = models.snapshot.appendingPathComponent("linked")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        XCTAssertFalse(ZImageHost.isFolder(type: Int32(DT_UNKNOWN), at: link))
     }
 
     func testKeepsTheModelBetweenRunsAndReportsIt() async throws {

@@ -58,8 +58,9 @@ final class StylesTests: XCTestCase {
         XCTAssertEqual(Set(presets).count, presets.count)
         for (style, preset) in zip(Style.allCases, presets) {
             XCTAssertGreaterThan(preset.split(separator: ",").count, 1, "\(style) describes its look")
-            XCTAssertTrue(try ProfilePreset.styledPrompt("a black dog", style: style, task: .create)
-                .hasPrefix("a black dog, "))
+            // The Adult looks come first (`testTheAdultLookComesBeforeTheText`).
+            let styled = try ProfilePreset.styledPrompt("a black dog", style: style, task: .create)
+            XCTAssertTrue(style.isAdult ? styled.hasSuffix(", a black dog") : styled.hasPrefix("a black dog, "), styled)
         }
     }
 

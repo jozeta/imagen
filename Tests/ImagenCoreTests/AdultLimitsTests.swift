@@ -15,6 +15,28 @@ final class AdultLimitsTests: XCTestCase {
         }
     }
 
+    /// Words that are often adults in an ordinary prompt (so not on the minors list) are refused with an Adult style.
+    func testSexualContextRefusesBareChildWords() {
+        for prompt in ["a girl on a bed", "two boys", "a baby", "his daughter", "her son", "a student", "die Mädchen",
+                       "ein Kind", "une fille", "un garçon", "una niña", "un chico", "a young woman and a kid sister",
+                       "a petite girl"] {
+            XCTAssertEqual(ContentLimits.check(prompt: prompt, referencesHaveFace: false, sexualContext: true),
+                           .refused(.minors), prompt)
+        }
+        XCTAssertEqual(ContentLimits.check(prompt: "a girl on a bed", referencesHaveFace: false), .allowed,
+                       "ordinary styles keep bare girl/boy allowed")
+    }
+
+    /// The Adult look comes first, so a long prompt the encoder cuts loses the user's tail, never "adults over 25".
+    func testTheAdultLookComesBeforeTheText() throws {
+        for style in Style.allCases where style.isAdult {
+            let styled = try ProfilePreset.styledPrompt("a woman on a beach", style: style, task: .create)
+            XCTAssertTrue(styled.hasPrefix(ProfilePreset.style(for: style)), styled)
+            XCTAssertTrue(styled.hasSuffix("a woman on a beach"), styled)
+        }
+        XCTAssertTrue(try ProfilePreset.styledPrompt("a dog", style: .standard, task: .create).hasPrefix("a dog"))
+    }
+
     func testSexualContextAllowsAdults() {
         for prompt in ["a woman on a beach", "two men in a sauna", "a 30 year old woman"] {
             XCTAssertEqual(ContentLimits.check(prompt: prompt, referencesHaveFace: false, sexualContext: true), .allowed,

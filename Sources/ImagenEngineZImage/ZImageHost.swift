@@ -112,13 +112,21 @@ actor ZImageHost {
             // A name that isn't UTF-8 can't be a catalog file; the shared check refuses it.
             guard let name = String(bytes: bytes, encoding: .utf8), name != ".", name != ".." else { continue }
             if name.hasPrefix("._"), name.lowercased().hasSuffix(".safetensors") { return prefix + name }
-            if Int32(entry.pointee.d_type) == DT_DIR,
-               let found = appleDoubleWeights(in: directory.appendingPathComponent(name, isDirectory: true),
+            let child = directory.appendingPathComponent(name, isDirectory: true)
+            if Self.isFolder(type: Int32(entry.pointee.d_type), at: child),
+               let found = appleDoubleWeights(in: child,
                                               prefix: prefix + name + "/", depth: depth + 1) {
                 return found
             }
         }
         return nil
+    }
+
+    /// A real folder (never a link): `readdir`'s type, or `lstat` where the volume reports none (SMB, NFS, FUSE).
+    static func isFolder(type: Int32, at url: URL) -> Bool {
+        if type != DT_UNKNOWN { return type == DT_DIR }
+        var info = stat()
+        return lstat(url.path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFDIR
     }
 
     private static func validate(_ request: EngineRequest) throws {
