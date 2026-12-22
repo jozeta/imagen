@@ -5,7 +5,7 @@ import Foundation
 struct EditInput {
     let source: CGImage
     let mask: CGImage?
-    /// Remove with an object name: the crop is edited by instruction instead of inpainted, then blended back alike.
+    /// Remove: the crop is edited by instruction ("remove the <name>") instead of inpainted, then blended back.
     let instructOnCrop: Bool
     let layout: ExtendLayout?
 
@@ -19,7 +19,7 @@ struct EditInput {
             throw JobError.imageTooSmall
         }
         self.source = source
-        instructOnCrop = request.task == .remove && request.workKind == .instruct
+        instructOnCrop = request.task == .remove
         if request.task == .extend {
             guard let layout = request.layout else { throw JobError.layoutUnavailable(nil, .alreadyThatShape) }
             self.layout = layout
@@ -32,6 +32,14 @@ struct EditInput {
             layout = nil
             mask = try Mask.render(request.maskLayers, size: CGSize(width: source.width, height: source.height))
         }
+    }
+
+    /// Replace and Remove: what was brushed with a tenth of its size around it, for naming it (`ObjectNamer`).
+    var brushedArea: CGImage? {
+        guard let mask, let bounds = Mask.bounds(of: mask) else { return nil }
+        let area = bounds.insetBy(dx: -bounds.width * 0.1, dy: -bounds.height * 0.1)
+            .intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height)).integral
+        return source.cropping(to: area)
     }
 
     /// Extend: throws `JobError.layoutUnavailable` when the layout can't be planned at a side (nil for other edits).
@@ -70,11 +78,58 @@ struct EditInput {
               let cropMask = mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {
             throw CompositeError.failed
         }
-        let feather = max(4, 0.02 * min(crop.width, crop.height))
         let input: EngineInput = instructOnCrop ? .instruct(image: image) : .inpaint(image: image, mask: cropMask)
-        return EngineWork(input: input, size: size) { [source] patch in
-            try Compositor.blend(original: source, patch: patch, at: crop, mask: mask, featherPixels: feather)
+        let blend = try Self.blendMask(mask, crop: crop, removing: instructOnCrop)
+        guard let unknown = blend.mask.cropping(to: crop).flatMap({ Scaler.grey($0, size: size) }) else {
+            throw CompositeError.failed
         }
+        return EngineWork(input: input, size: size) { [source] patch in
+            let matched = try Self.colourMatched(patch, photo: image, unknown: unknown)
+            return try Compositor.blend(original: source, patch: matched, at: crop, mask: blend.mask,
+                                       featherPixels: blend.feather)
+        }
+    }
+
+    /// The patch with the model's colour drift around the blended area taken out (`ColourMatch`). `photo` is the crop
+    /// the model was given and `unknown` the blend mask, both at the model's size; any part of the mask counts as
+    /// unknown. A patch of another size is returned as it is.
+    private static func colourMatched(_ patch: CGImage, photo: CGImage, unknown: CGImage) throws -> CGImage {
+        let width = patch.width, height = patch.height
+        guard photo.width == width, photo.height == height, unknown.width == width, unknown.height == height else {
+            return patch
+        }
+        guard let patchBytes = Compositor.rgbaBuffer(of: patch, width: width, height: height),
+              let photoBytes = Compositor.rgbaBuffer(of: photo, width: width, height: height),
+              let unknownBytes = Mask.greyBytes(of: unknown) else { throw CompositeError.failed }
+        let matched = ColourMatch.matched(patch: patchBytes, photo: photoBytes,
+                                          unknown: unknownBytes.map { $0 > 0 ? 255 : 0 }, width: width, height: height)
+        guard let image = Compositor.image(from: matched, width: width, height: height) else {
+            throw CompositeError.failed
+        }
+        return image
+    }
+
+    /// How the patch goes back over the source. Replace: softened only inside the brush, so nothing outside it changes
+    /// and the model's object keeps its full strength to the brush's edge. Remove: a little past the brush, softened
+    /// outward, so no outline of the object stays at the edge. Sizes scale with the crop's short side (Replace 2 %,
+    /// Remove 4 %).
+    private static func blendMask(_ mask: CGImage, crop: CGRect,
+                                  removing: Bool) throws -> (mask: CGImage, feather: CGFloat) {
+        let side = min(crop.width, crop.height)
+        let width = mask.width, height = mask.height
+        guard var bytes = Mask.greyBytes(of: mask) else { throw CompositeError.failed }
+        let feather: CGFloat
+        if removing {
+            // Grown by the feather's own reach, so the brush's edge is fully replaced and only beyond it fades.
+            feather = max(8, 0.04 * side)
+            bytes = MaskShaping.dilated(bytes, width: width, height: height, radius: Int(feather.rounded(.up)))
+        } else {
+            bytes = MaskShaping.featheredInside(bytes, width: width, height: height,
+                                                radius: Int(max(4, 0.02 * side).rounded()))
+            feather = 0
+        }
+        guard let shaped = Mask.greyImage(bytes, width: width, height: height) else { throw CompositeError.failed }
+        return (shaped, feather)
     }
 
     /// Extend: one run per pass. Pass 1 extends the source's work copy (also its reference); Zoom out's pass 2 extends

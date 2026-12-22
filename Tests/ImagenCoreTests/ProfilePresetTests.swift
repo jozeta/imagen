@@ -39,10 +39,8 @@ final class ProfilePresetTests: XCTestCase {
         }
     }
 
-    func testRemoveIgnoresUserTextAndUsesFillPrompt() throws {
-        let styled = try ProfilePreset.styledPrompt("a dog", style: .standard, task: .remove)
-        XCTAssertFalse(styled.contains("a dog"))
-        XCTAssertTrue(styled.hasPrefix("empty background that continues the surrounding scene seamlessly"))
+    func testRemoveIgnoresUserTextAndRemovesTheObjectWhenNothingIsNamed() throws {
+        XCTAssertEqual(try ProfilePreset.styledPrompt("a dog", style: .standard, task: .remove), "remove the object")
     }
 
     func testRemoveWithATargetAsksToRemoveIt() throws {

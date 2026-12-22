@@ -1,5 +1,4 @@
 import CoreGraphics
-import CoreImage
 import Foundation
 import ImagenCore
 
@@ -120,11 +119,9 @@ actor PipelineHost {
         case .text:
             return try await pipeline.textToImage(generation, progress: progress)
         case let .inpaint(image, mask):
-            // The package's inpainting guide: a hard mask leaves a seam, feather it with σ ≈ width / 30.
-            guard let soft = MaskFeather.feathered(mask, sigma: Double(request.width) / 30) else {
-                throw MLXEngineError.maskUnusable
-            }
-            return try await pipeline.inpaint(generation, image: image, mask: soft, progress: progress)
+            // As given: the job keeps it hard over the brush and softens the seam inside the brush when it blends
+            // the patch back (`EditInput`). A blur here spread the new object past the brush, half made at its edge.
+            return try await pipeline.inpaint(generation, image: image, mask: mask, progress: progress)
         case let .instruct(image):
             return try await pipeline.instruct(generation, image: image, progress: progress)
         case let .reference(images):
@@ -282,22 +279,5 @@ final class StreamedAnswer: @unchecked Sendable { // guarded by `lock`
             shown = text
             return text
         }
-    }
-}
-
-/// Softens a mask's edge with a Gaussian blur, keeping it an 8-bit grey image of the same size.
-enum MaskFeather {
-    /// Creating a CIContext is costly; one is reused (CIContext is thread-safe).
-    private static let context = CIContext()
-
-    static func feathered(_ mask: CGImage, sigma: Double) -> CGImage? {
-        let bounds = CGRect(x: 0, y: 0, width: mask.width, height: mask.height)
-        let blurred = CIImage(cgImage: mask).clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: bounds)
-        guard let rendered = context.createCGImage(blurred, from: bounds),
-              let grey = CGContext(data: nil, width: mask.width, height: mask.height, bitsPerComponent: 8,
-                                   bytesPerRow: mask.width, space: CGColorSpaceCreateDeviceGray(),
-                                   bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
-        grey.draw(rendered, in: bounds)
-        return grey.makeImage()
     }
 }

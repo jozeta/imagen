@@ -178,7 +178,9 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertEqual(factory.maxConcurrent, 1)
     }
 
-    func testInpaintGetsAFeatheredMaskAndTheSourceImage() async throws {
+    /// The job shapes Replace's mask (hard over the brush, so the model keeps the new object inside it); a blur here
+    /// would spread generation past the brush and leave half-made pixels at its edge.
+    func testInpaintGetsTheMaskAsGiven() async throws {
         let models = try EngineTestModels(self)
         let factory = FakeFactory()
         let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
@@ -189,13 +191,7 @@ final class PipelineHostTests: XCTestCase {
                                         progress: { _ in })
 
         XCTAssertEqual(output.width, 96)
-        let sent = try XCTUnwrap(factory.pipelines.first?.lastMask)
-        XCTAssertEqual(sent.width, 96)
-        XCTAssertEqual(TestImages.grey(sent, x: 48, y: 48), 255, accuracy: 2)
-        XCTAssertEqual(TestImages.grey(sent, x: 0, y: 0), 0, accuracy: 2)
-        let edge = TestImages.grey(sent, x: 32, y: 48) // σ = 96 / 30 ≈ 3.2 px: the hard edge is now about half grey
-        XCTAssertGreaterThan(edge, 60)
-        XCTAssertLessThan(edge, 200)
+        XCTAssertTrue(factory.pipelines.first?.lastMask === mask, "not feathered on the way")
         XCTAssertEqual(factory.pipelines.first?.calls, ["inpaint 96x96 steps 4 seed 7"])
     }
 
@@ -289,7 +285,6 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertNotNil(MLXEngineError.modelsMissing(variantID: "v").errorDescription)
         XCTAssertNotNil(MLXEngineError.invalidSize(width: 1, height: 1).errorDescription)
         XCTAssertNotNil(MLXEngineError.inputSizeMismatch.errorDescription)
-        XCTAssertNotNil(MLXEngineError.maskUnusable.errorDescription)
         XCTAssertNotNil(MLXEngineError.unexpectedOutputSize(width: 1, height: 1).errorDescription)
         XCTAssertNotNil(MLXEngineError.noTextEncoder(variantID: "v").errorDescription)
         XCTAssertNotNil(MLXEngineError.referenceCount(4).errorDescription)

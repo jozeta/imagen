@@ -90,15 +90,15 @@ public enum Mask {
         }
     }
 
-    private static func greyImage(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
+    static func greyImage(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
         guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 
-    /// The smallest rectangle (pixel coordinates, origin top left) that holds every non-zero mask pixel, or nil when all are zero.
-    public static func bounds(of mask: CGImage) -> CGRect? {
+    /// The mask's grey values, one byte per pixel, rows top to bottom.
+    static func greyBytes(of mask: CGImage) -> [UInt8]? {
         let width = mask.width, height = mask.height
         var bytes = [UInt8](repeating: 0, count: width * height)
         let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
@@ -106,7 +106,13 @@ public enum Mask {
             ctx.draw(mask, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard drawn else { return nil }
+        return drawn ? bytes : nil
+    }
+
+    /// The smallest rectangle (pixel coordinates, origin top left) that holds every non-zero mask pixel, or nil when all are zero.
+    public static func bounds(of mask: CGImage) -> CGRect? {
+        let width = mask.width, height = mask.height
+        guard let bytes = greyBytes(of: mask) else { return nil }
         var minX = width, minY = height, maxX = -1, maxY = -1
         for row in 0..<height {
             let base = row * width

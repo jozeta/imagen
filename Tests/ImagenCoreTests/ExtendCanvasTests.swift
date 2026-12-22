@@ -142,13 +142,15 @@ final class ExtendCanvasTests: XCTestCase {
                 if out[outIndex] != source[srcIndex] { return }
             }
         }
-        // The strips come from the model's canvas scaled to the final size.
+        // The strips come from the model's canvas scaled to the final size, at most nudged in tone (`ExtendSeam`).
         let scaled = Compositor.rgbaBuffer(of: generated, width: width, height: result.height)!
         for row in stride(from: 0, to: result.height, by: 13) {
             for col in Array(0..<Int(rect.minX)) + Array(Int(rect.maxX)..<width) {
                 let index = (row * width + col) * 4
-                XCTAssertEqual(Array(out[index..<(index + 4)]), Array(scaled[index..<(index + 4)]), "\(col), \(row)")
-                if out[index] != scaled[index] { return }
+                let nudge = (0..<3).map { abs(Int(out[index + $0]) - Int(scaled[index + $0])) }.max() ?? 0
+                XCTAssertLessThanOrEqual(nudge, Int(ExtendSeam.maxTone), "\(col), \(row)")
+                XCTAssertEqual(out[index + 3], scaled[index + 3])
+                if nudge > Int(ExtendSeam.maxTone) { return }
             }
         }
     }

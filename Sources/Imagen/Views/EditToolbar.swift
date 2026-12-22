@@ -59,11 +59,17 @@ struct EditToolbar: View {
                     .disabled(!available)
             }
             HStack(alignment: .center, spacing: LadaGlass.Spacing.s) {
-                // Upscale takes no text and no style: the upscaler works from the image alone.
+                // Upscale takes no text and no style: the upscaler works from the image alone. Remove takes no text
+                // either: the job names what was brushed on this Mac.
                 if state.editTask == .upscale {
                     Spacer(minLength: 0)
+                } else if state.editTask == .remove {
+                    Text("Paint over what to remove. imagen works out what it is and fills in the background.")
+                        .font(LadaGlass.Typography.body)
+                        .foregroundStyle(LadaGlass.Colors.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    TextField(placeholder, text: text, axis: .vertical)
+                    TextField(placeholder, text: $state.editPrompt, axis: .vertical)
                         .lineLimit(1...3)
                         .textFieldStyle(.plain)
                         .font(LadaGlass.Typography.body)
@@ -99,11 +105,6 @@ struct EditToolbar: View {
             }
         }
         .lgPanel()
-        .onChange(of: state.removeTarget) { _, target in
-            if target.count > ProfilePreset.maxRemoveTargetLength {
-                state.removeTarget = String(target.prefix(ProfilePreset.maxRemoveTargetLength))
-            }
-        }
     }
 
     private static let editFeatures: [AppFeature] = [.replace, .remove, .instruct, .extend, .upscale]
@@ -120,26 +121,20 @@ struct EditToolbar: View {
             .help(state.isAvailable(feature) ? "" : StudioState.unavailableHelp(feature))
     }
 
-    private var text: Binding<String> {
-        state.editTask == .remove ? $state.removeTarget : $state.editPrompt
-    }
-
     private var placeholder: String {
         switch state.editTask {
-        case .remove: return "What are you removing? (optional — naming it works best)"
         case .instruct: return "Describe the change, like “make it night”"
         case .extend: return "Describe the whole scene (optional)"
         case .replace: return "What goes in the brushed area, like “a hair dryer”"
-        case .create, .upscale, .select: return "Describe what goes there"
+        case .create, .remove, .upscale, .select: return "Describe what goes there"
         }
     }
 
     private var fieldLabel: String {
         switch state.editTask {
-        case .remove: return "What you're removing"
         case .instruct: return "Instruction"
         case .extend: return "Scene description"
-        case .create, .replace, .upscale, .select: return "What goes there"
+        case .create, .replace, .remove, .upscale, .select: return "What goes there"
         }
     }
 

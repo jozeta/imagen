@@ -96,8 +96,6 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
     case invalidSize(width: Int, height: Int)
     /// The input image or mask doesn't have the request's width × height.
     case inputSizeMismatch
-    /// The mask could not be feathered.
-    case maskUnusable
     case unexpectedOutputSize(width: Int, height: Int)
     /// The package takes 1 to 3 reference images (the count given).
     case referenceCount(Int)
@@ -120,8 +118,6 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
             return "The image size \(width)×\(height) can't be generated: both sides must be multiples of 16."
         case .inputSizeMismatch:
             return "The image to edit doesn't have the size the model was asked for."
-        case .maskUnusable:
-            return "The painted mask could not be prepared for the model."
         case let .unexpectedOutputSize(width, height):
             return "The model returned an image of \(width)×\(height), not the size it was asked for."
         case let .referenceCount(count):

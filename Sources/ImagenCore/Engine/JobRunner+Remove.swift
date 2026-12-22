@@ -1,0 +1,13 @@
+import CoreGraphics
+
+extension JobRunner {
+    /// Remove without a name: "remove the <what the brushed area shows>" (`objectNamer`, on this Mac), or "remove the
+    /// object" when nothing is named. Nil for every other job, and for a Remove that came with a name.
+    func removePrompt(_ request: JobRequest, edit: EditInput?) async throws -> String? {
+        guard request.task == .remove, ProfilePreset.removeInstructionTarget(request.removeTarget) == nil,
+              let area = edit?.brushedArea else { return nil }
+        let name = await objectNamer(area)
+        try Task.checkCancellation()
+        return try ProfilePreset.styledPrompt("", style: request.style, task: .remove, removeTarget: name)
+    }
+}

@@ -46,7 +46,6 @@ extension StudioState {
     /// next), and Select warms up when it applies.
     func editTaskChanged() {
         editPrompt = ""
-        removeTarget = ""
         warmUpSelection()
     }
 }

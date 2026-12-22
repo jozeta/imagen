@@ -82,8 +82,6 @@ import os
     public internal(set) var upscaleFactor: UpscaleFactor?
     /// What goes in the mask (Replace) or the instruction (Instruct).
     public var editPrompt = ""
-    /// What Remove takes away (optional).
-    public var removeTarget = ""
     /// The image being edited, full size.
     public internal(set) var source: CGImage?
     /// The opened file's name (for the canvas's accessibility label).
@@ -190,11 +188,10 @@ import os
             phase = .failed(Self.message(for: .mask(.empty)))
             return
         }
-        let target = task == .remove ? ProfilePreset.removeInstructionTarget(removeTarget) : nil
+        // Remove takes no text: the job names what was brushed (`ObjectNamer`).
         let request = JobRequest(task: task, style: style, prompt: task == .remove ? "" : editPrompt, source: source,
-                                 maskLayers: task == .instruct ? [] : maskLayers, removeTarget: target)
-        start(request, shownPrompt: task == .remove ? target.map { "Removed the \($0)" } ?? "Removed part of the image"
-            : editPrompt)
+                                 maskLayers: task == .instruct ? [] : maskLayers)
+        start(request, shownPrompt: task == .remove ? "Removed part of the image" : editPrompt)
     }
 
     /// Stops the running job and goes back to idle at once.

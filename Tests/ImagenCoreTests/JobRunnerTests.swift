@@ -90,24 +90,6 @@ final class JobRunnerTests: XCTestCase {
         XCTAssertEqual(pixel(sentMask, 0, 0)[0], 0)
     }
 
-    func testRemoveIgnoresPrompt() async throws {
-        let fixture = try makeFixture()
-        try install("flux2-klein-4b-bf16", in: fixture)
-        let engine = FakeEngine()
-        let (runner, history) = makeRunner(fixture, engine: engine)
-        let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
-
-        let request = JobRequest(task: .remove, style: .standard, prompt: "", source: source, strokes: [centreStroke])
-        let url = try await runner.run(request) { _ in }
-
-        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
-        let sentRequests = await engine.requests
-        let sent = try XCTUnwrap(sentRequests.first)
-        XCTAssertEqual(sent.prompt, try ProfilePreset.styledPrompt("", style: .standard, task: .remove))
-        let items = await history.all()
-        XCTAssertEqual(items.first?.task, .remove)
-    }
-
     func testInstructScalesTheWholeImageToTheBudget() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
@@ -289,38 +271,92 @@ final class JobRunnerTests: XCTestCase {
     }
 }
 
-/// Remove by name, and the studio asking each job's own download question.
+/// Instruct and Remove targets.
 extension JobRunnerTests {
-    func testRemoveWithATargetEditsTheCropByInstructionAndBlendsItBack() async throws {
+    /// Remove takes no text: the brushed area is named on this Mac and the crop is edited by "remove the <name>".
+    func testRemoveNamesWhatWasBrushedAndEditsTheCropByInstruction() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
-        let engine = FakeEngine(.solid(red: 1, green: 0, blue: 0))
-        let (runner, history) = makeRunner(fixture, engine: engine)
+        let engine = FakeEngine()
+        let named = NamedAreas(answer: "lamp post")
+        let (runner, history) = makeRunner(fixture, engine: engine, objectNamer: named.name)
         let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
 
-        let request = JobRequest(task: .remove, style: .standard, prompt: "", source: source, strokes: [centreStroke],
-                                 removeTarget: " bench ")
+        let request = JobRequest(task: .remove, style: .standard, prompt: "", source: source, strokes: [centreStroke])
         let url = try await runner.run(request) { _ in }
 
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         let sentRequests = await engine.requests
         let sent = try XCTUnwrap(sentRequests.first)
-        XCTAssertEqual(sent.prompt, "remove the bench")
-        // The crop around the mask, not the whole image.
-        let mask = try Mask.render([centreStroke], size: CGSize(width: 3000, height: 2000))
-        let crop = Compositor.cropRect(maskBounds: try XCTUnwrap(Mask.bounds(of: mask)), imageSize: CGSize(width: 3000, height: 2000))
-        let size = Compositor.modelSize(for: crop.size, side: 1536)
-        XCTAssertEqual([sent.width, sent.height], [Int(size.width), Int(size.height)])
-        XCTAssertLessThan(crop.width, 3000)
-        guard case let .instruct(image) = sent.input else { return XCTFail("Expected an instruct input") }
-        XCTAssertEqual([image.width, image.height], [sent.width, sent.height])
-        // Blended back through the mask: full size, outside unchanged, inside the model's colour.
-        let saved = try ImageLoader.load(url)
-        XCTAssertEqual([saved.width, saved.height], [3000, 2000])
-        XCTAssertEqual(pixel(saved, 10, 10), pixel(source, 10, 10))
-        XCTAssertEqual(pixel(saved, Int(crop.minX) + 2, Int(crop.minY) + 2), pixel(source, 10, 10))
-        XCTAssertEqual(pixel(saved, 1500, 1000), [255, 0, 0, 255])
+        XCTAssertEqual(sent.prompt, "remove the lamp post")
+        guard case .instruct = sent.input else { return XCTFail("Expected an instruct input") }
+        // The classifier saw the brushed area (200 px across) with a little around it, not the whole image.
+        let seen = try XCTUnwrap(named.sizes.first)
+        XCTAssertEqual(seen.width, 240, accuracy: 4)
+        XCTAssertEqual(seen.height, 240, accuracy: 4)
         let items = await history.all()
         XCTAssertEqual(items.first?.task, .remove)
+    }
+
+    func testRemoveWithNothingNamedRemovesTheObject() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, objectNamer: NamedAreas(answer: nil).name)
+
+        _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "ignored",
+                                            source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
+                                            strokes: [centreStroke])) { _ in }
+
+        let sentRequests = await engine.requests
+        XCTAssertEqual(try XCTUnwrap(sentRequests.first).prompt, "remove the object")
+    }
+
+    /// Replace changes nothing outside the brush: the seam is softened inside it.
+    func testReplaceLeavesEverythingOutsideTheBrushAlone() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let (runner, _) = makeRunner(fixture, engine: FakeEngine(.solid(red: 1, green: 0, blue: 0)))
+        let source = Self.solid(3000, 2000, red: 0, green: 0, blue: 1)
+
+        let url = try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a boat", source: source,
+                                                  strokes: [centreStroke], seed: 1)) { _ in }
+
+        let saved = try ImageLoader.load(url)
+        XCTAssertEqual(pixel(saved, 1500 + 102, 1000), pixel(source, 10, 10), "just outside the brush")
+        XCTAssertEqual(pixel(saved, 1500, 1000), [255, 0, 0, 255])
+        XCTAssertNotEqual(pixel(saved, 1500 + 98, 1000), [255, 0, 0, 255], "softened just inside")
+    }
+
+    /// The model's colour drift around the brush is taken out of what it drew inside it.
+    func testReplaceTakesOutTheModelsColourDrift() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        // The model draws the whole crop ten levels too dark.
+        let (runner, _) = makeRunner(fixture, engine: FakeEngine(.solid(red: 0, green: 0, blue: 245.0 / 255)))
+        let source = Self.solid(3000, 2000, red: 0, green: 0, blue: 1)
+
+        let url = try await runner.run(JobRequest(task: .replace, style: .standard, prompt: "a boat", source: source,
+                                                  strokes: [centreStroke], seed: 1)) { _ in }
+
+        XCTAssertEqual(pixel(try ImageLoader.load(url), 1500, 1000)[2], 255, accuracy: 1)
+    }
+
+    /// Remove reaches a little past the brush, so no outline of the object is left at its edge.
+    func testRemoveReachesALittlePastTheBrush() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let (runner, _) = makeRunner(fixture, engine: FakeEngine(.solid(red: 1, green: 0, blue: 0)))
+        let source = Self.solid(3000, 2000, red: 0, green: 0, blue: 1)
+
+        let url = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "", source: source,
+                                                  strokes: [centreStroke], seed: 1)) { _ in }
+
+        let saved = try ImageLoader.load(url)
+        let edge = pixel(saved, 1500 + 100, 1000)
+        XCTAssertGreaterThanOrEqual(edge[0], 250, "the brush's edge fully replaced")
+        XCTAssertLessThanOrEqual(edge[2], 5)
+        XCTAssertEqual(pixel(saved, 1500 + 160, 1000), pixel(source, 10, 10))
     }
 
     func testInstructIgnoresARemoveTarget() async throws {

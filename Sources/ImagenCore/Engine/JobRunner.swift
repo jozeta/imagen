@@ -88,12 +88,15 @@ public actor JobRunner {
     private let outputFolder: URL
     private let history: HistoryStore
     let faceDetector: @Sendable (CGImage) async -> Bool
+    let objectNamer: @Sendable (CGImage) async -> String?
 
-    /// `faceDetector` tells whether a reference shows a face (tests give a fixed answer).
+    /// `faceDetector` tells whether a reference shows a face, `objectNamer` what Remove's brushed area shows (tests give
+    /// fixed answers).
     public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
                 engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine, outputFolder: URL,
                 history: HistoryStore,
-                faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) }) {
+                faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) },
+                objectNamer: @escaping @Sendable (CGImage) async -> String? = { await ObjectNamer.name(of: $0) }) {
         self.catalog = catalog
         self.memory = memory
         self.chosenTier = chosenTier
@@ -104,6 +107,7 @@ public actor JobRunner {
         self.outputFolder = outputFolder
         self.history = history
         self.faceDetector = faceDetector
+        self.objectNamer = objectNamer
     }
 
     /// Returns the saved PNG; a history that can't be written doesn't fail the job (the image is kept and the result
@@ -153,12 +157,13 @@ public actor JobRunner {
         guard referenced.count <= ReferenceScaling.maxCount else {
             throw JobError.tooManyReferences(max: ReferenceScaling.maxCount)
         }
-        let prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
+        var prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
                                                     removeTarget: request.removeTarget,
                                                     hasReferences: !referenced.isEmpty)
         let references = try await Self.offActor { referenced.map { ReferenceScaling.scaled($0) } }
         try await checkLimits(request, references: references)
         let edit = try await Self.offActor { try EditInput(request) }
+        if let named = try await removePrompt(request, edit: edit) { prompt = named }
         let plan = try await choosePlan(style: request.style, task: request.task, kind: request.workKind,
                                         sideCheck: edit?.layoutCheck, events: events)
 

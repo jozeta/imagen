@@ -277,25 +277,21 @@ extension StudioStateEditTests {
         fake.fail(JobError.cancelled)
     }
 
-    func testRemoveSendsTheTargetOnlyWhenGiven() async throws {
+    /// Remove takes no text: the job names what was brushed itself.
+    func testRemoveSendsNoTextAndNoName() async throws {
         let fake = FakeJob()
         let state = try await openedState(fake)
         state.addStroke(stroke)
         state.editTask = .remove
-        state.editPrompt = "left over from Replace"
-        state.removeTarget = "bench"
+        state.editPrompt = "typed before"
 
         state.edit()
         try await waitFor { fake.started }
-        fake.fail(JobError.cancelled)
-        try await waitFor { !state.isRunning }
-        state.removeTarget = "   "
-        state.edit()
-        try await waitFor { fake.count == 2 && fake.started }
 
-        XCTAssertEqual(fake.requests.map(\.task), [.remove, .remove])
-        XCTAssertEqual(fake.requests.map(\.prompt), ["", ""])
-        XCTAssertEqual(fake.requests.map(\.removeTarget), ["bench", nil])
+        XCTAssertEqual(fake.requests.map(\.task), [.remove])
+        XCTAssertEqual(fake.requests.map(\.prompt), [""])
+        XCTAssertEqual(fake.requests.map(\.removeTarget), [nil])
+        XCTAssertEqual(state.shownPrompt, "Removed part of the image")
         fake.fail(JobError.cancelled)
     }
 
@@ -352,24 +348,6 @@ extension StudioStateEditTests {
     }
 
     // MARK: - Text
-
-    func testRemoveNamesWhatWasRemoved() async throws {
-        let fake = FakeJob()
-        let state = try await openedState(fake)
-        state.addStroke(stroke)
-        state.editTask = .remove
-        state.removeTarget = " bench "
-        state.edit()
-        XCTAssertEqual(state.shownPrompt, "Removed the bench")
-        try await waitFor { fake.started }
-        fake.fail(JobError.cancelled)
-        try await waitFor { !state.isRunning }
-        state.removeTarget = ""
-        state.edit()
-        XCTAssertEqual(state.shownPrompt, "Removed part of the image")
-        try await waitFor { fake.count == 2 && fake.started }
-        fake.fail(JobError.cancelled)
-    }
 
     func testBrushStepsAreAboutATenthAndClamped() {
         let state = StudioState(run: FakeJob().runner)
