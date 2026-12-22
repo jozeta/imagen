@@ -86,7 +86,8 @@ struct EditCanvas: View {
                 }
             }
         }
-        .canvasZooming(state, imageSize: growth ?? CGSize(width: source.width, height: source.height))
+        .canvasZooming(state, imageSize: growth ?? CGSize(width: source.width, height: source.height),
+                       image: ObjectIdentifier(source))
         .focusable()
         .focusEffectDisabled()
         .focused(focus, equals: .canvas)

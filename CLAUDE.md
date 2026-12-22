@@ -110,8 +110,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `StudioState+Screenshots` (debug staging through `stageFinished`/`stageSource`) and `StudioState+Text` (error
   copy, notes, captions, the greyed-out feature messages). `Imaging/CanvasGeometry` maps view points
   to image pixels (aspect-fit, then `CanvasZoom`: 1–16×, the offset clamped so the image covers the view on a larger
-  axis) for the brush; `StudioState+Zoom` keeps the zoom (reset to fit for a new image size) and
-  `Views/CanvasZoomSupport` feeds it pinch, ⌘-scroll and two-finger scroll (an `NSEvent` scroll monitor) and shows
+  axis) for the brush; `StudioState+Zoom` keeps the zoom (reset to fit for another image or image size; each canvas has a
+  token, so one leaving late never clears the next) and
+  `Views/CanvasZoomSupport` feeds it pinch, ⌘-scroll and two-finger scroll (an `NSEvent` scroll monitor that acts only in its own window, under the pointer) and shows
   the zoom buttons; switching edits empties `editPrompt` (`editTaskChanged`)
 - `Sources/Imagen/ImagenApp.swift`: also the `AppDelegate` that opens files from Finder and the command line
   (AppKit's own handling of command-line files is off: it would launch with no window)

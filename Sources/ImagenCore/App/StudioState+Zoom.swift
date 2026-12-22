@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Zoom and pan for the canvas on screen (the edit canvas or a finished image): the View menu's Zoom In (⌘+), Zoom Out
 /// (⌘−) and Zoom to Fit (⌘0), a trackpad pinch, and two-finger scrolling. The canvas reports its image and view sizes
@@ -15,18 +16,21 @@ extension StudioState {
     /// The canvas on screen's size in points; nil without one.
     public var zoomViewSize: CGSize? { zoomCanvas?.viewSize }
 
-    public func canvasLaidOut(imageSize: CGSize, viewSize: CGSize) {
+    /// A canvas (`canvas`, its own token) laid out showing `image` (anything that tells one image from another). A
+    /// different image, or one of another size, starts fitted; a resized canvas keeps the zoom.
+    public func canvasLaidOut(imageSize: CGSize, viewSize: CGSize, image: AnyHashable, canvas: UUID) {
         let previous = zoomCanvas
-        zoomCanvas = ZoomCanvas(imageSize: imageSize, viewSize: viewSize)
-        if previous?.imageSize != imageSize {
+        zoomCanvas = ZoomCanvas(imageSize: imageSize, viewSize: viewSize, image: image, token: canvas)
+        if previous?.imageSize != imageSize || previous?.image != image {
             zoom = .fit
         } else if previous?.viewSize != viewSize {
             zoom = zoom.clamped(imageSize: imageSize, viewSize: viewSize)
         }
     }
 
-    /// The canvas left the screen.
-    public func canvasGone() {
+    /// The canvas `canvas` left the screen; nothing changes when another canvas has laid out since.
+    public func canvasGone(_ canvas: UUID) {
+        guard zoomCanvas?.token == canvas else { return }
         zoomCanvas = nil
         zoom = .fit
     }
@@ -58,8 +62,10 @@ extension StudioState {
     }
 }
 
-/// The image and view sizes of the canvas on screen.
+/// The canvas on screen: its image and view sizes, which image it shows, and its token.
 struct ZoomCanvas: Equatable {
     var imageSize: CGSize
     var viewSize: CGSize
+    var image: AnyHashable
+    var token: UUID
 }

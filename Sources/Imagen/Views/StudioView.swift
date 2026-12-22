@@ -273,7 +273,7 @@ private struct ZoomableImage: View {
                 }
                 .overlay(alignment: .bottomTrailing) { ZoomControls(state: state) }
         }
-        .canvasZooming(state, imageSize: imageSize)
+        .canvasZooming(state, imageSize: imageSize, image: ObjectIdentifier(image))
         .accessibilityElement(children: .contain)
     }
 }

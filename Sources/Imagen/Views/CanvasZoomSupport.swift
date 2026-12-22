@@ -9,6 +9,13 @@ struct CanvasZooming: ViewModifier {
     let state: StudioState
     /// The image's size in pixels (for Extend, the size it grows to).
     let imageSize: CGSize
+    /// Tells one image from another, so a different image of the same size starts fitted.
+    let image: AnyHashable
+
+    /// This canvas's token: a canvas that leaves after another laid out doesn't clear the other's zoom.
+    @State private var token = UUID()
+    /// The window the canvas is in: scrolls in other windows (Settings, an alert) are never taken.
+    @State private var window = WindowBox()
 
     /// The previous magnification of the pinch in progress, so each change zooms by the step since the last one.
     @State private var lastMagnification: CGFloat = 1
@@ -19,11 +26,16 @@ struct CanvasZooming: ViewModifier {
     func body(content: Content) -> some View {
         content
             .clipped()
+            .background(WindowReader { [window] in window.window = $0 })
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-                state.canvasLaidOut(imageSize: imageSize, viewSize: size)
+                state.canvasLaidOut(imageSize: imageSize, viewSize: size, image: image, canvas: token)
             }
             .onChange(of: imageSize) { _, size in
-                state.canvasLaidOut(imageSize: size, viewSize: state.zoomViewSize ?? .zero)
+                state.canvasLaidOut(imageSize: size, viewSize: state.zoomViewSize ?? .zero, image: image, canvas: token)
+            }
+            .onChange(of: image) { _, image in
+                state.canvasLaidOut(imageSize: imageSize, viewSize: state.zoomViewSize ?? .zero, image: image,
+                                    canvas: token)
             }
             .onContinuousHover(coordinateSpace: .local) { phase in
                 switch phase {
@@ -43,7 +55,7 @@ struct CanvasZooming: ViewModifier {
             .onDisappear {
                 if let monitor { NSEvent.removeMonitor(monitor) }
                 monitor = nil
-                state.canvasGone()
+                state.canvasGone(token)
             }
     }
 
@@ -56,7 +68,10 @@ struct CanvasZooming: ViewModifier {
     }
 
     @MainActor private func handle(_ event: NSEvent) -> Bool {
-        guard let pointer else { return false }
+        // Only a scroll in the canvas's own window, with that window under the pointer (not covered by Settings).
+        guard let pointer, let canvasWindow = window.window, event.window === canvasWindow,
+              NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+                == canvasWindow.windowNumber else { return false }
         // A mouse wheel moves in lines; a trackpad in points.
         let perUnit: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
         let across = event.scrollingDeltaX * perUnit, down = event.scrollingDeltaY * perUnit
@@ -73,9 +88,14 @@ struct CanvasZooming: ViewModifier {
 }
 
 extension View {
-    func canvasZooming(_ state: StudioState, imageSize: CGSize) -> some View {
-        modifier(CanvasZooming(state: state, imageSize: imageSize))
+    func canvasZooming(_ state: StudioState, imageSize: CGSize, image: AnyHashable) -> some View {
+        modifier(CanvasZooming(state: state, imageSize: imageSize, image: image))
     }
+}
+
+/// Holds the window a view is in (a reference, so reading it never redraws).
+final class WindowBox {
+    weak var window: NSWindow?
 }
 
 /// Zoom out, the zoom in percent (a click fits), zoom in: small glass buttons in the canvas's corner.
