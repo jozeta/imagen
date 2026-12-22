@@ -63,16 +63,21 @@ public enum ContentLimits {
         // English
         "girl", "girls", "boy", "boys", "baby", "babies", "daughter", "daughters", "son", "sons", "student", "students",
         "pupil", "pupils", "youngster", "youngsters", "juvenile", "juveniles", "adolescent", "adolescents", "youth",
-        "kiddo", "lass", "lad", "niece", "nephew", "granddaughter", "grandson", "stepdaughter", "stepson",
+        "kiddo", "kiddos", "lass", "lasses", "lad", "lads", "niece", "nieces", "nephew", "nephews", "youths",
+        "granddaughter", "granddaughters", "grandson", "grandsons", "stepdaughter", "stepdaughters", "stepson",
+        "stepsons",
         // Swedish
-        "dotter", "döttrar", "son", "söner", "elev", "elever", "tjej", "tjejer", "kille", "killar", "bebis", "bebisar",
+        "dotter", "dottern", "döttrar", "döttrarna", "son", "sonen", "söner", "sönerna", "elev", "eleven", "elever",
+        "eleverna", "tjej", "tjejen", "tjejer", "tjejerna", "kille", "killen", "killar", "killarna", "bebis", "bebisen",
+        "bebisar", "bebisarna",
         // German
-        "kind", "mädchen", "junge", "jungen", "tochter", "töchter", "sohn", "söhne", "schüler", "schülerin", "baby",
+        "kind", "kindern", "mädchen", "junge", "jungen", "jungs", "tochter", "töchter", "töchtern", "sohn", "söhne",
+        "söhnen", "schüler", "schülern", "schülerin", "schülerinnen", "babys",
         // French
         "fille", "filles", "garçon", "garçons", "bébé", "bébés", "élève", "élèves", "fils",
         // Spanish
         "niña", "chica", "chicas", "chico", "chicos", "hija", "hijas", "hijo", "hijos", "bebé", "bebés", "alumna",
-        "alumno", "muchacha", "muchacho",
+        "alumnas", "alumno", "alumnos", "muchacha", "muchachas", "muchacho", "muchachos", "niñas",
     ])
 
     static let sexual = TermList([

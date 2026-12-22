@@ -27,6 +27,19 @@ final class AdultLimitsTests: XCTestCase {
                        "ordinary styles keep bare girl/boy allowed")
     }
 
+    /// Plural and definite forms count as well as the base word.
+    func testSexualContextRefusesEveryFormOfAChildWord() {
+        let forms = ["nieces", "nephews", "youths", "lads", "lasses", "kiddos", "granddaughters", "grandsons",
+                     "stepdaughters", "stepsons", "tjejen", "tjejerna", "killen", "killarna", "dottern", "döttrarna",
+                     "sonen", "sönerna", "eleven", "eleverna", "bebisen", "bebisarna", "Kindern", "Babys", "Schülern",
+                     "Schülerinnen", "Töchtern", "Söhnen", "élève", "fillettes", "alumnas", "alumnos", "muchachas",
+                     "muchachos", "niñas", "bebés", "hijas"]
+        for word in forms {
+            XCTAssertEqual(ContentLimits.check(prompt: "two \(word)", referencesHaveFace: false, sexualContext: true),
+                           .refused(.minors), word)
+        }
+    }
+
     /// The Adult look comes first, so a long prompt the encoder cuts loses the user's tail, never "adults over 25".
     func testTheAdultLookComesBeforeTheText() throws {
         for style in Style.allCases where style.isAdult {
