@@ -141,7 +141,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
   every model file is installed before the package is touched; cancel sets a flag, the step callback unloads on
   the generation's own path, and the host awaits a full unload before the next job;
-  `PackagePipeline` is the only file that calls the package
+  the host refuses a variant whose model folders hold a `mlx-prequantized` entry (the package would load that unchecked
+  export in place of the hashed weights, `MLXEngineError.unverifiedExport`); `PackagePipeline` is the only file that
+  calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
   opt-in GPU tests in `MLXSmokeTests`, `StudioGPUTests`, `ReferenceImproveGPUTests` and `ExtendGPUTests`),
   `Tests/ImagenEngineCoreMLTests/` (the Core ML engines with fake models, and the opt-in `UpscaleGPUTests` and
@@ -253,7 +255,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   user's text and its answer (a refusal after streaming discards the streamed text).
 - If an MLX package can't do an M1 feature, that feature moves to M2. Don't port model pipelines.
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
-  history, settings, About, signed/notarized DMG. M2 = extend canvas (done), upscale (done), click-to-select (done), Qwen-Image / Qwen-Image-Edit.
+  history, settings, About, signed/notarized DMG. M2 (done) = extend canvas, upscale, click-to-select. Qwen-Image / Qwen-Image-Edit were dropped from M2 on
+  2026-12-22 (no Swift MLX package runs them); revisit only if one appears.
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
   (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.
 

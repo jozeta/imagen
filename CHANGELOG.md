@@ -4,6 +4,16 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Stop while memory is freed:** pressing Stop while a job or a click frees other models' memory now stops it there
+  and ends the job as stopped, rather than freeing the rest (the click-to-select model stays ready) and reporting
+  "not enough memory".
+
+- **Model folders:** a model whose folder holds an `mlx-prequantized` folder (a converted copy of the weights that
+  imagen never installed or checked) is no longer loaded; imagen says which model and asks for that folder to be
+  removed.
+
+- **Milestone 2 is done.** The Qwen-Image models were dropped from it: no Swift MLX package runs them.
+
 - **Click to select:** Replace and Remove have a Tool picker: **Brush** or **Select**. With Select, a click on an object
   outlines it as the mask with SAM 2.1 Tiny (Apache-2.0, Meta; Apple's Core ML conversion) on the Neural Engine,
   falling back to the CPU when the Neural Engine can't run it. A plain click replaces the selection, Shift-click adds

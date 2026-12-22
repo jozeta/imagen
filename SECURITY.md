@@ -172,4 +172,6 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
 Out of scope: an attacker who can already write to the user's files. Installed model files are checked by revision
 and by a stamp (each file's size and modification date when its SHA-256 last matched) when they are loaded, not hashed
 again, so someone with write access to the models folder could replace a file with one of the same size and set its
-date back. Such an attacker could change the app itself as well.
+date back. Such an attacker could change the app itself as well. An `mlx-prequantized` entry inside a model's folder
+(which the FLUX package would load in place of the checked weights) is never loaded: imagen refuses that model until
+it is removed.

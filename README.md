@@ -455,10 +455,9 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap
 
-Next, in no fixed order and without dates:
-
-- **Milestone 2:** the Qwen-Image models for better lettering and instruction edits. (Extend, Upscale and click to
-  select, the first Milestone 2 features, are done.)
+Milestone 2 is done: Extend, Upscale, click to select, the Hugging Face account and the optional FLUX.2 Klein 9B.
+The Qwen-Image models (better lettering and instruction edits) were dropped from it: no Swift MLX package runs them,
+and imagen uses existing packages rather than porting model pipelines. They come back if such a package appears.
 
 ## Tests
 

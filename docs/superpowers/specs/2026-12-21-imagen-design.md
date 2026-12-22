@@ -173,7 +173,7 @@ SECURITY.md.
   Remove, Edit by instruction, history, settings, About; signed and notarized DMG.
   **If the MLX Swift package spike shows that no package covers one of these** (masked inpainting,
   instruction edit, Qwen-Image), that feature moves to M2. We don't port pipelines ourselves.
-- **M2:** extend canvas (done: `2026-12-21-extend-canvas-design.md`), upscale (done: `2026-12-21-upscale-design.md`), click-to-select an object as a mask (done: `2026-12-22-click-to-select-design.md`), Qwen-Image / Qwen-Image-Edit (moved from M1 by the engine spike: no MLX Swift package runs them; M1 uses FLUX.2 Klein 4B for Text and instruction edits).
+- **M2:** extend canvas (done: `2026-12-21-extend-canvas-design.md`), upscale (done: `2026-12-21-upscale-design.md`), click-to-select an object as a mask (done: `2026-12-22-click-to-select-design.md`), Qwen-Image / Qwen-Image-Edit (moved from M1 by the engine spike: no MLX Swift package runs them; M1 uses FLUX.2 Klein 4B for Text and instruction edits) were dropped from M2 on 2026-12-22 for the same reason; they return only if such a package appears. M2 is done.
 - **Later:** dedicated anime model via a second engine (Core ML SDXL), more profiles.
 
 ## Decisions from the builder check (2026-12-21)
