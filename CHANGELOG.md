@@ -4,6 +4,7 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Settings → Models:** models are grouped by what they are used for, smallest recommended memory first.
 - **Renamed:** Adult content is now called Uncensored content (Settings, the Style menu's Uncensored section and
   styles, messages); saved settings and history carry over.
 - **Licence:** imagen's code is now GPL-3.0-or-later (was MIT), so GPL-licensed engines can be used. Model

@@ -118,6 +118,30 @@ public enum ModelTable {
         return .download(bytes: store.bytesToDownload(variant, in: catalog))
     }
 
+    /// One section of Settings → Models: the models with the same "Used for".
+    public struct Group: Equatable, Sendable {
+        public let title: String
+        public let rows: [ModelRow]
+    }
+
+    /// The sections' order; any other "Used for" comes after them.
+    static let groupOrder = ["Making and editing images", "Making images", "Editing images"]
+
+    /// The rows in groups by what they are used for, each sorted by recommended memory (smallest first; none last),
+    /// then by download size, then by name.
+    public static func groups(_ rows: [ModelRow]) -> [Group] {
+        let titles = groupOrder.filter { title in rows.contains { $0.usedFor == title } }
+            + Set(rows.map(\.usedFor)).subtracting(groupOrder).sorted()
+        return titles.map { title in
+            Group(title: title, rows: rows.filter { $0.usedFor == title }.sorted { left, right in
+                let tiers = (left.recommendedTier ?? .xlarge, right.recommendedTier ?? .xlarge)
+                if tiers.0 != tiers.1 { return tiers.0 < tiers.1 }
+                if left.totalBytes != right.totalBytes { return left.totalBytes < right.totalBytes }
+                return left.variant.displayName < right.variant.displayName
+            })
+        }
+    }
+
     /// What a model is for, from its features.
     public static func usedFor(_ features: [AppFeature]) -> String {
         let makes = features.contains { $0.makesImages }

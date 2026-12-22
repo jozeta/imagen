@@ -132,10 +132,19 @@ private struct ModelTableView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            ForEach(rows) { row in
-                Divider().opacity(0.6)
-                ModelRowView(services: services, row: row, recommendedLabel: recommendedLabel,
-                             download: download, remove: remove, openGeneral: openGeneral)
+            // Grouped by what the models are used for, smallest recommended memory first.
+            ForEach(ModelTable.groups(rows), id: \.title) { group in
+                Text(group.title)
+                    .font(LadaGlass.Typography.subtitle)
+                    .foregroundStyle(LadaGlass.Colors.text)
+                    .padding(.top, LadaGlass.Spacing.m)
+                    .padding(.bottom, LadaGlass.Spacing.xs)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(group.rows) { row in
+                    Divider().opacity(0.6)
+                    ModelRowView(services: services, row: row, recommendedLabel: recommendedLabel,
+                                 download: download, remove: remove, openGeneral: openGeneral)
+                }
             }
         }
     }
