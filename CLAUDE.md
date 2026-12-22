@@ -141,8 +141,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
   every model file is installed before the package is touched; cancel sets a flag, the step callback unloads on
   the generation's own path, and the host awaits a full unload before the next job;
-  the host refuses a variant whose model folders hold a `mlx-prequantized` entry (the package would load that unchecked
-  export in place of the hashed weights, `MLXEngineError.unverifiedExport`); `PackagePipeline` is the only file that
+  the host refuses a variant whose model folders hold anything but the catalog's files and imagen's own `.imagen-*` /
+  `.partial` files (`PipelineHost.unexpectedEntry`, `MLXEngineError.unexpectedFile`: the package picks files by what a
+  folder holds: every `flux-2-klein*` weights file, a `model.safetensors` first, a `mlx-prequantized/` export, a `vae/`
+  subfolder); `PackagePipeline` is the only file that
   calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
   opt-in GPU tests in `MLXSmokeTests`, `StudioGPUTests`, `ReferenceImproveGPUTests` and `ExtendGPUTests`),

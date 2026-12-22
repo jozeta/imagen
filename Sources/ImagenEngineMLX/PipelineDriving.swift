@@ -101,9 +101,9 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
     case unexpectedOutputSize(width: Int, height: Int)
     /// The package takes 1 to 3 reference images (the count given).
     case referenceCount(Int)
-    /// A model folder of the variant holds a `mlx-prequantized` entry: the package would load it in place of the
-    /// weights whose SHA-256 was checked.
-    case unverifiedExport(variantID: String)
+    /// A model folder of the variant holds an entry the catalog doesn't list (`name`, relative to that folder): the
+    /// package could load it beside or in place of the weights whose SHA-256 was checked.
+    case unexpectedFile(variantID: String, name: String)
 
     public var isModelMissing: Bool {
         if case .modelsMissing = self { return true }
@@ -126,9 +126,9 @@ public enum MLXEngineError: Error, Equatable, LocalizedError, EngineFailure {
             return "The model returned an image of \(width)×\(height), not the size it was asked for."
         case let .referenceCount(count):
             return "The model takes 1 to 3 reference images, not \(count)."
-        case let .unverifiedExport(variantID):
-            return "The model folder for \(variantID) holds an \"mlx-prequantized\" folder that imagen didn't install "
-                + "or check. Remove it from the models folder and try again."
+        case let .unexpectedFile(variantID, name):
+            return "The model folder for \(variantID) holds \"\(name)\", which imagen didn't install or check. "
+                + "Remove it from the models folder and try again."
         }
     }
 }

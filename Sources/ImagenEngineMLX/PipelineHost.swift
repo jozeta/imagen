@@ -19,11 +19,12 @@ actor PipelineHost {
 
     func run(_ request: EngineRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> CGImage {
         try Self.validate(request)
-        let setup = try setup(for: request.variant, modelDirectory: request.modelDirectory)
         await acquire()
         defer { release() }
         // Cancelled while waiting for another run: nothing has touched the loaded pipeline.
         try Task.checkCancellation()
+        // Checked once this run holds the gate, right before the package may load files: not while it waited.
+        let setup = try setup(for: request.variant, modelDirectory: request.modelDirectory)
 
         let pipeline = try await pipeline(for: setup)
         let steps: StepProgress = { step, total in progress(total > 0 ? min(1, Double(step) / Double(total)) : 0) }
@@ -59,10 +60,10 @@ actor PipelineHost {
     /// is unloaded again before the gate opens, whatever happened. A cancel only sets a flag, which stops the package
     /// at its next chunk (every 10 tokens); nothing reaches `onText` after it.
     func improve(_ request: ImproveRequest, onText: @escaping @Sendable (String) -> Bool) async throws -> String {
-        let setup = try setup(for: request.variant, modelDirectory: request.modelDirectory)
         await acquire()
         defer { release() }
         try Task.checkCancellation()
+        let setup = try setup(for: request.variant, modelDirectory: request.modelDirectory)
 
         let pipeline = try await pipeline(for: setup)
         let improvement = Improvement(systemPrompt: request.systemPrompt, prompt: request.prompt,
@@ -150,21 +151,48 @@ actor PipelineHost {
     /// Checks every file of the variant is installed before the package is touched, so it never downloads:
     /// `ModelStore.isInstalled` holds only while each file's size and modification date still match the stamp written
     /// when its SHA-256 last matched (at download, or by `ModelCheck`). The hash itself isn't recomputed here.
-    /// The package's folder for exports (`Flux2PrequantizedCheckpoint`), inside each model's folder.
-    static let prequantizedExportName = "mlx-prequantized"
+    /// The first entry of a model folder that isn't the catalog's (a listed file or a folder on its path) or imagen's
+    /// own (`.imagen-*` markers, a listed file's partial download), as a path relative to the folder; nil when none.
+    /// The package picks files by what a folder holds, not by imagen's list: it merges every `flux-2-klein*` weights
+    /// file, prefers a `model.safetensors` or `diffusion_pytorch_model.safetensors`, loads a `mlx-prequantized/` export
+    /// in place of the weights and a `vae/` subfolder in place of the VAE. Links aren't followed; an unreadable folder
+    /// counts as unexpected.
+    static func unexpectedEntry(in directory: URL, component: ModelComponent) -> String? {
+        let listed = Set(component.installedFiles.map(\.installRelativePath))
+        var allowed = listed.union(listed.map { $0 + ModelStore.partialSuffix })
+        for path in listed {
+            var parts = path.split(separator: "/").dropLast()
+            while !parts.isEmpty {
+                allowed.insert(parts.joined(separator: "/"))
+                parts = parts.dropLast()
+            }
+        }
+        func walk(_ relative: String) -> String? {
+            let url = relative.isEmpty ? directory : directory.appendingPathComponent(relative)
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: url.path) else {
+                return relative.isEmpty ? "." : relative
+            }
+            for name in names.sorted() {
+                let path = relative.isEmpty ? name : relative + "/" + name
+                if relative.isEmpty, name.hasPrefix(".imagen-") { continue }
+                guard allowed.contains(path) else { return path }
+                var info = stat()
+                guard lstat(directory.appendingPathComponent(path).path, &info) == 0 else { return path }
+                if info.st_mode & S_IFMT == S_IFDIR, let found = walk(path) { return found }
+            }
+            return nil
+        }
+        return walk("")
+    }
 
     private func setup(for variant: ModelVariant, modelDirectory: URL) throws -> PipelineSetup {
         let store = ModelStore(root: modelDirectory)
         guard store.isInstalled(variant, in: catalog) else {
             throw MLXEngineError.modelsMissing(variantID: variant.id)
         }
-        // The package loads a pre-quantized export from `<model folder>/mlx-prequantized/` in place of the weights,
-        // checked only against their sizes and dates: one imagen didn't install is refused, whatever its kind.
         for component in catalog.components(of: variant) {
-            let export = store.directory(for: component).appendingPathComponent(Self.prequantizedExportName)
-            var info = stat()
-            if lstat(export.path, &info) == 0 || errno != ENOENT {
-                throw MLXEngineError.unverifiedExport(variantID: variant.id)
+            if let name = Self.unexpectedEntry(in: store.directory(for: component), component: component) {
+                throw MLXEngineError.unexpectedFile(variantID: variant.id, name: name)
             }
         }
         guard let encoder = catalog.components(of: variant).first(where: { $0.role == .textEncoder }) else {

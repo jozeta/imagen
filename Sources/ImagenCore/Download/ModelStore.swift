@@ -39,7 +39,7 @@ public struct ModelStore: Sendable {
     /// The stamps of files whose SHA-256 failed `ModelCheck`, by `installRelativePath`: they are downloaded again in
     /// full (`remainingBytes`) until replaced.
     static let failedName = ".imagen-failed"
-    static let partialSuffix = ".partial"
+    public static let partialSuffix = ".partial"
 
     public let root: URL
 
