@@ -44,6 +44,13 @@ struct AboutView: View {
                         .foregroundStyle(LadaGlass.Colors.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // Code that ships inside the app, whatever is installed: the Z-Image generator (Adult styles).
+                row("z-image-swift (Z-Image code)") { Text("MIT").foregroundStyle(LadaGlass.Colors.text) }
+                row("mlx-exact-conv-swift") { Text("Apache-2.0").foregroundStyle(LadaGlass.Colors.text) }
+                Text("z-image-swift © 2026 Xocialize, a Swift port of Tongyi-MAI's Z-Image (Apache-2.0).")
+                    .font(LadaGlass.Typography.body)
+                    .foregroundStyle(LadaGlass.Colors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .lgPanel()

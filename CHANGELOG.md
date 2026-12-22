@@ -4,6 +4,14 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Adult content (optional, off):** Settings → General → Adult content, confirmed with "I am 18 or older, and I'll
+  use this only for fictional adults.", adds an Adult section (Photo, Painting, Illustration) to the Style menu. Adult
+  styles run on a second engine, Z-Image Turbo (Apache-2.0, 20.5 GB, recommended from 48 GB; measured at 31 GB at
+  768, 43 GB at 1024 and 53 GB at 1536), from a description only: references aren't sent, Improve is off, and Replace
+  and Edit by instruction need another style. The content limits stay on, stricter with an Adult style (any word for
+  a child or an age under 18 is refused on its own). Turning it off hides the styles and the model, stops a Z-Image
+  download and frees its memory. About lists the Z-Image code's licence.
+
 - **Zoom and pan:** the image being edited and a finished result can be zoomed up to 16 times: pinch on the trackpad,
   Command-scroll, the − / + buttons over the image, or Command-plus and Command-minus; two-finger scrolling (or
   dragging a result) moves around while zoomed, and the percentage button or Command-0 fits the image again.

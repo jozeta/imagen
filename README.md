@@ -83,6 +83,9 @@ model files, no sampler settings, no account needed.
   kept from the previous image when that could help (when the job needs another model, or freeing it allows a larger
   size or a better model), then uses a smaller size or, after that, a smaller model (and says so), or stops with a
   message, instead of slowing your Mac to a crawl.
+- **Adult content (optional, off):** for adults making art of fictional adults. Turned on in Settings → General after
+  confirming you are 18 or older, it adds three Adult styles that make images from a description only, with their
+  own model, Z-Image Turbo. The content limits stay on (see [Adult content](#adult-content)).
 - **History** of the images you made, **Settings** (General and Models), and an **About** window with the version
   and licences.
 - Dark (default) or light theme, keyboard shortcuts for everything, VoiceOver labels.
@@ -132,6 +135,12 @@ a 1024 image, 70 s at 1536 and 2.5 minutes at 2048 on an M5 Pro; Edit by instruc
 Upscale uses its own small model, Real-ESRGAN x4plus (BSD-3-Clause, © 2021 Xintao Wang), converted for Core ML. It
 is the same on every Mac, runs on the Neural Engine (or the CPU if the Neural Engine can't run it), and is listed in
 Settings → Models with its own Download button.
+
+**Optional: Z-Image Turbo (Adult styles).** Tongyi-MAI's Z-Image Turbo (Apache-2.0), a 20.5 GB download, listed in
+Settings → Models only while Adult content is on (Settings → General). Its full-precision weights load before its
+image model is made 4-bit, so its measured memory use is high: about 31 GB at 768 × 768, 43 GB at 1024 and 53 GB at
+1536 (about 15 s, 30 s and 90 s per image on an M5 Pro). It is recommended from 48 GB; Adult styles make images at
+up to 1024 × 1024 on 48–63 GB Macs and 1536 × 1536 from 64 GB, and are greyed out below 48 GB.
 
 Click to select uses SAM 2.1 Tiny (Apache-2.0, Meta) in Apple's Core ML conversion: an 80 MB download, the same on
 every Mac (recommended from 16 GB), listed in Settings → Models with its own Download button.
@@ -198,6 +207,7 @@ Settings (Command-comma) has two tabs.
 | Output folder | `~/Pictures/imagen` | where finished images are saved, as PNG (made on the first save). The next image uses a newly chosen folder |
 | Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made, a model downloads or models are being checked |
 | Theme | Dark | the dark or light theme, switched at once |
+| Adult content | Off | adds the Adult section (Photo, Painting, Illustration) to the Style menu and Z-Image Turbo to Settings → Models. Turning it on asks you to confirm "I am 18 or older, and I'll use this only for fictional adults."; turning it off needs no confirmation, stops a Z-Image download and frees its memory, and switches an Adult style back to Photo · Standard |
 | Hugging Face account | Not signed in | optional, only for models marked "Needs account" in Settings → Models. Paste an access token (it starts with `hf_`) and press **Save**: imagen checks it once with Hugging Face and shows "Signed in as <name>" (or "Signed in" when it was saved before). **Remove** deletes it. The token is kept in this Mac's Keychain (the login keychain in builds without an application identifier, where macOS may ask for your keychain password after an update) and only sent to huggingface.co: to its account check when you press Save, and with downloads of models marked "Needs account" (all of such a model's files, never to the file CDN). If Hugging Face can't be reached, the token is saved anyway ("Couldn't check the token now."); one Hugging Face doesn't accept is not saved |
 
 **Models:**
@@ -256,6 +266,7 @@ type such names yourself. imagen remembers the last style across launches (the d
 | Comic | Modern superhero, 90s dark antihero, Silver Age, Noir graphic novel, Ligne claire, Indie comics |
 | 3D & game | 3D animation, Pixel art, Isometric, Low poly |
 | Design | Concept art |
+| Adult (only while Adult content is on) | Photo, Painting, Illustration |
 | Text | Text, Clean typography, Neon sign, Hand-lettered script, Chalkboard, Graffiti, 3D block letters, Vintage sign painting, Embossed metal, Embroidered patch, Retro 70s type, Logo / icon, Sticker, Poster |
 
 For lettering, put the words in quotes: `the word "imagen"`, `a cafe sign that says "Open late"`. Text styles
@@ -432,16 +443,32 @@ you use are kept as small copies (about half a megapixel) in `~/Library/Applicat
 **Use again** works, and deleted when their history item goes. The threat model, including the content limits and
 what they don't catch, is in [SECURITY.md](SECURITY.md).
 
+## Adult content
+
+Settings → General → **Adult content** is off unless you turn it on, and asks you to confirm you are 18 or older and
+will use it only for fictional adults. While it is on, the Style menu has an **Adult** section (Photo, Painting,
+Illustration) that runs on Z-Image Turbo (download it from the banner or Settings → Models). Adult styles make images
+from your description only: reference images stay listed but greyed out and aren't sent, ✨ Improve prompt is off,
+and Replace and Edit by instruction need another style (Remove, Extend and Upscale ignore the style). The content
+limits stay on and are stricter with an Adult style: any word for a child or an age under 18 is refused, even with no
+sexual word. The finished image is not checked. Turning it off hides the section and the model again; adult images
+already made stay in your history, and **Use again** on one brings back its description with Photo · Standard.
+
 ## Licence of the images
 
 The imagen code is MIT-licensed. Each model has its own licence, which Settings → Models links to next to its
 Download button (FLUX.2 Klein 4B: Apache-2.0; FLUX.2 Klein 9B: FLUX Non-Commercial; Real-ESRGAN x4plus:
-BSD-3-Clause; SAM 2.1 Tiny: Apache-2.0). imagen is meant for **non-commercial use** of the images you make.
+BSD-3-Clause; SAM 2.1 Tiny: Apache-2.0; Z-Image Turbo: Apache-2.0, run with the MIT-licensed z-image-swift code
+inside the app). imagen is meant for **non-commercial use** of the images you make.
 
 ## What's new
 
 ### Upcoming release (0.1.0, the first version)
 
+- Adult content (optional, off): Settings → General adds three Adult styles for fictional adults, from a description
+  only, on Z-Image Turbo (Macs with 48 GB or more); the content limits stay on and are stricter with them.
+- Zoom and pan the canvas (pinch, Command-scroll, two-finger scroll); Remove needs no text; Replace, Remove and Extend
+  blend into the photo with no visible seam.
 - Click to select: in Replace and Remove, click an object and its outline becomes the mask (SAM 2.1 Tiny on the
   Neural Engine, an 80 MB download); Shift-click adds, Option-click takes away, Select subject picks the main subject.
 - Upscale: make an opened image two or four times larger (up to 64 megapixels) with Real-ESRGAN on the Neural

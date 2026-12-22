@@ -10,7 +10,9 @@ with one Style menu (`Style`, 38 in all, in `StyleGroup` sections, one model), a
 ×2/×4 with Real-ESRGAN on the Neural Engine), up to three reference images in Generate Image, and
 ✨ Improve prompt (rewrites the description with the installed model's text encoder). Settings → Models lists every catalog model (features,
 size, recommended memory, Download/Remove) and recommends one for the Mac; features without an installed model are
-greyed out with a banner that offers the download. The app picks each job's model and size itself. Public and open source (MIT code); images are for non-commercial use.
+greyed out with a banner that offers the download. The app picks each job's model and size itself. An optional Adult
+content switch (Settings → General, off, confirmed when turned on) adds three Adult styles that run on a second
+engine, Z-Image Turbo, from text only. Public and open source (MIT code); images are for non-commercial use.
 
 Project type: Swift / macOS app. Created 2026-12-21. **The approved design is
 `docs/superpowers/specs/2026-12-21-imagen-design.md`**: read it before planning or building.
@@ -43,6 +45,8 @@ IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need install
 IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end through StudioState
 IMAGEN_MLX_TESTS=1 swift test --filter ReferenceImproveGPUTests  # references + Improve through JobRunner (r2-* outputs)
 scripts/measure-9b-peaks.sh   # Klein 9B peaks, one process per cell (needs 9B installed); prints catalog JSON
+scripts/measure-zimage-peaks.sh  # Z-Image peaks, two processes per side (needs Z-Image installed; IMAGEN_MODELS_ROOT)
+IMAGEN_MLX_TESTS=1 IMAGEN_MODELS_ROOT=<folder> swift test --filter ZImageGPUTests/testMakesAnImage  # one 768² image
 IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> swift test --filter ExtendGPUTests  # Extend layouts, x-* outputs
 IMAGEN_MLX_TESTS=1 swift test --filter UpscaleGPUTests  # Upscale on the ANE through JobRunner (u-* outputs); skips
                     # unless the upscaler is installed; run the two testPeakAt64MP* tests alone (process-wide peak)
@@ -146,6 +150,13 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   the three packages one by one, keeps them loaded and the current image's encoding by key), `CoreMLSAMModels` (the
   encoder, prompt encoder and decoder, I/O checked on load, outputs read through their strides; `FallbackSAMModels`
   reloads a failing part `.cpuOnly` once), `EncoderInput` (1024² 32BGRA sRGB, the image stretched over grey 128)
+- `Sources/ImagenEngineZImage/`: `ZImageEngine` (the `ImageEngine` on the vendored `Vendor/ZImage` core, Adult styles
+  only, text only), `ZImageHost` (one pipeline, one job at a time; refuses a variant whose folders hold anything but the
+  catalog's files, `ModelFolderCheck`, and any AppleDouble `._*.safetensors`, found with `readdir` since Foundation's
+  listings hide `._` names and the core loads every `*.safetensors` in a folder), `ZImagePackageDriver` (the only file
+  that calls the core); `ImagenCore`'s `RoutingImageEngine` sends Z-Image variants there and everything else (and
+  Improve) to FLUX, freeing the other's kept model first. `Vendor/ZImage`: z-image-swift's core copied unchanged with
+  its platform lowered to macOS 15 (`Vendor/ZImage/README.md`)
 - `Sources/ImagenEngineMLX/`: `MLXImageEngine` (the `ImageEngine` on flux-2-swift-mlx; one instance
   app-wide). `PipelineHost` keeps one pipeline loaded per variant, runs one job at a time, checks
   every model file is installed before the package is touched; cancel sets a flag, the step callback unloads on
@@ -258,7 +269,19 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   gate: every warm-up or click ahead, cancelled ones included, has returned), so FLUX never loads beside SAM. `AppServices` counts clicks and warm-ups in the runner slot (a download during one says
   "Try again in a moment."). A missing model refreshes the installed list and greys the tool out. Regions reach the
   job as `MaskLayer`s rendered at full size (dilated), so Replace/Remove are unchanged.
-- Engines in the catalog: each variant names its `engine` (`flux2`, `coreml-upscaler`, `coreml-segmenter`); `ModelSelector` picks FLUX
+- Adult mode (`docs/superpowers/specs/2026-12-22-adult-mode-design.md`): `AppSettings.adultContent` (off; Settings →
+  General's `AdultContentSettingsSection` asks "I am 18 or older, and I'll use this only for fictional adults." only
+  when turning it on). `StyleGroup.adult` (Photo, Painting, Illustration; raw values stored) shows in the Style menu
+  only while it is on (`menuGroups(adultContent:)`; the edit toolbar uses `editGroups`, never Adult); a stored or
+  "Use again" Adult style with it off is `Style.defaultStyle` ("Adult styles are off in Settings."). With an Adult
+  style: `currentFeature` is `AppFeature.adult` ("Adult content"), Generate sends no references (kept, greyed),
+  Improve and references are greyed with `adultBlockReason`, Replace and Instruct are greyed, and Remove/Extend/Upscale
+  ignore it (`editStyle` = the default style). `JobRunner+Limits.checkInputs` refuses an Adult style with any image
+  input or task but Create (`JobError.adultTextOnly`). Catalog: one variant `zimage-turbo` (`engine: zimage`,
+  `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`), work sides 768 / 1024 /
+  1024 / 1536 by tier, measured peaks (`scripts/measure-zimage-peaks.sh`), recommended from Large (48 GB): the bf16 load before int4 quantization sets the peak (31 / 43 / 53 GB). Settings →
+  Models lists it only while the switch is on; turning it off cancels its download and frees its kept model.
+- Engines in the catalog: each variant names its `engine` (`flux2`, `zimage`, `coreml-upscaler`, `coreml-segmenter`); `ModelSelector` picks FLUX
   variants for every task but `upscale`/`select`, the upscaler only for `upscale` and the segmenter only for `select`
   (the catalog refuses a non-FLUX variant with another task or a FLUX variant that lists either). Upscale (`.upscale` task and work kind): `JobRunner+Upscale`
   drops any text first, never calls FLUX, checks the 64 MP cap and the content limits (nothing to refuse without text),
@@ -274,7 +297,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   its `.imagen-compiled` sidecar matches the source stamps, the OS build and every compiled file's stamp.
 - Content limits (owner rule, always on, `Safety/ContentLimits.swift`, ages in `ContentLimits+Age.swift` with word tables in `+AgeWords` the prompt's word tokens in `+Tokens` and Improve's streaming hold-back in `+Streaming`, tested
   word lists in English and basic Swedish, German, French, Spanish):
-  sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
+  an Adult style counts as sexual context by itself (any minor term, age under 18 or hidden character is refused
+  without a sexual word); sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
   (`Imaging/FaceDetector`, Apple Vision, on-device; only run when the text would be refused with a face); minors with
   sexual or nude words are always refused (minors terms, or an age 0–17 in digits or spelled out, `mentionsMinorAge`;
   English bare "girl"/"boy" stay off on purpose; fails closed: only valid number compounds make an adult age, and a
@@ -286,9 +310,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - Milestones: M1 = Generate Image with styles, Replace, Remove, Edit by instruction, automatic model setup,
   history, settings, About, signed/notarized DMG. M2 (done) = extend canvas, upscale, click-to-select. Qwen-Image / Qwen-Image-Edit were dropped from M2 on
   2026-12-22; the one Swift MLX port (mzbac/qwen.image.swift) is GPL-3.0, which an MIT app can't take in. Revisit only
-  if a permissively licensed one appears. An adult mode awaits the owner's decision: FLUX.2 Klein is safety-tuned, and the best
-  alternative (Z-Image Turbo) needs macOS 26 and about twice Klein's memory
-  (`docs/superpowers/specs/2026-12-22-z-image-spike.md`).
+  if a permissively licensed one appears. Adult mode (owner's decision, 2026-12-22): Z-Image Turbo as
+  an optional second engine, its core vendored for macOS 15 (`docs/superpowers/specs/2026-12-22-z-image-spike.md`);
+  no check of the finished image (owner's decision), the prompt limits stay.
 - Releases: signed with the owner's Developer ID and notarized by a local `scripts/release.sh`
   (`notarytool` Keychain profile). Signing credentials never go in the repo or CI.
 

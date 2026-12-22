@@ -1,6 +1,9 @@
 # Adult mode on Z-Image Turbo: design (2026-12-22)
 
-Approved by the owner on 2026-12-22 ("A", then "continue" on the proposed design).
+Approved by the owner on 2026-12-22 ("A", then "continue" on the proposed design). Built 2026-12-22 on the
+`worktree-adult-mode` branch (plan `docs/superpowers/plans/2026-12-22-adult-mode.md`); the builder's rulings are in the
+plan's ledger and listed in the merge report. Changes from this design: Remove, Extend and Upscale ignore an Adult style
+(only Replace and Instruct are greyed out), and the feature is named "Adult content" in greyed-out messages.
 
 ## Intent
 
