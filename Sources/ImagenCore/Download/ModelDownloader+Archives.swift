@@ -3,7 +3,7 @@ import Foundation
 extension ModelDownloader {
     static let unpackArchive: ArchiveUnpack = { try Unpacker.unpack($0, file: $1, into: $2) }
 
-    /// Unpacks a verified zip on a detached utility task (ditto and the hashing block); cancelling the caller cancels it
+    /// Unpacks a verified zip on a detached utility task (extraction and hashing block); cancelling the caller cancels it
     /// between its steps. A full disk is `.notEnoughDisk`; anything else, mostly what the zip holds, is `.badArchive`.
     func unpackOffActor(_ file: ModelFile, of component: ModelComponent) async throws {
         let archive = store.fileURL(file, of: component), folder = store.directory(for: component)

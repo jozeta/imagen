@@ -4,23 +4,29 @@ import Foundation
 struct ZipEntry: Equatable, Sendable {
     var name: String
     var isDirectory: Bool
-    /// The Unix mode (type and permissions) in the entry's external attributes, whatever host made it (ditto applies
-    /// one from any); nil when there is none.
+    /// The Unix mode (type and permissions) in the entry's external attributes, whatever host made it (unpackers
+    /// apply one from any); nil when there is none. Checked, never applied: `ZipExtractor` writes fixed modes.
     var unixMode: UInt16?
     var uncompressedSize: Int64
+    /// 0 stored, 8 deflated.
+    var method: UInt16 = 0
+    var crc: UInt32 = 0
+    var compressedSize: Int64 = 0
+    /// Where the entry's compressed bytes start in the archive (after its local header, name and extra field).
+    var dataOffset = 0
 }
 
 /// Why a model archive was refused. The downloader reports every one as `DownloadError.badArchive(file:)`.
 enum ArchiveError: Error, Equatable, Sendable {
     /// Not a zip this reader takes: truncated, zip64, encrypted, multi-disk, an unknown method, a name that isn't
     /// UTF-8, a local record that disagrees with the directory or one it doesn't list, a data descriptor, sizes that
-    /// can't be the data, or `ditto` failed on it.
+    /// can't be the data, or an entry whose bytes don't inflate to exactly its size and CRC-32 (`ZipExtractor`).
     case unreadable
     /// A name that could leave its folder or isn't a plain relative path (the name).
     case unsafeName(String)
     /// A symbolic link, in the directory or in the unpacked tree (the name).
     case link(String)
-    /// Permission bits ditto would apply that a model has no use for (setuid, setgid, sticky, group or other write) or
+    /// Permission bits a model has no use for (setuid, setgid, sticky, group or other write) or
     /// that would block removing it (a folder without owner rwx, a file without owner rw); the name.
     case mode(String)
     /// An entry the catalog doesn't list, or of a kind that isn't a file or folder (the name).
@@ -34,9 +40,10 @@ enum ArchiveError: Error, Equatable, Sendable {
 }
 
 /// A small reader for a zip's central directory and local records: enough to check what an archive holds before
-/// `ditto` unpacks it. ditto reads the local records, so they must be exactly the directory's: back to back from the
-/// first byte to the directory, each with the directory's name, method, CRC and sizes. It takes only the plain format:
-/// no zip64, no encryption, no data descriptors, one disk, no archive comment, stored or deflated entries.
+/// `ZipExtractor` writes it. The local records must be exactly the directory's: back to back from the first byte to the
+/// directory, each with the directory's name, method, CRC and sizes, and the directory must end at the end record. It
+/// takes only the plain format: no zip64, no encryption, no data descriptors, one disk, no archive comment, stored or
+/// deflated entries.
 enum ZipDirectory {
     private static let endSignature: UInt32 = 0x0605_4b50
     private static let zip64LocatorSignature: UInt32 = 0x0706_4b50
@@ -69,7 +76,7 @@ enum ZipDirectory {
     }
 
     /// The local records, in file order, fill `0..<directoryOffset` exactly: no record the directory doesn't list
-    /// (ditto would unpack it), no gap, no overlap.
+    /// (another unpacker would unpack it), no gap, no overlap.
     private static func requireRecordsCover(_ records: [Range<Int>], upTo directoryOffset: Int) throws {
         var next = 0
         for record in records.sorted(by: { $0.lowerBound < $1.lowerBound }) {
@@ -133,7 +140,7 @@ enum ZipDirectory {
     }
 
     /// A symbolic link is `.link`; any type but a regular file or a folder, or a mode that disagrees with the name's
-    /// trailing slash, is `.unexpected`; permission bits ditto shouldn't apply are `.mode`.
+    /// trailing slash, is `.unexpected`; unsafe permission bits are `.mode`.
     private static func requirePlainKind(_ entry: ZipEntry) throws {
         guard let mode = entry.unixMode else { return }
         switch mode & 0o170000 {
@@ -154,7 +161,8 @@ enum ZipDirectory {
     }
 
     /// The end-of-central-directory record, which must be the file's last 22 bytes: a zip comment is refused, since one
-    /// could hold a second end record that another reader (`ditto`) might take instead. The pinned zip has none.
+    /// could hold a second end record that another reader might take instead. The pinned zip has none. The directory
+    /// must end exactly where the end record starts.
     private static func findEnd(_ reader: Reader) throws -> End {
         let recordOffset = reader.size - endRecordSize
         guard recordOffset >= 0 else { throw ArchiveError.unreadable }
@@ -165,7 +173,7 @@ enum ZipDirectory {
         let size = cursor.u32(), offset = cursor.u32(), commentSize = cursor.u16()
         guard signature == endSignature, commentSize == 0, disk == 0, directoryDisk == 0, onDisk == total,
               total != 0xFFFF, size != 0xFFFF_FFFF, offset != 0xFFFF_FFFF,
-              try !hasZip64Locator(reader, before: recordOffset), Int(offset) + Int(size) <= recordOffset else {
+              try !hasZip64Locator(reader, before: recordOffset), Int(offset) + Int(size) == recordOffset else {
             throw ArchiveError.unreadable
         }
         return End(total: Int(total), directorySize: Int(size), directoryOffset: Int(offset))
@@ -181,7 +189,7 @@ enum ZipDirectory {
     private static func readEntry(_ cursor: inout Cursor, reader: Reader,
                                   directoryOffset: Int) throws -> (ZipEntry, Range<Int>) {
         guard cursor.remaining >= 46, cursor.u32() == centralSignature else { throw ArchiveError.unreadable }
-        _ = cursor.u16()   // made by: the mode below is read whatever the host, as ditto applies it
+        _ = cursor.u16()   // made by: the mode below is read whatever the host, as unpackers apply it
         _ = cursor.u16()   // version needed
         let flags = cursor.u16(), method = cursor.u16()
         _ = cursor.u32()   // time and date
@@ -195,19 +203,21 @@ enum ZipDirectory {
         try requirePlainExtra(cursor.bytes(extraSize))
         _ = cursor.bytes(commentSize)
 
-        // Encrypted (bits 0 and 6), a data descriptor (bit 3), zip64 sizes, another disk, a method other than stored
-        // or deflated, sizes that can't be the data.
-        guard flags & 0x49 == 0, disk == 0, [0, 8].contains(method), sizes.compressed != 0xFFFF_FFFF,
+        // Encrypted (bits 0 and 6, or 13: a masked header), a data descriptor (bit 3), zip64 sizes, another disk, a
+        // method other than stored or deflated, sizes that can't be the data.
+        guard flags & 0x2049 == 0, disk == 0, [0, 8].contains(method), sizes.compressed != 0xFFFF_FFFF,
               sizes.uncompressed != 0xFFFF_FFFF, Int(localOffset) < directoryOffset,
               sizes.plausible(method: method, maxRatio: maxDeflateRatio),
               let name = decodeName(nameBytes, flags: flags) else {
             throw ArchiveError.unreadable
         }
-        let header = Header(flags: flags & 0x849, method: method, sizes: sizes)
+        let header = Header(flags: flags & 0x2849, method: method, sizes: sizes)
         let record = try localRecord(reader, offset: Int(localOffset), name: nameBytes, header: header)
         let mode = UInt16(truncatingIfNeeded: external >> 16)
         let entry = ZipEntry(name: name, isDirectory: name.hasSuffix("/"), unixMode: mode == 0 ? nil : mode,
-                             uncompressedSize: Int64(sizes.uncompressed))
+                             uncompressedSize: Int64(sizes.uncompressed), method: method, crc: sizes.crc,
+                             compressedSize: Int64(sizes.compressed),
+                             dataOffset: record.upperBound - Int(sizes.compressed))
         return (entry, record)
     }
 
@@ -248,7 +258,7 @@ enum ZipDirectory {
         }
     }
 
-    /// The local record ditto reads must name the same file with the same flags, method, CRC and sizes; returns the
+    /// The local record must name the same file with the same flags, method, CRC and sizes; returns the
     /// bytes it spans.
     private static func localRecord(_ reader: Reader, offset: Int, name: Data, header: Header) throws -> Range<Int> {
         var cursor = Cursor(try reader.read(at: offset, count: 30 + name.count))
@@ -258,7 +268,7 @@ enum ZipDirectory {
         _ = cursor.u32()   // time and date
         let localSizes = Sizes(crc: cursor.u32(), compressed: cursor.u32(), uncompressed: cursor.u32())
         let nameSize = Int(cursor.u16()), extraSize = Int(cursor.u16())
-        guard Header(flags: localFlags & 0x849, method: localMethod, sizes: localSizes) == header,
+        guard Header(flags: localFlags & 0x2849, method: localMethod, sizes: localSizes) == header,
               nameSize == name.count, cursor.bytes(nameSize) == name else {
             throw ArchiveError.unreadable
         }

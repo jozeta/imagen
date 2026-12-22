@@ -115,11 +115,11 @@ final class ArchiveDownloadTests: XCTestCase {
     func testCancellingDuringTheUnpackLeavesNoMarkerAndNoTemp() async throws {
         let started = expectation(description: "unpack started")
         let unpack: ArchiveUnpack = { archive, file, folder in
-            try Unpacker.unpack(archive, file: file, into: folder) { zip, destination in
+            try Unpacker.unpack(archive, file: file, into: folder) { entries, zip, destination in
                 started.fulfill()
                 let deadline = Date(timeIntervalSinceNow: 5)
                 while !Task.isCancelled, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
-                try Unpacker.runDitto(zip, destination)
+                try Unpacker.extractEntries(entries, zip, destination)
             }
         }
         let downloader = downloader(unpack: unpack)

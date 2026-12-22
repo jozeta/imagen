@@ -59,7 +59,14 @@ final class ZipDirectoryTests: XCTestCase {
     func testACraftedZipIsReadAsWritten() throws {
         let entries = try ZipDirectory.entries(of: try zip(goodEntries()))
         XCTAssertEqual(entries.count, 7)
-        XCTAssertEqual(entries[0], ZipEntry(name: "\(top)/", isDirectory: true, unixMode: 0o040755, uncompressedSize: 0))
+        XCTAssertEqual(entries[0].name, "\(top)/")
+        XCTAssertEqual(entries[0].isDirectory, true)
+        XCTAssertEqual(entries[0].unixMode, 0o040755)
+        XCTAssertEqual(entries[0].uncompressedSize, 0)
+        XCTAssertEqual(entries[0].dataOffset, 30 + entries[0].name.utf8.count, "the first record's data")
+        XCTAssertEqual(entries[4].compressedSize, Int64(contents[expected[0].path]!.count))
+        XCTAssertEqual(entries[4].crc, ZipFixture.crc32(contents[expected[0].path]!))
+        XCTAssertEqual(entries[4].method, 0)
         XCTAssertEqual(entries[4].name, expected[0].path)
         XCTAssertEqual(entries[4].isDirectory, false)
         XCTAssertNoThrow(try check(goodEntries()))
@@ -72,7 +79,7 @@ final class ZipDirectoryTests: XCTestCase {
         }
     }
 
-    /// ditto applies a mode from any host (DOS, Unix, OS X, NTFS…), so one is read whatever the host says.
+    /// Unpackers apply a mode from any host (DOS, Unix, OS X, NTFS…), so one is read whatever the host says.
     func testModesAreReadFromEveryHost() throws {
         for host: UInt8 in [0, 3, 10, 19, 14] {
             var entries = goodEntries()

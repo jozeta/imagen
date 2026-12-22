@@ -7,7 +7,7 @@ import XCTest
 /// and a volume without `RENAME_SWAP` still gets the new folder in place.
 extension UnpackerTests {
     func testAReadOnlyFolderInTheTempTreeIsStillRemoved() throws {
-        try assertRefused(.unexpected("\(fixture.top)/locked"), ditto: tampering { top in
+        try assertRefused(.unexpected("\(fixture.top)/locked"), extract: tampering { top in
             let locked = top.appendingPathComponent("locked", isDirectory: true)
             try FileManager.default.createDirectory(at: locked.appendingPathComponent("inner"),
                                                     withIntermediateDirectories: true)
@@ -28,6 +28,8 @@ extension UnpackerTests {
         XCTAssertEqual(try folderContents(), [fixture.archive.installRelativePath, fixture.top].sorted())
     }
 
+    /// Without a swap the older folder is parked beside it (`.imagen-old-*`), not in the temp folder, and removed only
+    /// once the new one is in place.
     func testAVolumeWithoutSwapStillGetsTheNewFolder() throws {
         try FileManager.default.createDirectory(at: topURL, withIntermediateDirectories: true)
         try Data("old".utf8).write(to: topURL.appendingPathComponent("old.txt"))
@@ -38,6 +40,7 @@ extension UnpackerTests {
             return -1
         })
         XCTAssertEqual(swaps, 1)
+        XCTAssertFalse(try folderContents().contains { $0.hasPrefix(".imagen-old-") })
         XCTAssertFalse(FileManager.default.fileExists(atPath: topURL.appendingPathComponent("old.txt").path))
         let manifest = "\(fixture.top)/Manifest.json"
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(manifest)), fixture.contents[manifest])

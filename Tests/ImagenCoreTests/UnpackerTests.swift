@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ImagenCore
 
-/// A verified model zip is checked, unpacked by `ditto` into a temporary folder inside the component's folder, walked
+/// A verified model zip is checked, extracted (`ZipExtractor`) into a temporary folder inside the component's folder, walked
 /// without following links, hashed, and only then moved into place whole. Nothing is left behind on any path.
 final class UnpackerTests: XCTestCase {
     var scratch: URL!
@@ -19,24 +19,24 @@ final class UnpackerTests: XCTestCase {
         try fixture.zip.write(to: zipURL)
     }
 
-    func unpack(ditto: ((URL, URL) throws -> Void)? = nil) throws {
-        try Unpacker.unpack(zipURL, file: fixture.archive, into: folder, ditto: ditto ?? Unpacker.runDitto)
+    func unpack(extract: Unpacker.Extract? = nil) throws {
+        try Unpacker.unpack(zipURL, file: fixture.archive, into: folder, extract: extract ?? Unpacker.extractEntries)
     }
 
     func folderContents() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     }
 
-    /// Runs the real `ditto`, then `tamper` on what it unpacked (the temporary folder), as a hostile archive could.
-    func tampering(_ tamper: @escaping (URL) throws -> Void) -> (URL, URL) throws -> Void {
-        { zip, destination in
-            try Unpacker.runDitto(zip, destination)
+    /// Runs the real extraction, then `tamper` on what it wrote (the temporary folder), as a flaw in it could.
+    func tampering(_ tamper: @escaping (URL) throws -> Void) -> Unpacker.Extract {
+        { entries, zip, destination in
+            try Unpacker.extractEntries(entries, zip, destination)
             try tamper(destination.appendingPathComponent(self.fixture.top))
         }
     }
 
-    func assertRefused(_ expected: ArchiveError, ditto: @escaping (URL, URL) throws -> Void, line: UInt = #line) throws {
-        XCTAssertThrowsError(try unpack(ditto: ditto), line: line) {
+    func assertRefused(_ expected: ArchiveError, extract: @escaping Unpacker.Extract, line: UInt = #line) throws {
+        XCTAssertThrowsError(try unpack(extract: extract), line: line) {
             XCTAssertEqual($0 as? ArchiveError, expected, line: line)
         }
         XCTAssertFalse(try folderContents().contains { $0.hasPrefix(".imagen-unpack-") }, "temp removed", line: line)
@@ -50,22 +50,21 @@ final class UnpackerTests: XCTestCase {
         }
     }
 
-    func testDittoGetsAFixedArgumentListAndAFreshTempFolder() throws {
-        var seen: (URL, URL)?
-        try unpack { zip, destination in
-            seen = (zip, destination)
-            try Unpacker.runDitto(zip, destination)
+    func testExtractionGetsTheListedEntriesAndAFreshTempFolder() throws {
+        var seenEntries: [ZipEntry] = [], seenZip: URL?, seenDestination: URL?
+        try unpack { entries, zip, destination in
+            (seenEntries, seenZip, seenDestination) = (entries, zip, destination)
+            try Unpacker.extractEntries(entries, zip, destination)
         }
-        let (zip, destination) = try XCTUnwrap(seen)
-        XCTAssertEqual(zip, zipURL)
+        let entries = seenEntries, destination = try XCTUnwrap(seenDestination)
+        XCTAssertEqual(seenZip, zipURL)
+        XCTAssertEqual(Set(entries.filter { !$0.isDirectory }.map(\.name)), Set(fixture.inner.map(\.path)))
         XCTAssertEqual(destination.deletingLastPathComponent().standardizedFileURL, folder.standardizedFileURL)
         XCTAssertTrue(destination.lastPathComponent.hasPrefix(".imagen-unpack-"))
-        XCTAssertEqual(Unpacker.dittoArguments(zip: zip, destination: destination),
-                       ["-x", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl", zip.path, destination.path])
     }
 
     func testAPlantedLinkIsRefusedAndNothingMoves() throws {
-        try assertRefused(.link("\(fixture.top)/Data/link"), ditto: tampering { top in
+        try assertRefused(.link("\(fixture.top)/Data/link"), extract: tampering { top in
             try FileManager.default.createSymbolicLink(atPath: top.appendingPathComponent("Data/link").path,
                                                        withDestinationPath: "/etc")
         })
@@ -74,30 +73,30 @@ final class UnpackerTests: XCTestCase {
 
     func testALinkInPlaceOfAnExpectedFileOrFolderIsRefused() throws {
         let manifest = "\(fixture.top)/Manifest.json"
-        try assertRefused(.link(manifest), ditto: tampering { top in
+        try assertRefused(.link(manifest), extract: tampering { top in
             let url = top.appendingPathComponent("Manifest.json")
             try FileManager.default.removeItem(at: url)
             try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: "/etc/hosts")
         })
-        try assertRefused(.link("\(fixture.top)/Data"), ditto: tampering { top in
+        try assertRefused(.link("\(fixture.top)/Data"), extract: tampering { top in
             let url = top.appendingPathComponent("Data")
             try FileManager.default.removeItem(at: url)
             try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: "/tmp")
         })
     }
 
-    func testAnExtraOrMissingFileAfterDittoIsRefused() throws {
-        try assertRefused(.unexpected("\(fixture.top)/extra.bin"), ditto: tampering { top in
+    func testAnExtraOrMissingFileAfterExtractionIsRefused() throws {
+        try assertRefused(.unexpected("\(fixture.top)/extra.bin"), extract: tampering { top in
             try Data([1]).write(to: top.appendingPathComponent("extra.bin"))
         })
-        try assertRefused(.unexpected("stray"), ditto: { zip, destination in
-            try Unpacker.runDitto(zip, destination)
+        try assertRefused(.unexpected("stray"), extract: { entries, zip, destination in
+            try Unpacker.extractEntries(entries, zip, destination)
             try Data([1]).write(to: destination.appendingPathComponent("stray"))
         })
-        try assertRefused(.missing("\(fixture.top)/Manifest.json"), ditto: tampering { top in
+        try assertRefused(.missing("\(fixture.top)/Manifest.json"), extract: tampering { top in
             try FileManager.default.removeItem(at: top.appendingPathComponent("Manifest.json"))
         })
-        try assertRefused(.unexpected("\(fixture.top)/Data/Empty"), ditto: tampering { top in
+        try assertRefused(.unexpected("\(fixture.top)/Data/Empty"), extract: tampering { top in
             try FileManager.default.createDirectory(at: top.appendingPathComponent("Data/Empty"),
                                                     withIntermediateDirectories: false)
         })
@@ -105,12 +104,12 @@ final class UnpackerTests: XCTestCase {
 
     func testAChangedByteIsRefused() throws {
         let manifest = "\(fixture.top)/Manifest.json"
-        try assertRefused(.hashMismatch(manifest), ditto: tampering { top in
+        try assertRefused(.hashMismatch(manifest), extract: tampering { top in
             var data = try Data(contentsOf: top.appendingPathComponent("Manifest.json"))
             data[0] ^= 1
             try data.write(to: top.appendingPathComponent("Manifest.json"))
         })
-        try assertRefused(.sizeMismatch(manifest), ditto: tampering { top in
+        try assertRefused(.sizeMismatch(manifest), extract: tampering { top in
             try Data([1]).write(to: top.appendingPathComponent("Manifest.json"))
         })
     }
@@ -118,7 +117,7 @@ final class UnpackerTests: XCTestCase {
     func testAnOlderTopFolderStaysWhenTheNewOneIsRefused() throws {
         try FileManager.default.createDirectory(at: topURL, withIntermediateDirectories: true)
         try Data("old".utf8).write(to: topURL.appendingPathComponent("old.txt"))
-        try assertRefused(.unexpected("\(fixture.top)/extra.bin"), ditto: tampering { top in
+        try assertRefused(.unexpected("\(fixture.top)/extra.bin"), extract: tampering { top in
             try Data([1]).write(to: top.appendingPathComponent("extra.bin"))
         })
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: topURL.path), ["old.txt"])
@@ -152,34 +151,33 @@ final class UnpackerTests: XCTestCase {
         try unpack()
         XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
         try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
-        try assertRefused(.unreadable, ditto: { _, _ in throw ArchiveError.unreadable })
+        try assertRefused(.unreadable, extract: { _, _, _ in throw ArchiveError.unreadable })
         XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path), "removed on a failing run too")
     }
 
     func testABadDirectoryIsRefusedBeforeDittoRuns() throws {
         try ZipFixture.write([.folder(fixture.top), .file("\(fixture.top)/../x", Data([1]))], to: zipURL)
         var ran = false
-        try assertRefused(.unsafeName("\(fixture.top)/../x"), ditto: { _, _ in ran = true })
+        try assertRefused(.unsafeName("\(fixture.top)/../x"), extract: { _, _, _ in ran = true })
         XCTAssertFalse(ran)
         try ZipFixture.write([.file("\(fixture.top)/link", Data("/etc".utf8), mode: 0o120777)], to: zipURL)
-        try assertRefused(.link("\(fixture.top)/link"), ditto: { _, _ in ran = true })
+        try assertRefused(.link("\(fixture.top)/link"), extract: { _, _, _ in ran = true })
         XCTAssertFalse(ran)
     }
 
-    func testDittoFailingIsUnreadable() throws {
-        try Data("not a zip".utf8).write(to: scratch.appendingPathComponent("bad.zip"))
-        XCTAssertThrowsError(try Unpacker.runDitto(scratch.appendingPathComponent("bad.zip"),
-                                                   scratch.appendingPathComponent("out"))) {
-            XCTAssertEqual($0 as? ArchiveError, .unreadable)
+    func testExtractionFailingIsUnreadableButAFullDiskIsPassedOn() throws {
+        try assertRefused(.unreadable, extract: { _, _, _ in throw CocoaError(.fileReadUnknown) })
+        XCTAssertThrowsError(try unpack(extract: { _, _, _ in throw POSIXError(.ENOSPC) })) {
+            XCTAssertEqual(($0 as? POSIXError)?.code, .ENOSPC)
         }
-        try assertRefused(.unreadable, ditto: { _, _ in throw CocoaError(.fileReadUnknown) })
+        XCTAssertFalse(try folderContents().contains { $0.hasPrefix(".imagen-unpack-") })
     }
 
     func testCancellingBetweenStepsStopsAndCleansUp() async throws {
         let fixture = fixture!, zipURL = zipURL, folder = folder!
         let task = Task {
-            try Unpacker.unpack(zipURL, file: fixture.archive, into: folder) { zip, destination in
-                try Unpacker.runDitto(zip, destination)
+            try Unpacker.unpack(zipURL, file: fixture.archive, into: folder) { entries, zip, destination in
+                try Unpacker.extractEntries(entries, zip, destination)
                 withUnsafeCurrentTask { $0?.cancel() }
             }
         }

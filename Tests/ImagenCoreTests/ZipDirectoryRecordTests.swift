@@ -2,8 +2,8 @@ import Foundation
 import XCTest
 @testable import ImagenCore
 
-/// What ditto will unpack, not only what the directory lists: local records, their sizes and CRCs, data descriptors,
-/// compression ratios, permission bits and how names compare.
+/// What the local records hold, not only what the directory lists: local records, their sizes and CRCs, data
+/// descriptors, compression ratios, permission bits and how names compare.
 extension ZipDirectoryTests {
     func testLocalRecordsMustAgreeWithTheDirectory() {
         var entries = goodEntries()
@@ -24,6 +24,10 @@ extension ZipDirectoryTests {
         assertRefuses(goodEntries() + [hidden], .unreadable)
     }
 
+    func testTheDirectoryMustEndAtTheEndRecord() {
+        assertRefuses(goodEntries(), .unreadable, ending: .gapAfterDirectory)
+    }
+
     func testBytesNoRecordAccountsForAreRefused() {
         var entries = goodEntries()
         entries[4].trailing = Data([0, 0, 0, 0])
@@ -36,6 +40,8 @@ extension ZipDirectoryTests {
     func testDataDescriptorsAreRefused() throws {
         var entries = goodEntries()
         entries[5].flags = 0x08
+        assertRefuses(entries, .unreadable)
+        entries[5].flags = 0x2000   // a masked (encrypted) central directory
         assertRefuses(entries, .unreadable)
         let url = folder.appendingPathComponent("ditto.zip")
         try ZipFixture.dittoZip(folder.appendingPathComponent("src/\(top)"), to: url)
@@ -53,8 +59,8 @@ extension ZipDirectoryTests {
         assertRefuses(entries, .unreadable)
     }
 
-    /// ditto keeps permission bits: a folder without owner write would block its removal; setuid, setgid, sticky and
-    /// group or other write have no place in a model.
+    /// Permission bits a model has no use for (setuid, setgid, sticky, group or other write) or that would block its
+    /// removal mark an archive that wasn't made for this; the unpacker never applies a zip's modes anyway.
     func testUnsafeOrUnremovablePermissionsAreRefused() {
         for mode: UInt16 in [0o104644, 0o102644, 0o100664, 0o100646, 0o100444, 0o100244] {
             var entries = goodEntries()

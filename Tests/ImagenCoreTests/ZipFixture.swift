@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 import XCTest
 @testable import ImagenCore
@@ -22,6 +23,10 @@ enum ZipFixture {
         var host: UInt8?
         /// The method in both headers (8: deflated, `data` then being the compressed bytes).
         var method: UInt16 = 0
+        /// The uncompressed bytes when `data` is compressed: they give the CRC-32 and the uncompressed size.
+        var raw: Data?
+        /// The CRC-32 in both headers, when it should differ from the data's.
+        var crc: UInt32?
         /// The uncompressed size in both headers, when it should differ from `data`'s.
         var uncompressedSize: UInt32?
         /// The CRC-32 in the local header, when it should differ from the directory's.
@@ -38,6 +43,12 @@ enum ZipFixture {
         static func folder(_ name: String) -> Entry {
             Entry(name: name.hasSuffix("/") ? name : name + "/", mode: 0o040755)
         }
+
+        /// A deflated file; `after` is appended to the deflate stream inside the entry's compressed bytes (counted in
+        /// its compressed size), where a reader that stops at the stream's end wouldn't look.
+        static func deflated(_ name: String, _ raw: Data, after: Data = Data()) -> Entry {
+            Entry(name: name, data: ZipFixture.deflate(raw) + after, method: 8, raw: raw)
+        }
     }
 
     enum Ending {
@@ -49,6 +60,8 @@ enum ZipFixture {
         case directoryOutside
         /// The plain record says the archive spans two disks.
         case multiDisk
+        /// Bytes between the directory and the end record that neither accounts for.
+        case gapAfterDirectory
     }
 
     static func write(_ entries: [Entry], to url: URL, ending: Ending = .plain, comment: Data = Data()) throws {
@@ -56,8 +69,9 @@ enum ZipFixture {
         var central = Data()
         for entry in entries {
             let offset = UInt32(out.count)
-            let crc = crc32(entry.data)
-            let size = UInt32(entry.data.count), uncompressed = entry.uncompressedSize ?? UInt32(entry.data.count)
+            let crc = entry.crc ?? crc32(entry.raw ?? entry.data)
+            let size = UInt32(entry.data.count)
+            let uncompressed = entry.uncompressedSize ?? UInt32((entry.raw ?? entry.data).count)
             let localName = Data((entry.localName ?? entry.name).utf8)
             out.append(le32(0x0403_4b50))
             out.append(le16(20)); out.append(le16(entry.flags)); out.append(le16(entry.method))   // version, flags, method
@@ -85,24 +99,34 @@ enum ZipFixture {
         }
         let directoryOffset = UInt32(out.count)
         out.append(central)
-        var count = UInt16(entries.filter { !$0.hidden }.count)
+        if ending == .gapAfterDirectory { out.append(Data([0, 0, 0, 0])) }
+        out.append(endRecords(count: entries.filter { !$0.hidden }.count, directoryOffset: directoryOffset,
+                              directorySize: central.count, ending: ending, comment: comment))
+        try out.write(to: url)
+    }
+
+    /// The zip64 records when `ending` asks for them, then the plain end record and `comment`.
+    private static func endRecords(count entries: Int, directoryOffset: UInt32, directorySize: Int, ending: Ending,
+                                   comment: Data) -> Data {
+        var out = Data()
+        var count = UInt16(entries)
         if ending == .zip64 {
-            let zip64End = UInt64(out.count)
+            let zip64End = UInt64(directoryOffset) + UInt64(directorySize)
             out.append(le32(0x0606_4b50)); out.append(le64(44)); out.append(le16(45)); out.append(le16(45))
             out.append(le32(0)); out.append(le32(0))
-            out.append(le64(UInt64(entries.count))); out.append(le64(UInt64(entries.count)))
-            out.append(le64(UInt64(central.count))); out.append(le64(UInt64(directoryOffset)))
+            out.append(le64(UInt64(entries))); out.append(le64(UInt64(entries)))
+            out.append(le64(UInt64(directorySize))); out.append(le64(UInt64(directoryOffset)))
             out.append(le32(0x0706_4b50)); out.append(le32(0)); out.append(le64(zip64End)); out.append(le32(1))
             count = 0xFFFF
         }
         out.append(le32(0x0605_4b50))
         out.append(le16(ending == .multiDisk ? 1 : 0)); out.append(le16(0))
         out.append(le16(count)); out.append(le16(count))
-        out.append(le32(UInt32(central.count)))
+        out.append(le32(UInt32(directorySize)))
         out.append(le32(ending == .directoryOutside ? directoryOffset + 1_000_000 : directoryOffset))
         out.append(le16(UInt16(comment.count)))
         out.append(comment)
-        try out.write(to: url)
+        return out
     }
 
     /// A real zip of `folder` (its name as the top folder) made by `/usr/bin/zip -r -X`: deflated, with Unix modes
@@ -149,6 +173,33 @@ enum ZipFixture {
         let folder: URL
         let files: [ModelFile]
         let contents: [String: Data]
+    }
+
+    /// A local record (stored) as `hidden` writes one, to place inside another entry's bytes.
+    static func storedRecord(_ name: String, _ data: Data) -> Data {
+        let name = Data(name.utf8)
+        var out = Data()
+        out.append(le32(0x0403_4b50)); out.append(le16(20)); out.append(le16(0)); out.append(le16(0))
+        out.append(le16(0)); out.append(le16(0x21))
+        out.append(le32(crc32(data))); out.append(le32(UInt32(data.count))); out.append(le32(UInt32(data.count)))
+        out.append(le16(UInt16(name.count))); out.append(le16(0))
+        return out + name + data
+    }
+
+    /// Raw deflate (no zlib header), as a zip stores it, by Apple's Compression.
+    static func deflate(_ raw: Data) -> Data {
+        let capacity = raw.count + 1024
+        var out = [UInt8](repeating: 0, count: capacity)
+        let written = raw.withUnsafeBytes { source in
+            compression_encode_buffer(&out, capacity, source.bindMemory(to: UInt8.self).baseAddress!, raw.count, nil,
+                                      COMPRESSION_ZLIB)
+        }
+        return Data(out[..<written])
+    }
+
+    /// An extra field of `id` holding `body`.
+    static func extraField(_ id: UInt16, _ body: Data) -> Data {
+        le16(id) + le16(UInt16(body.count)) + body
     }
 
     static func crc32(_ data: Data) -> UInt32 {

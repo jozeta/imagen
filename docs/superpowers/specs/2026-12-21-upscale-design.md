@@ -20,8 +20,8 @@ feature, the app picks the model; the model runs on the Neural Engine, so it doe
   `61d44a58…e64599`), ungated, BSD-3-Clause (card + upstream `xinntao/Real-ESRGAN`, © 2021 Xintao Wang). Listed in
   Settings → Models (feature "Upscale", recommended memory: any supported Mac); Upscale is greyed out with the
   usual banner until it is installed. Never the `UltraSharp` file in that repo (CC BY-NC-SA upstream).
-- The zip is verified, unpacked with `/usr/bin/ditto` into a temp folder inside the models folder, every entry
-  validated, the inner files' SHA-256s checked, then moved into place atomically; the compiled `.mlmodelc` is cached
+- The zip is verified, every entry validated, then unpacked by the app's own extractor (no `ditto`, see "Unpack")
+  into a temp folder inside the models folder, the inner files' SHA-256s checked, then moved into place atomically; the compiled `.mlmodelc` is cached
   in the models folder. Tiles of 256 with a 16-px feathered overlap; ×2 is ×4 then a downscale;
   `.cpuAndNeuralEngine` with a `.cpuOnly` fallback.
 
@@ -37,9 +37,9 @@ feature, the app picks the model; the model runs on the Neural Engine, so it doe
 - **Worst case measured for this design** (2026-12-21, same scratch tool, `/usr/bin/time -l`): 2000² → 8000²
   (64 MP, 81 tiles) on the ANE: 9.5 s of tiles, process **peak footprint 1,337,116,280 bytes** (output buffer, its
   `CGImage` and the PNG write dominate; the model is ~150 MB).
-- `/usr/bin/ditto -x -k` (checked 2026-12-21 with a crafted zip): it strips `..` and a leading `/` (such entries land
-  inside the destination), but it **creates symbolic links** stored in the zip. So the zip is checked before ditto
-  runs and the tree is checked after.
+- `/usr/bin/ditto -x -k` (checked 2026-12-21 with crafted zips) creates symbolic links stored in a zip, applies modes
+  from any host, ignores CRCs and overruns, and unpacks a stored record hidden after a deflate stream that ends before
+  its entry's bytes do (2026-12-22 review). So it isn't used: the app extracts the listed entries itself.
 
 ## Design
 
@@ -79,18 +79,25 @@ feature, the app picks the model; the model runs on the Neural Engine, so it doe
 - The zip stays in the component folder after unpacking: a changed inner file is reinstalled from it without the
   network (the download step finds the zip in place, hashes it, and unpacks again), and `ModelCheck` keeps one rule.
 - Unpack (`Unpacker`, in `ImagenCore/Download`), after the zip's SHA-256 matched:
-  1. Read the zip's central directory (`ZipDirectory`, a small reader: end record, central entries; no zip64, no
-     encryption, ≤ 64 entries): every name relative, UTF-8, no `..`, no `\`, no empty or `.` component, under the
-     expected top folder; no entry with a symbolic-link or other non-regular Unix mode; the regular entries are
-     exactly the catalog's inner files at their sizes; the uncompressed total equals theirs (no zip bomb).
-  2. `Process` runs `/usr/bin/ditto -x -k --norsrc --noextattr --noqtn --noacl <zip> <temp>` (an argument array, no
-     shell, no environment beyond a fixed `PATH`), where `<temp>` is a new `.imagen-unpack-<UUID>` folder inside the
-     component folder (same volume, so the final move is a rename).
+  1. Read the zip's central directory and local records (`ZipDirectory`, a small reader: end record, central entries;
+     no zip64, no encryption, no data descriptors, no comment, ≤ 64 entries; the directory ends at the end record; the
+     local records tile the archive up to the directory and agree with it on name, flags, method, CRC and sizes):
+     every name relative, UTF-8, no `..`, no `\`, no empty or `.` component, under the expected top folder (compared
+     as bytes); no entry with a symbolic-link or other non-regular mode, or unsafe permission bits, from any host; the
+     regular entries are exactly the catalog's inner files at their sizes; the uncompressed total equals theirs.
+  2. `ZipExtractor` writes exactly those entries into `<temp>`, a new `.imagen-unpack-<UUID>` folder inside the
+     component folder (same volume, so the final move is a rename): each entry's compressed bytes read at its data
+     offset, stored ones copied, deflated ones inflated with zlib (raw deflate) in chunks, the stream ending exactly at
+     the last compressed byte; exactly the entry's size and CRC-32; files `O_CREAT | O_EXCL | O_NOFOLLOW` at 0644,
+     folders 0755, every parent opened `O_NOFOLLOW`; the zip's modes and extra fields never applied. A write error
+     (a full disk) is reported as not enough disk.
   3. Walk `<temp>` without following links (`lstat`): only regular files and folders, nothing but the expected paths
      and their parent folders.
   4. Hash every inner file; size and SHA-256 must match the catalog.
   5. Move the top folder into place: `rename(2)` when the destination is absent, else `renamex_np(RENAME_SWAP)` and
-     remove the swapped-out old tree. Remove `<temp>` on every path (success, failure, cancel). Leftover
+     remove the swapped-out old tree; without the swap (exFAT, SMB) the old tree is parked as `.imagen-old-<UUID>`,
+     the new one renamed in, then the old one removed (put back if the new one can't follow). Trees are removed after
+     giving their real folders owner rwx (`fchmodat` without following links). Remove `<temp>` on every path (success, failure, cancel). Leftover
      `.imagen-unpack-*` folders from a crash are removed at the next unpack of that component.
   Any failure is `DownloadError.badArchive(file:)` ("The downloaded model was damaged…") and the marker isn't
   written.
