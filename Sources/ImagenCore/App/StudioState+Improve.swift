@@ -3,10 +3,11 @@ import os
 
 /// ✨ Improve prompt: rewrites the description in place, streaming the text in. Stop (Esc) or a failure puts the
 /// user's text back; ⌘Z after an improvement does too (one level). It counts as a job (`onJobStart`), and no Create or
-/// edit starts while it runs, nor it while one runs.
+/// edit starts while it runs, nor it while one runs or a click does; it cancels a warm-up.
 public extension StudioState {
     var canImprove: Bool {
-        mode == .create && improveRun != nil && !isRunning && !isImproving && !isAddingReferences && isAvailable(.improve)
+        mode == .create && improveRun != nil && !isRunning && !isImproving && !isSelecting && !isAddingReferences
+            && isAvailable(.improve)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -16,6 +17,7 @@ public extension StudioState {
     /// Starts rewriting the prompt for the current style (and references); does nothing if `canImprove` is false.
     func improve() {
         guard canImprove, let run = improveRun else { return }
+        cancelWarmUp()
         let original = prompt
         let id = UUID()
         let stop = OSAllocatedUnfairLock(initialState: false)

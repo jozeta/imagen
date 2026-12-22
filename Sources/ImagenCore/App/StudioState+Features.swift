@@ -7,9 +7,9 @@ public extension StudioState {
         mode == .create ? .generate : AppFeature(task: editTask == .create ? .replace : editTask)
     }
 
-    /// Generate is enabled; it waits while files are still opening as references.
+    /// Generate is enabled; it waits while files are still opening as references, and for a click to finish.
     var canGenerate: Bool {
-        mode == .create && !isRunning && !isImproving && !isAddingReferences && isAvailable(.generate)
+        mode == .create && !isRunning && !isImproving && !isSelecting && !isAddingReferences && isAvailable(.generate)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 

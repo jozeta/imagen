@@ -152,9 +152,15 @@ extension StudioState {
         let key = imageKey
         warmedKey = key
         onJobStart?()
+        let id = UUID()
+        warmUpID = id
         warmUpTask = Task {
             _ = try? await run(source, key, nil)
-            if self.warmedKey == key { self.warmUpTask = nil }
+            // Only this warm-up's own handle: a cancelled one ending late leaves a newer one (same image) alone.
+            if self.warmUpID == id {
+                self.warmUpTask = nil
+                self.warmUpID = nil
+            }
         }
     }
 
@@ -163,6 +169,7 @@ extension StudioState {
         guard let warmUpTask else { return }
         warmUpTask.cancel()
         self.warmUpTask = nil
+        warmUpID = nil
         warmedKey = nil
     }
 

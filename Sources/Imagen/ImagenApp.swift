@@ -100,7 +100,6 @@ struct ImagenApp: App {
 }
 
 /// "About imagen" in the app menu, in place of the standard panel: opens the About window.
-/// Stands in until the Core ML segmenter is in: every click finds the model missing.
 private struct AboutMenuItem: View {
     static let windowID = "about"
     @Environment(\.openWindow) private var openWindow

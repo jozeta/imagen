@@ -105,9 +105,7 @@ import os
     /// Every mask change's earlier layers, oldest first, at most `maskUndoLimit`; emptied by an open.
     var maskUndo: [(layers: [MaskLayer], change: MaskChange)] = []
     /// How Replace and Remove mark the mask (saved by the app, told through `onMaskToolChange`).
-    public var maskTool: MaskTool = .brush {
-        didSet { if maskTool != oldValue { onMaskToolChange?(maskTool); warmUpSelection() } }
-    }
+    public var maskTool: MaskTool = .brush { didSet { if maskTool != oldValue { onMaskToolChange?(maskTool); warmUpSelection() } } }
     /// Told the new tool, and that a click found the selection model missing (the app saves it, checks the models).
     @ObservationIgnored public var onMaskToolChange: ((MaskTool) -> Void)?
     @ObservationIgnored public var onSelectModelMissing: (() -> Void)?
@@ -123,6 +121,7 @@ import os
     @ObservationIgnored var selectTask: Task<Void, Never>?
     var warmUpTask: Task<Void, Never>? // observed: `isPreparingSelection`
     @ObservationIgnored var warmedKey: UUID?
+    @ObservationIgnored var warmUpID: UUID?
     let subjectPoint: @Sendable (CGImage) async -> CGPoint
 
     private var radius: CGFloat = 40
