@@ -77,6 +77,22 @@ final class StudioStateAdultTests: XCTestCase {
         XCTAssertNil(state.adultBlockReason)
     }
 
+    /// Turning Adult content off stops an Adult Improve and puts the user's text back.
+    func testTurningOffStopsARunningAdultImprove() async throws {
+        let state = adultState(improve: { _, _, _, onText in
+            _ = onText("Adult rewrite")
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+            return "Adult rewrite, finished"
+        })
+        state.prompt = "a woman on a beach"
+        state.improve()
+        XCTAssertTrue(state.isImproving)
+        state.setAdultContent(false)
+        XCTAssertFalse(state.isImproving)
+        XCTAssertEqual(state.prompt, "a woman on a beach")
+        XCTAssertNil(state.improvement)
+    }
+
     /// Improve works with an Adult style, and sends no reference images (Adult styles make images from text only).
     func testImproveWorksWithAnAdultStyleWithoutReferences() async throws {
         let sent = OSAllocatedUnfairLock<Int?>(initialState: nil)

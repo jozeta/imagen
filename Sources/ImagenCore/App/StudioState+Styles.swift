@@ -19,6 +19,8 @@ extension StudioState {
     /// Settings → Adult content changed. Turning it off with an Adult style chosen falls back to the default style
     /// (saved like any other choice).
     public func setAdultContent(_ isOn: Bool) {
+        // An Adult Improve stops first: its rewrite must not land under the default style.
+        if !isOn, isImproving, style.isAdult { cancelImprove() }
         adultContent = isOn
         style = allowed(style)
         if !isOn, isRunning, jobIsAdult { cancel() }
