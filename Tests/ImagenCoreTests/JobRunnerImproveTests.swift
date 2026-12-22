@@ -202,7 +202,7 @@ extension JobRunnerTests {
         let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * Self.gib,
                                                                          available: 60 * Self.gib),
                                chosenTier: nil, store: fixture.store, engine: engine,
-                               upscaler: FakeUpscaleEngine(), outputFolder: fixture.output,
+                               upscaler: FakeUpscaleEngine(), segmenter: FakeSegmentEngine(), outputFolder: fixture.output,
                                history: HistoryStore(file: fixture.historyFile), faceDetector: { _ in faces })
         return (runner, Lines())
     }
@@ -217,7 +217,7 @@ extension JobRunnerTests {
         let runner = JobRunner(catalog: fixture.catalog, memory: FakeProbe(physicalMemory: 64 * Self.gib,
                                                                          available: 60 * Self.gib),
                                chosenTier: nil, store: fixture.store, engine: engine,
-                               upscaler: FakeUpscaleEngine(), outputFolder: fixture.output,
+                               upscaler: FakeUpscaleEngine(), segmenter: FakeSegmentEngine(), outputFolder: fixture.output,
                                history: HistoryStore(file: fixture.historyFile), faceDetector: { _ in true })
         let seen = Lines()
         do {

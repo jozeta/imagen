@@ -103,6 +103,8 @@ import os
 
     private var radius: CGFloat = 40
     private let run: Run
+    /// Click-to-select (none: no clicks).
+    let selectRun: Select?
     private let loadHistory: @Sendable () async -> [HistoryItem]
     let loadImage: @Sendable (URL) throws -> CGImage
     private var job: Task<Void, Never>?
@@ -114,15 +116,18 @@ import os
     private var pendingOpen: URL?
 
     /// `loadImage` opens a file to edit or a reference (tests can slow it down); `improve` runs ✨ Improve prompt
-    /// (none: the button stays off); `referenceURL` finds a history item's reference copies (`HistoryStore.referenceURL`).
+    /// (none: the button stays off); `referenceURL` finds a history item's reference copies (`HistoryStore.referenceURL`);
+    /// `select` runs click-to-select (none: no clicks).
     public init(run: @escaping Run, loadHistory: @escaping @Sendable () async -> [HistoryItem] = { [] },
                 loadImage: @escaping @Sendable (URL) throws -> CGImage = { try ImageLoader.load($0) },
-                improve: Improve? = nil, referenceURL: @escaping @Sendable (String) -> URL? = { _ in nil }) {
+                improve: Improve? = nil, referenceURL: @escaping @Sendable (String) -> URL? = { _ in nil },
+                select: Select? = nil) {
         self.run = run
         self.loadHistory = loadHistory
         self.loadImage = loadImage
         improveRun = improve
         self.referenceURL = referenceURL
+        selectRun = select
     }
 
     public var isRunning: Bool { jobID != nil }

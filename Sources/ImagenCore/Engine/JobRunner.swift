@@ -84,13 +84,15 @@ public actor JobRunner {
     let store: ModelStore
     let engine: ImageEngine
     let upscaler: UpscaleEngine
+    let segmenter: SegmentEngine
     private let outputFolder: URL
     private let history: HistoryStore
     let faceDetector: @Sendable (CGImage) async -> Bool
 
     /// `faceDetector` tells whether a reference shows a face (tests give a fixed answer).
     public init(catalog: ModelCatalog, memory: MemoryProbe, chosenTier: MemoryTier?, store: ModelStore,
-                engine: ImageEngine, upscaler: UpscaleEngine, outputFolder: URL, history: HistoryStore,
+                engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine, outputFolder: URL,
+                history: HistoryStore,
                 faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) }) {
         self.catalog = catalog
         self.memory = memory
@@ -98,6 +100,7 @@ public actor JobRunner {
         self.store = store
         self.engine = engine
         self.upscaler = upscaler
+        self.segmenter = segmenter
         self.outputFolder = outputFolder
         self.history = history
         self.faceDetector = faceDetector
@@ -226,19 +229,27 @@ public actor JobRunner {
     /// The guard's decision on the memory free once the engine is idle: `heldModel()` answers only after a run in
     /// progress, a cancelled one's unload included, so memory is read after it. The engine may still hold the previous
     /// job's model (the peaks are for a fresh load and already count the weights), so when freeing it is worth it
-    /// (`worthReleasing`) the engine releases it and the guard decides again. The upscaler's kept model (small, and not
-    /// reported) is released, as before, whenever the decision doesn't fit as it stands.
+    /// (`worthReleasing`) the engine releases it and the guard decides again. The upscaler's and the segmenter's kept
+    /// models (small, and not reported) are released whenever the decision doesn't fit as it stands.
+    ///
+    /// A click (`.select`) never throws FLUX's kept model away unless it must: FLUX's model and the upscaler's are freed
+    /// only when the click doesn't fit as it stands (the segmenter keeps its own, which the click reuses).
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
         let held = await engine.heldModel()
         let available = Int64(clamping: memory.availableMemory())
         let decision = MemoryGuard.decide(selection, availableBytes: available, allows: allows)
+        let selecting = selection.kind == .select
         let releaseEngine = held.map {
-            worthReleasing($0, decision: decision, selection: selection, available: available, allows: allows)
+            selecting ? !Self.fits(decision)
+                : worthReleasing($0, decision: decision, selection: selection, available: available, allows: allows)
         } ?? false
-        let releaseUpscaler = !Self.fits(decision)
-        guard releaseEngine || releaseUpscaler else { return decision }
+        let releaseOthers = !Self.fits(decision)
+        guard releaseEngine || releaseOthers else { return decision }
         if releaseEngine { await engine.releaseMemory() }
-        if releaseUpscaler { await upscaler.releaseMemory() }
+        if releaseOthers {
+            await upscaler.releaseMemory()
+            if !selecting { await segmenter.releaseMemory() }
+        }
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
     }
 

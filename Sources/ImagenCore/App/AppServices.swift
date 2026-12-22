@@ -55,6 +55,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     @ObservationIgnored private let memory: MemoryProbe
     @ObservationIgnored private let engine: ImageEngine
     @ObservationIgnored private let upscaler: UpscaleEngine
+    @ObservationIgnored private let segmenter: SegmentEngine
     @ObservationIgnored private let history: HistoryStore
     @ObservationIgnored private var downloader: ModelDownloader
     @ObservationIgnored private let makeDownloader: (ModelStore, @escaping @Sendable () -> String?) -> ModelDownloader
@@ -70,7 +71,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// `makeDownloader` makes the downloader of a models folder with the account's token provider (tests give one
     /// without network). `account` is the Hugging Face account (tests give one with an in-memory store).
     public init(catalog: ModelCatalog, settings: AppSettings, environment: [String: String], memory: MemoryProbe,
-                engine: ImageEngine, upscaler: UpscaleEngine, history: HistoryStore, account: HuggingFaceAccount,
+                engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine, history: HistoryStore,
+                account: HuggingFaceAccount,
                 makeDownloader: @escaping (ModelStore, @escaping @Sendable () -> String?) -> ModelDownloader
                     = { ModelDownloader(store: $0, token: $1) }) {
         self.catalog = catalog
@@ -80,6 +82,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         self.memory = memory
         self.engine = engine
         self.upscaler = upscaler
+        self.segmenter = segmenter
         self.history = history
         physicalMemory = memory.physicalMemory
         modelFolderFromEnvironment = !(environment[AppSettings.modelsRootVariable] ?? "").isEmpty
@@ -95,7 +98,8 @@ public enum SettingsError: Error, Equatable, Sendable {
         let slot = RunnerSlot()
         self.slot = slot
         studio = StudioState(run: Self.run(through: slot), loadHistory: { await history.all() },
-                             improve: Self.improve(through: slot), referenceURL: { history.referenceURL($0) })
+                             improve: Self.improve(through: slot), referenceURL: { history.referenceURL($0) },
+                             select: Self.select(through: slot))
         studio.restoreStyle(settings.style)
         studio.onJobStart = { slot.begin() }
         account.onRemoved = { [weak self] in
@@ -343,6 +347,7 @@ public enum SettingsError: Error, Equatable, Sendable {
 
     private func rebuildRunner() {
         slot.runner = JobRunner(catalog: catalog, memory: memory, chosenTier: workingTierChoice, store: store,
-                                engine: engine, upscaler: upscaler, outputFolder: settings.outputFolder, history: history)
+                                engine: engine, upscaler: upscaler, segmenter: segmenter,
+                                outputFolder: settings.outputFolder, history: history)
     }
 }

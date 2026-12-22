@@ -71,7 +71,8 @@ final class UpscaleGPUTests: XCTestCase {
 
     private func runner(_ upscaler: UpscaleEngine, history: String = "history.json") -> JobRunner {
         JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: nil, store: ModelStore(root: root),
-                  engine: NoFluxEngine(), upscaler: upscaler, outputFolder: root.appendingPathComponent("out"),
+                  engine: NoFluxEngine(), upscaler: upscaler, segmenter: NoSegmentEngine(),
+                  outputFolder: root.appendingPathComponent("out"),
                   history: HistoryStore(file: root.appendingPathComponent(history)), faceDetector: { _ in false })
     }
 
@@ -182,6 +183,16 @@ final class UpscaleGPUTests: XCTestCase {
 // MARK: - Helpers
 
 /// FLUX must never run for Upscale.
+/// Upscale never clicks.
+private struct NoSegmentEngine: SegmentEngine {
+    func prepare(_ image: SegmentImage) async throws { XCTFail("the segmenter ran for an upscale") }
+    func segment(_ request: SegmentRequest) async throws -> RegionMask? {
+        XCTFail("the segmenter ran for an upscale")
+        return nil
+    }
+    func releaseMemory() async {}
+}
+
 private struct NoFluxEngine: ImageEngine {
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
         XCTFail("FLUX ran for an upscale")

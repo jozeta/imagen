@@ -40,7 +40,8 @@ final class JobRunnerUpscaleTests: XCTestCase {
                     faces: Bool = false) -> (JobRunner, HistoryStore) {
         let history = HistoryStore(file: fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: nil, store: fixture.store,
-                               engine: engine, upscaler: upscaler, outputFolder: fixture.output, history: history,
+                               engine: engine, upscaler: upscaler, segmenter: FakeSegmentEngine(),
+                               outputFolder: fixture.output, history: history,
                                faceDetector: { _ in faces })
         return (runner, history)
     }

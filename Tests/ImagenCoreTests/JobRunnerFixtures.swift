@@ -309,11 +309,12 @@ extension JobRunnerTests {
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(),
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
                     historyFile: URL? = nil, chosenTier: MemoryTier? = nil,
-                    faces: Bool = false) -> (TestRunner, HistoryStore) {
+                    faces: Bool = false, upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
+                    segmenter: FakeSegmentEngine = FakeSegmentEngine()) -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
-                               engine: engine, upscaler: FakeUpscaleEngine(), outputFolder: fixture.output, history: history,
-                               faceDetector: { _ in faces })
+                               engine: engine, upscaler: upscaler, segmenter: segmenter, outputFolder: fixture.output,
+                               history: history, faceDetector: { _ in faces })
         return (TestRunner(runner: runner), history)
     }
 

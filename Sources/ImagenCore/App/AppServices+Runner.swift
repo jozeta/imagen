@@ -41,6 +41,21 @@ extension AppServices {
     }
 }
 
+extension AppServices {
+    /// A click (or, with no point, a warm-up) on the current runner. Not counted as a job: it makes nothing, reads only
+    /// the segmenter's files, and takes a fraction of a second once the model is loaded.
+    static func select(through slot: RunnerSlot) -> StudioState.Select {
+        { image, key, point in
+            guard let runner = await slot.runner else { throw JobError.engine("No runner") }
+            guard let point else {
+                try await runner.prepareSelection(image: image, key: key)
+                return nil
+            }
+            return try await runner.select(image: image, key: key, at: point)
+        }
+    }
+}
+
 /// The runner the next job uses (jobs already running keep theirs), and how many jobs' tasks haven't returned.
 @MainActor @Observable final class RunnerSlot {
     @ObservationIgnored var runner: JobRunner?

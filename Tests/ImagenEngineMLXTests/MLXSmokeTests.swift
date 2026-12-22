@@ -192,7 +192,7 @@ final class MLXSmokeTests: XCTestCase {
         let outputFolder = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: true)
         return JobRunner(catalog: .bundled, memory: memory, chosenTier: tier, store: store, engine: engine,
-                         upscaler: CoreMLUpscaleEngine(),
+                         upscaler: CoreMLUpscaleEngine(), segmenter: NoSegmentEngine(),
                          outputFolder: outputFolder, history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
 

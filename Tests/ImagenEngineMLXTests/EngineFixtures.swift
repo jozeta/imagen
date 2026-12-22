@@ -329,3 +329,13 @@ enum TestImages {
         return Double(pixels[row * image.width + column])
     }
 }
+
+/// The FLUX GPU tests never click.
+struct NoSegmentEngine: SegmentEngine {
+    func prepare(_ image: SegmentImage) async throws { XCTFail("the segmenter ran in a FLUX test") }
+    func segment(_ request: SegmentRequest) async throws -> RegionMask? {
+        XCTFail("the segmenter ran in a FLUX test")
+        return nil
+    }
+    func releaseMemory() async {}
+}

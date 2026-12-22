@@ -31,7 +31,8 @@ final class StudioGPUTests: XCTestCase {
         let history = HistoryStore(file: folder.appendingPathComponent("history.json"))
         let runner = JobRunner(catalog: catalog, memory: SystemMemoryProbe(), chosenTier: tier, store: store,
                                engine: MLXImageEngine(catalog: catalog),
-                               upscaler: CoreMLUpscaleEngine(catalog: catalog), outputFolder: folder.appendingPathComponent("out"),
+                               upscaler: CoreMLUpscaleEngine(catalog: catalog), segmenter: NoSegmentEngine(),
+                               outputFolder: folder.appendingPathComponent("out"),
                                history: history)
         return (StudioState(runner: runner, history: history), history)
     }

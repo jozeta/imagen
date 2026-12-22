@@ -145,7 +145,7 @@ final class ExtendGPUTests: XCTestCase {
         let images = work.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
         return JobRunner(catalog: .bundled, memory: SystemMemoryProbe(), chosenTier: tier, store: ModelStore(root: modelsRoot),
-                         engine: MLXImageEngine(), upscaler: CoreMLUpscaleEngine(), outputFolder: images,
+                         engine: MLXImageEngine(), upscaler: CoreMLUpscaleEngine(), segmenter: NoSegmentEngine(), outputFolder: images,
                          history: HistoryStore(file: work.appendingPathComponent("history.json")))
     }
 }

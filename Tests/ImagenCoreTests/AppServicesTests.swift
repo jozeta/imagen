@@ -9,6 +9,7 @@ final class AppServicesTests: XCTestCase {
 
     func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
                       memory: UInt64? = nil, account: HuggingFaceAccount? = nil,
+                      segmenter: FakeSegmentEngine = FakeSegmentEngine(),
                       configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
         var settings = AppSettings(defaults: TestDefaults.make("imagen-services-tests", for: self).defaults)
         settings.outputFolder = fixture.output
@@ -18,7 +19,7 @@ final class AppServicesTests: XCTestCase {
         let account = account ?? HuggingFaceAccount(store: InMemoryTokenStore()) { _ in .unreachable }
         return AppServices(catalog: fixture.catalog, settings: settings, environment: environment,
                            memory: FakeProbe(physicalMemory: memory ?? 64 * gib, available: 60 * gib), engine: engine,
-                           upscaler: FakeUpscaleEngine(),
+                           upscaler: FakeUpscaleEngine(), segmenter: segmenter,
                            history: HistoryStore(file: fixture.historyFile), account: account) { store, token in
             ModelDownloader(store: store, session: StubProtocol.session(), token: token) { _ in Int64(1) << 40 }
         }
@@ -274,12 +275,6 @@ final class AppServicesTests: XCTestCase {
         XCTAssertEqual(services.installed.count, 3, "Settings still lists the real models")
     }
     #endif
-
-    func testTheStudioKnowsWhetherClickToSelectIsAvailable() throws {
-        let services = makeServices(try makeFixture())
-        XCTAssertEqual(services.studio.availability[.select], .unavailable(.notAvailableYet),
-                       "the fixture catalog has no segmenter")
-    }
 
     func testTheStudioStartsWithTheStoredStyleAndSavesNewOnes() throws {
         let fixture = try makeFixture()

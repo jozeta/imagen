@@ -27,6 +27,10 @@ public extension StudioState {
     typealias Improve = @Sendable (_ prompt: String, _ style: Style, _ references: [CGImage],
                                    _ onText: @escaping @Sendable (String) -> Bool) async throws -> String
 
+    /// Click-to-select (in the app: `JobRunner.select`, or `JobRunner.prepareSelection` for a nil point, which returns
+    /// nil): the opened image, its key (one per open), and the click in image pixels. Nil: nothing found there.
+    typealias Select = @Sendable (_ image: CGImage, _ key: UUID, _ point: CGPoint?) async throws -> RegionMask?
+
     /// One reference image: the loaded image and the file it came from.
     struct ReferenceImage: Identifiable, Sendable {
         public let id: UUID
@@ -55,6 +59,12 @@ public extension StudioState {
             try await runner.run(request, events: events)
         }, loadHistory: { await history.all() }, improve: { prompt, style, references, onText in
             try await runner.improve(prompt: prompt, style: style, references: references, onText: onText)
-        }, referenceURL: { history.referenceURL($0) })
+        }, referenceURL: { history.referenceURL($0) }, select: { image, key, point in
+            guard let point else {
+                try await runner.prepareSelection(image: image, key: key)
+                return nil
+            }
+            return try await runner.select(image: image, key: key, at: point)
+        })
     }
 }
