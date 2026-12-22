@@ -37,7 +37,7 @@ struct ImagenApp: App {
         _services = State(initialValue: AppServices(catalog: catalog, settings: AppSettings(), environment: environment,
                                                     memory: SystemMemoryProbe(), engine: MLXImageEngine(catalog: catalog),
                                                     upscaler: CoreMLUpscaleEngine(catalog: catalog),
-                                                    segmenter: PendingSegmentEngine(),
+                                                    segmenter: CoreMLSegmentEngine(),
                                                     history: HistoryStore(file: HistoryStore.defaultFile),
                                                     account: HuggingFaceAccount(store: Self.tokenStore(environment))))
     }
@@ -101,16 +101,6 @@ struct ImagenApp: App {
 
 /// "About imagen" in the app menu, in place of the standard panel: opens the About window.
 /// Stands in until the Core ML segmenter is in: every click finds the model missing.
-private struct PendingSegmentEngine: SegmentEngine {
-    struct Missing: EngineFailure {
-        var isModelMissing: Bool { true }
-    }
-
-    func prepare(_ image: SegmentImage) async throws { throw Missing() }
-    func segment(_ request: SegmentRequest) async throws -> RegionMask? { throw Missing() }
-    func releaseMemory() async {}
-}
-
 private struct AboutMenuItem: View {
     static let windowID = "about"
     @Environment(\.openWindow) private var openWindow

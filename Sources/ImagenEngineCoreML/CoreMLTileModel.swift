@@ -2,12 +2,14 @@ import CoreML
 import Foundation
 import ImagenCore
 
-/// Why the Core ML upscaler couldn't run.
+/// Why a Core ML model (the upscaler or the segmenter) couldn't run.
 public enum CoreMLEngineError: EngineFailure, Equatable {
-    /// The upscaler's files aren't installed under their verified stamps.
+    /// The model's files aren't installed under their verified stamps.
     case modelMissing(variantID: String)
     /// The model's inputs or outputs aren't the ones this engine feeds and reads.
     case unexpectedModel(String)
+    /// The segmenter's input image couldn't be drawn.
+    case encoderInput
 
     public var isModelMissing: Bool {
         if case .modelMissing = self { return true }
