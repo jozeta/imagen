@@ -2,9 +2,23 @@ extension StudioState {
     /// Shown when "Use again" brings back an Adult-style image while Adult content is off.
     public static let adultStylesOffNote = "Uncensored styles are off in Settings."
 
-    /// Why the reference strip, Improve and the edits are greyed out: an Adult style is chosen. Nil otherwise.
+    /// Why the reference strip, Improve and the edits are greyed out: an Adult style is chosen. Nil otherwise, and for
+    /// Replace on a stamped image (`editAllowsUncensored`).
     public var adultBlockReason: String? {
-        style.isAdult ? "Uncensored styles make images from text only." : nil
+        guard style.isAdult else { return nil }
+        guard mode == .edit, editTakesStyle else { return "Uncensored styles make images from text only." }
+        if editTask == .instruct { return "Uncensored styles can't edit by instruction." }
+        return editAllowsUncensored ? nil : "Uncensored styles can change only images imagen made on this Mac."
+    }
+
+    /// Replace may take an Adult style: Adult content is on and the opened file carries a stamp (the job proves it).
+    var editAllowsUncensored: Bool {
+        adultContent && mode == .edit && [.create, .replace].contains(editTask) && !(sourceStamp ?? "").isEmpty
+    }
+
+    /// The edit toolbar's Style menu: the Uncensored section only where `editAllowsUncensored`.
+    public var editStyleGroups: [StyleGroup] {
+        StyleGroup.menuGroups(adultContent: editAllowsUncensored)
     }
 
     /// Puts back the style of an earlier launch, without reporting it. An Adult style while Adult content is off is the

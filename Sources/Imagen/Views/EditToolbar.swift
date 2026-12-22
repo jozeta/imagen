@@ -83,7 +83,7 @@ struct EditToolbar: View {
                 }
                 // Remove uses its own fill; Extend takes its look from the opened image.
                 if ![.remove, .extend, .upscale].contains(state.editTask) {
-                    StyleMenu(state: state, groups: StyleGroup.editGroups)
+                    StyleMenu(state: state, groups: state.editStyleGroups)
                         .disabled(!available)
                 }
                 Button(actionTitle) { state.edit() }

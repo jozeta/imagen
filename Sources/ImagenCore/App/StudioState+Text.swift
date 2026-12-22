@@ -333,6 +333,7 @@ public extension StudioState {
     /// picture (`ProfilePreset.replaceLook`), and changes to a person need Edit by
     /// instruction (Replace paints only the brushed area, so "he is holding …" draws a new person there).
     public static func replaceNote(style: Style) -> String {
+        if style.isAdult { return "Remade from the brushed part of this image, which imagen made; the rest stays as it is." }
         let look: String
         switch style.family {
         case .photo: look = "Made as a photograph. For a drawing or cartoon, choose a style outside Photo."

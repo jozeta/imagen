@@ -5,6 +5,7 @@ public extension StudioState {
     /// The feature the window is set to: Generate Image, or the chosen edit.
     var currentFeature: AppFeature {
         if mode == .create { return style.isAdult ? .adult : .generate }
+        if style.isAdult, editAllowsUncensored { return .adult }
         return AppFeature(task: editTask == .create ? .replace : editTask)
     }
 
@@ -18,10 +19,10 @@ public extension StudioState {
     /// Upscale, there is text; Extend needs a layout and Upscale a factor the image allows. A missing mask is reported
     /// by `edit()` instead, so the user learns what to do.
     var canEdit: Bool {
-        // Replace and Instruct never take an Adult style (the edit toolbar's style list leaves it out); the other edits
+        // Replace and Instruct take no Adult style but Replace on a stamped image (`adultBlockReason`); the other edits
         // ignore it (`editStyle`).
-        guard mode == .edit, !(style.isAdult && editTakesStyle), !isRunning, !isImproving, !isOpening, !isSelecting, source != nil,
-              isAvailable(currentFeature) else {
+        guard mode == .edit, !(editTakesStyle && adultBlockReason != nil), !isRunning, !isImproving, !isOpening,
+              !isSelecting, source != nil, isAvailable(currentFeature) else {
             return false
         }
         switch editTask {
@@ -35,8 +36,8 @@ public extension StudioState {
     /// The chosen edit uses the style (Replace and Instruct); Remove, Extend and Upscale take their look from the photo.
     var editTakesStyle: Bool { [.create, .replace, .instruct].contains(editTask) }
 
-    /// The style an edit job gets: an Adult style, which edits never take, is the default style.
-    var editStyle: Style { style.isAdult ? .defaultStyle : style }
+    /// The style an edit job gets: an Adult style only for Replace on a stamped image, else the default style.
+    var editStyle: Style { style.isAdult && !editAllowsUncensored ? .defaultStyle : style }
 
     /// Model files are being hashed ("Checking models…").
     var isCheckingModels: Bool {
