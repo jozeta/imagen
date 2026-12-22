@@ -10,6 +10,11 @@ All notable changes to imagen are listed here, newest first.
   Click to select; clicks are as fast once loaded, and the first use takes longer.
 - **Sharper Uncensored images on 64 GB Macs:** Z-Image Turbo (bf16) runs the same download at full precision; the
   4-bit model is now called Z-Image Turbo (4-bit). Removing either removes both, and the question says so; while another model uses the same files, the row says which instead of offering Remove.
+- **Replace on imagen's own Uncensored images:** every Uncensored image is stamped (a code from its pixels and a key in
+  this Mac's Keychain), and so are edits of it. Replace can use an Uncensored style on a stamped image, run on Z-Image,
+  and a stamped image is exempt from the face rule (its faces are made up). Any edit of a stamped image, or a Generate
+  Image with one as a reference, refuses every word for a child or an age under 18, and images made from it keep that
+  rule.
 - **Two more Uncensored models (64 GB):** Beyond Reality (Z-Image), a photo-realism fine-tune used for Uncensored photo,
   and Z-Image Base, slower, with a built-in negative prompt against common flaws. Each adds a 12.3 GB download to
   Turbo's.

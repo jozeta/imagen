@@ -38,11 +38,27 @@ final class ZImageGPUTests: XCTestCase {
         return variant
     }
 
-    private func request(_ variant: ModelVariant, side: Int) -> EngineRequest {
-        EngineRequest(variant: variant, modelDirectory: modelsRoot, input: .text,
-                      prompt: "a lighthouse on a rocky coast at dusk, detailed, photograph", width: side, height: side,
-                      steps: variant.defaultSteps, seed: 42)
+    /// Text to image, or with `IMAGEN_IMG2IMG_SOURCE` (a picture file) Uncensored Replace's image to image on that
+    /// picture stretched to side × side (the kind printed is then "replace").
+    private func request(_ variant: ModelVariant, side: Int) throws -> EngineRequest {
+        var input = EngineInput.text
+        var prompt = "a lighthouse on a rocky coast at dusk, detailed, photograph"
+        if let path = environment["IMAGEN_IMG2IMG_SOURCE"] {
+            let source = try ImageLoader.load(URL(fileURLWithPath: path))
+            let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+                                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.interpolationQuality = .high
+            context.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
+            let crop = try XCTUnwrap(context.makeImage())
+            input = .inpaint(image: crop, mask: crop)
+            prompt = "a red and white striped lighthouse on a rocky coast at dusk, detailed, photograph"
+        }
+        return EngineRequest(variant: variant, modelDirectory: modelsRoot, input: input, prompt: prompt, width: side,
+                             height: side, steps: variant.defaultSteps, seed: 42)
     }
+
+    private var kind: String { environment["IMAGEN_IMG2IMG_SOURCE"] == nil ? "create" : "replace" }
 
     /// Prints `SIDE <side>` for every peak the catalog lists (the script's work list).
     func testListSides() async throws {
@@ -54,13 +70,13 @@ final class ZImageGPUTests: XCTestCase {
     func testMakesAnImage() async throws {
         let variant = try await installedVariant()
         let engine = ZImageEngine()
-        let image = try await engine.run(request(variant, side: 768)) { _ in }
+        let image = try await engine.run(try request(variant, side: 768)) { _ in }
         await engine.releaseMemory()
         XCTAssertEqual([image.width, image.height], [768, 768])
         if let output = environment["IMAGEN_CHECK_OUTPUT"] {
             let url = URL(fileURLWithPath: output, isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-            try ImageExporter.writePNG(image, to: url.appendingPathComponent("zimage-768.png"))
+            try ImageExporter.writePNG(image, to: url.appendingPathComponent("zimage-\(kind)-768.png"))
         }
     }
 
@@ -68,17 +84,17 @@ final class ZImageGPUTests: XCTestCase {
         let variant = try await installedVariant()
         let side = try XCTUnwrap(environment["IMAGEN_PEAK_SIDE"].flatMap(Int.init), "set IMAGEN_PEAK_SIDE")
         let watchdog = Watchdog(limitBytes: limitBytes, timeout: environment["IMAGEN_PEAK_TIMEOUT"].flatMap(Double.init) ?? 600,
-                                cell: "\(variant.id) create \(side)")
+                                cell: "\(variant.id) \(kind) \(side)")
         watchdog.start()
         let engine = ZImageEngine()
         let started = Date()
-        let image = try await engine.run(request(variant, side: side)) { _ in }
+        let image = try await engine.run(try request(variant, side: side)) { _ in }
         XCTAssertEqual(image.width, side)
         let seconds = Date().timeIntervalSince(started)
         await engine.releaseMemory()
         watchdog.stop()
-        print(String(format: "PEAK {\"kind\": \"create\", \"side\": %d, \"bytes\": %lld} variant %@, %.1f s, %.2f GB",
-                     side, Footprint.peak, variant.id, seconds, Double(Footprint.peak) / 1e9))
+        print(String(format: "PEAK {\"kind\": \"%@\", \"side\": %d, \"bytes\": %lld} variant %@, %.1f s, %.2f GB",
+                     kind, side, Footprint.peak, variant.id, seconds, Double(Footprint.peak) / 1e9))
     }
 
     private var limitBytes: Int64 {

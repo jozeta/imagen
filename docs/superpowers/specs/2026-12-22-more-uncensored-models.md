@@ -8,7 +8,6 @@ good, better, best". The ranking (`ModelQuality`) is built; this note covers the
 | Model | Files | Steps / guidance | Quality | Notes |
 |---|---|---|---|---|
 | Z-Image Turbo (4-bit) | today's download | 8 / 0 | Good | renamed from "Z-Image Turbo" |
-| Z-Image Turbo (8-bit) | same files | 8 / 0 | Better | the transformer quantized to 8 bits at load |
 | Z-Image Turbo (bf16) | same files | 8 / 0 | Best | the transformer kept at bf16 |
 | BEYOND REALITY (8-bit) | Turbo's + its own 12.3 GB transformer | 8 / 0 | Best | photo look: used for Uncensored photo only |
 | Z-Image Base (8-bit) | Turbo's + Base's 12.3 GB transformer and scheduler | 28 / 4 | Better | a fixed negative prompt; about 7× slower than Turbo |
@@ -39,3 +38,4 @@ good, better, best". The ranking (`ModelQuality`) is built; this note covers the
   its draw is the negative prompt and variety, at about 7× Turbo's time.
 - The realism model ranked Best and photo-only. Whether it makes adult images as well as Turbo is not verified yet.
 - Content limits unchanged: every Uncensored model is text-only and runs the same prompt checks.
+- Turbo at 8-bit was measured and dropped: slower than bf16 at about the same memory (52.9 GB at 1024).

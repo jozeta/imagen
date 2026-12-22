@@ -279,12 +279,12 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   "Use again" Uncensored style with it off is `Style.defaultStyle` ("Uncensored styles are off in Settings."). With an Uncensored
   style: `currentFeature` is `AppFeature.adult` ("Uncensored content"), Generate sends no references (kept, greyed),
   references are greyed with `adultBlockReason`, Improve runs on FLUX's encoder (planned as the default style,
-  Uncensored instructions in `PromptImprovement`, no references), Replace and Instruct are greyed, and Remove/Extend/Upscale
+  Uncensored instructions in `PromptImprovement`, no references), Instruct is greyed, Replace only on a stamped image (Provenance below), and Remove/Extend/Upscale
   ignore it (`editStyle` = the default style). Uncensored extras (`StudioState+AdultExtras`, `AppServices+AdultExtras`):
   `SavedCharacter` (name ≤ 40, description ≤ 500, ≤ 50 in `AppSettings.characters`, checked by the limits with
   `sexualContext` when made and when read back; no seed), `PromptDetails` (no age/body/school words, a test checks),
-  `blurAdultThumbnails` (on; `revealed` is the session's), More like this (Use again + Create, no references). `JobRunner+Limits.checkInputs` refuses an Uncensored style with any image
-  input or task but Create (`JobError.adultTextOnly`). Catalog: one variant `zimage-turbo` (`engine: zimage`,
+  `blurAdultThumbnails` (on; `revealed` is the session's), More like this (Use again + Create, no references). `JobRunner+Limits.checkInputs` refuses an Uncensored style with references
+  or a task but Create and Replace (`JobError.adultTextOnly`), and Replace on an unproven image (`adultNeedsImagenImage`). Catalog: one variant `zimage-turbo` (`engine: zimage`,
   `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`; `zimage-turbo-bf16` on
   the same component leaves it at bf16 (`ZImageFolders.transformerBits`), measured with `IMAGEN_ZIMAGE_VARIANT`,
   recommended from 64 GB; 8-bit measured slower than bf16 at the same memory and was left out; twins on the same
@@ -297,6 +297,17 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `ModelSelector.byQuality` tries those meant for the tier or less best first, then larger ones smallest first; such a
   model is "Recommended" only when it is the one picked with nothing installed (SAM 2.1 Large). The FLUX ladder keeps
   its own order.
+- Provenance (feature 10, `docs/superpowers/specs/2026-12-22-uncensored-edits-design.md`, "As built"): `Provenance/`
+  (`ProvenanceStamp`: HMAC-SHA256 over the RGBA8 sRGB pixels with this Mac's key, metadata `provenance`; `claimKey`
+  `provenance-claim` marks a derived image that proves nothing; `KeychainProvenanceKeyStore`, same keychain path as the
+  token, the app's runner only, `InMemoryProvenanceKeyStore` for screenshot runs; tests never touch the Keychain: a
+  runner without a store proves nothing). `JobRunner+Provenance`: `proven` sets `sourceIsProven` on the job's own copy;
+  Uncensored output and edits of a proven image are stamped; `JobRequest.claimsProvenance` (a stamp claim on the source,
+  a stamped reference, proven) makes the job sexual context and puts the mark on its output when it isn't stamped; only
+  the face exemption (`checkLimits` skips the opened image's faces) needs the proof. Uncensored Replace: proven source
+  only (`adultNeedsImagenImage`), `workKind` `.create` (measured: replace peaks in the catalog), Z-Image image to image
+  at `ZImageHost.replaceStrength` 0.8; the studio offers it with `editAllowsUncensored` (Uncensored content on, a real
+  stamp on the file, Replace).
 - More Uncensored models (`docs/superpowers/specs/2026-12-22-more-uncensored-models.md`): `zimage-base` (Tongyi-MAI
   Z-Image, q8, 28 steps, catalog `guidance` 4 → CFG with `ZImageHost.negativePrompt`, its own scheduler, shift 6) and
   `zimage-beyond-reality` (q8, 8 steps, `photoOnly`: Uncensored photo only). Each lists Turbo's component first (the
@@ -321,7 +332,7 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
 - Content limits (owner rule, always on, `Safety/ContentLimits.swift`, ages in `ContentLimits+Age.swift` with word tables in `+AgeWords` the prompt's word tokens in `+Tokens` and Improve's streaming hold-back in `+Streaming`, tested
   word lists in English and basic Swedish, German, French, Spanish):
   an Uncensored style counts as sexual context by itself (any minor term, age under 18 or hidden character is refused
-  without a sexual word); sexual or nude prompts are refused when a reference, or the image opened for an edit, shows a face
+  without a sexual word); sexual or nude prompts are refused when a reference, or the image opened for an edit (unless proven imagen's), shows a face
   (`Imaging/FaceDetector`, Apple Vision, on-device; only run when the text would be refused with a face); minors with
   sexual or nude words are always refused (minors terms, or an age 0–17 in digits or spelled out, `mentionsMinorAge`;
   English bare "girl"/"boy" stay off on purpose; fails closed: only valid number compounds make an adult age, and a

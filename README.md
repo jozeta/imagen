@@ -473,7 +473,8 @@ will use it only for fictional adults. While it is on, the Style menu has an **U
 painting, Uncensored illustration) that runs on Z-Image Turbo (download it from the banner or Settings → Models). Uncensored styles make images
 from your description only: reference images stay listed but greyed out and aren't sent, ✨ Improve prompt rewrites with FLUX's text model
 (which may tone a description down; the content limits check its answer),
-and Replace and Edit by instruction need another style (Remove, Extend and Upscale ignore the style). The content
+and Edit by instruction needs another style (Remove, Extend and Upscale ignore the style); Replace takes an Uncensored
+style only on an image imagen made (see below). The content
 limits stay on and are stricter with an Uncensored style: any word for a child or an age under 18 is refused, even with no
 sexual word. The finished image is not checked. Turning it off hides the section and the model again; adult images
 already made stay in your history, and **Use again** on one brings back its description with Photo · Standard.
@@ -488,6 +489,24 @@ With an Uncensored style chosen, the **Characters and details** button beside th
 Right-click a history image made by Generate Image without reference images and choose **More like this** to make a
 new image from the same description and style with a new seed. Uncensored thumbnails in the history are blurred until you
 click one (Settings → General → Blur Uncensored thumbnails).
+
+### Changing an image imagen made
+
+Every Uncensored image imagen saves carries a **stamp** in its PNG: a code computed from its pixels with a key that
+imagen makes on first use and keeps in this Mac's Keychain. Edits of a stamped image are stamped too. A copy keeps the
+stamp; a screenshot, a re-saved copy or any change to the pixels loses it.
+
+- **Replace with an Uncensored style:** open a stamped image, choose Replace, brush over a part and pick an Uncensored
+  style (the Style menu offers them only for such an image). Z-Image remakes the brushed part from your description,
+  keeping the light and framing, and the rest stays as it is.
+- **Faces:** a sexual or nude edit of a photo that shows a face is refused, because the person may be real. A stamped
+  image is exempt: imagen proves it made that image from text, so its faces are made up. Only this Mac's imagen can
+  prove it; an image from another Mac is treated like any photo.
+- **Stricter limits follow the image:** an edit of an image that carries a stamp, or uses one as a reference, is judged
+  as an Uncensored request: any word for a child or an age under 18 is refused. An image made from such an image
+  carries a mark that keeps this rule, even when nothing proves where it came from.
+
+The stamp guards against mistakes, not against the Mac's owner: the key is theirs.
 
 ## Licence of the images
 

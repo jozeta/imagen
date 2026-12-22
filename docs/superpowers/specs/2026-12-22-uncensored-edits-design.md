@@ -32,3 +32,20 @@ unless imagen itself made that image from text, which the app can prove. Minors 
 - Strength 0.8 for Replace on Z-Image (keeps the crop's light and framing, still changes the masked content).
 - A key someone pulls out of their own Keychain could stamp other photos: this is a guard against mistakes and casual
   misuse, not against the Mac's owner; the minors rule doesn't depend on it.
+
+## As built (2026-12-22)
+
+- The stamp is the PNG metadata pair `provenance=<hex>` among imagen's escaped `key=value` lines (the PNG Title, as
+  `ImageExporter` writes every pair; ImageIO keeps no free-form text chunks), read back by `ImageExporter.metadata(at:)`.
+  The HMAC covers a domain string, the width and height, and the pixels drawn as 8-bit RGBA in sRGB.
+- `JobRequest.sourceStamp` carries the opened file's claim; `JobRunner.proven` sets `sourceIsProven` on the job's own copy
+  (a request can't arrive proven). A runner without a key store (every unit test, unless given one) proves nothing.
+- Hardening from the security reviews: any claim makes the job sexual context (no minor term at all), proven or not:
+  a stamp on the opened image, a stamped reference (`referencesClaimStamp`, kept by the history as `referencesStamped`
+  for "Use again"), or a `provenance-claim` mark. The mark goes on every image made from a claimed input that isn't
+  itself stamped, and on an Uncensored image saved without a key, so one harmless step never washes a claim off. Only
+  the face exemption needs the proof.
+- Replace with an Uncensored style: offered in the studio only with Uncensored content on and a real stamp on the file
+  (`editAllowsUncensored`); the job refuses an unproven image (`JobError.adultNeedsImagenImage`). Planned as Z-Image
+  `create` work; Z-Image runs the crop through `generateImg2Img` at `ZImageHost.replaceStrength` (0.8), the Adult look
+  first in the prompt, and the job blends it back like any Replace. Instruct stays FLUX and greyed.
