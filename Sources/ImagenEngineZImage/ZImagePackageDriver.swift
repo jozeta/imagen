@@ -38,22 +38,22 @@ final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImage
     func generate(_ generation: ZImageGeneration, onStep: @escaping @Sendable (Int, Int) -> Void) async throws -> CGImage {
         guard let generator else { throw ZImageEngineError.modelsMissing(variantID: "zimage") }
         // The core stops between steps when the Task is cancelled and skips the decode (empty pixels).
-        let output: (pixels: [UInt8], width: Int, height: Int)
+        let pixels: [UInt8]
         if let source = generation.source {
             guard let input = Self.tensor(source) else { throw ZImageEngineError.badPixels }
-            output = generator.generateImg2Img(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
+            pixels = generator.generateImg2Img(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
                                                image: input, width: generation.width, height: generation.height,
                                                steps: generation.steps, guidanceScale: generation.guidance,
                                                strength: generation.strength, seed: generation.seed,
-                                               onStep: { onStep($0, $1) })
+                                               onStep: { onStep($0, $1) }).pixels
         } else {
-            output = generator.generate(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
+            pixels = generator.generate(prompt: generation.prompt, negativePrompt: generation.negativePrompt,
                                         width: generation.width, height: generation.height, steps: generation.steps,
                                         guidanceScale: generation.guidance, seed: generation.seed,
-                                        onStep: { onStep($0, $1) })
+                                        onStep: { onStep($0, $1) }).pixels
         }
         try Task.checkCancellation()
-        guard let image = Self.image(rgb: output.pixels, width: output.width, height: output.height) else {
+        guard let image = Self.image(rgb: pixels, width: generation.width, height: generation.height) else {
             throw ZImageEngineError.badPixels
         }
         return image
