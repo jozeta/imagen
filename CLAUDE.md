@@ -142,9 +142,11 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   every model file is installed before the package is touched; cancel sets a flag, the step callback unloads on
   the generation's own path, and the host awaits a full unload before the next job;
   the host refuses a variant whose model folders hold anything but the catalog's files and imagen's own markers
-  (`.imagen-complete`/`.imagen-failed`) and `.partial` files (`PipelineHost.unexpectedEntry`, `MLXEngineError.unexpectedFile`: the package picks files by what a
+  (`.imagen-complete`/`.imagen-failed`), `.partial` files and macOS's own (`.DS_Store`, `._*`, as plain files);
+  listed files must be regular files and listed folders real folders, never links (`PipelineHost.unexpectedEntry`, `MLXEngineError.unexpectedFile`: the package picks files by what a
   folder holds: every `flux-2-klein*` weights file, a `model.safetensors` first, a `mlx-prequantized/` export, a `vae/`
-  subfolder); `PackagePipeline` is the only file that
+  subfolder). The downloader never removes old files, so a catalog change that renames or drops a FLUX component's
+  file must also give that component a new `installPath` (else installed copies are refused for the leftover); `PackagePipeline` is the only file that
   calls the package
 - `Tests/ImagenCoreTests/`, `Tests/ImagenEngineMLXTests/` (engine logic with a fake pipeline, plus the
   opt-in GPU tests in `MLXSmokeTests`, `StudioGPUTests`, `ReferenceImproveGPUTests` and `ExtendGPUTests`),

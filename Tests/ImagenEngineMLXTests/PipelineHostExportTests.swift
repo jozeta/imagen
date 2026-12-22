@@ -62,6 +62,47 @@ final class PipelineHostExportTests: XCTestCase {
         }
     }
 
+    /// Files macOS writes itself (Finder's `.DS_Store`, AppleDouble `._*` on other disks) don't block a model.
+    func testFilesMacOSWritesAreAllowed() async throws {
+        let models = try EngineTestModels(self)
+        try plant(".DS_Store", .file, in: models, role: .transformer)
+        try plant("._weights.bin", .file, in: models, role: .textEncoder)
+        let factory = FakeFactory()
+        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
+        _ = try await host.run(models.request(.text), progress: { _ in })
+        XCTAssertEqual(factory.made.count, 1)
+    }
+
+    /// ... but only as plain files: a `._` folder or link counts.
+    func testAMacOSNameThatIsntAFileIsRefused() async throws {
+        for (name, kind) in [("._x", Kind.folder), (".DS_Store", .link)] {
+            let models = try EngineTestModels(self)
+            try plant(name, kind, in: models, role: .transformer)
+            await assertRefused(models, entry: name, name)
+        }
+    }
+
+    /// A listed file that is a link (to a checked copy elsewhere, or not) counts: the package would follow it.
+    func testAListedFileThatIsALinkIsRefused() async throws {
+        let models = try EngineTestModels(self)
+        let component = try XCTUnwrap(models.catalog.components(of: models.variant).first { $0.role == .transformer })
+        let folder = models.store.directory(for: component)
+        let elsewhere = folder.deletingLastPathComponent().appendingPathComponent("elsewhere.bin")
+        try FileManager.default.moveItem(at: folder.appendingPathComponent("weights.bin"), to: elsewhere)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("weights.bin"),
+                                                   withDestinationURL: elsewhere)
+        let factory = FakeFactory()
+        let host = PipelineHost(catalog: models.catalog, factory: { try factory.make($0) })
+        do {
+            _ = try await host.run(models.request(.text), progress: { _ in })
+            XCTFail("expected a refusal")
+        } catch let error as MLXEngineError {
+            XCTAssertTrue([.unexpectedFile(variantID: models.variant.id, name: "weights.bin"),
+                           .modelsMissing(variantID: models.variant.id)].contains(error), "\(error)")
+        }
+        XCTAssertEqual(factory.made, [])
+    }
+
     /// Anything nested inside an unlisted folder is reported by the folder.
     func testANestedUnlistedFileIsReportedByItsFolder() async throws {
         let models = try EngineTestModels(self)
