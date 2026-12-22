@@ -21,6 +21,7 @@ extension StudioState {
     public func setAdultContent(_ isOn: Bool) {
         adultContent = isOn
         style = allowed(style)
+        if !isOn, isRunning, jobIsAdult { cancel() }
     }
 
     /// The style, or the default style when it is an Adult style and Adult content is off.

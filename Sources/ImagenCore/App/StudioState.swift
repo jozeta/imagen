@@ -141,6 +141,8 @@ import os
     private var job: Task<Void, Never>?
     /// Identifies the current job, so a cancelled job's late events and result are ignored.
     private var jobID: UUID?
+    /// The running job has an Adult style: turning Adult content off stops it.
+    var jobIsAdult = false
     /// Identifies the latest open, so an older, slower open can't replace a newer image.
     private var openID: UUID?
     /// A file asked to open while a job ran (from Finder or the command line); the newest opens when the job ends.
@@ -294,6 +296,7 @@ import os
         let (stream, events) = AsyncStream.makeStream(of: JobEvent.self)
         let run = run
         let id = beginJob(.generating(0))
+        jobIsAdult = request.style.isAdult
         job = Task {
             // One consumer keeps the events in order; it is drained before the result is applied.
             let consumer = Task { for await event in stream { self.apply(event, of: id) } }

@@ -112,6 +112,26 @@ final class StudioStateAdultTests: XCTestCase {
         try await waitFor { !state.isRunning }
     }
 
+    /// Turning Adult content off stops a running Adult image; another job runs on.
+    func testTurningOffStopsARunningAdultJob() async throws {
+        let fake = FakeJob()
+        let state = adultState(fake)
+        state.prompt = "a woman on a beach"
+        state.generate()
+        try await waitFor { fake.started }
+        state.setAdultContent(false)
+        XCTAssertFalse(state.isRunning)
+
+        state.setAdultContent(true)
+        state.style = .standard
+        state.generate()
+        try await waitFor { fake.count == 2 && fake.started }
+        state.setAdultContent(false)
+        XCTAssertTrue(state.isRunning, "a FLUX job is left alone")
+        fake.succeed(output)
+        try await waitFor { !state.isRunning }
+    }
+
     func testUseAgainOfAnAdultItemWhenOffUsesTheDefaultStyleAndSaysSo() {
         let state = StudioState(run: FakeJob().runner)
         state.useAgain(adultItem())

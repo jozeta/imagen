@@ -55,6 +55,14 @@ extension AppServicesTests {
         XCTAssertTrue(services.downloadFailures.isEmpty)
     }
 
+    func testZImageDoesNotDownloadWhileTheSwitchIsOff() throws {
+        let (fixture, adult) = try adultFixture()
+        StubProtocol.reset { _ in .stall(status: 200, data: Data()) }
+        let services = makeServices(fixture)
+        try services.download(adult)
+        XCTAssertNil(services.downloads[adult.id])
+    }
+
     func testTurningOffKeepsAFluxModel() async throws {
         let (fixture, _) = try adultFixture()
         let engine = FakeEngine(held: "flux2-klein-4b-bf16", heldRoot: fixture.store.root)

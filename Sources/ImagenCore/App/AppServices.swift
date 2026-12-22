@@ -228,6 +228,8 @@ public enum SettingsError: Error, Equatable, Sendable {
         }
         let gated = variant.needsAccount == true
         guard !gated || !account.isSignedOut else { throw SettingsError.needsAccount }
+        // Z-Image only while Adult content is on (its row is hidden otherwise).
+        guard !variant.isAdult || settings.adultContent else { return }
         guard downloads[variant.id] == nil, !store.isInstalled(variant, in: catalog) else { return }
         let token = UUID()
         downloads[variant.id] = 0
