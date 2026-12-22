@@ -32,6 +32,7 @@ public extension StudioState {
         // Each text is the whole answer so far, so only the newest matters.
         let (stream, texts) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingNewest(1))
         improveTask = Task {
+            await self.cancelledWarmUp?.value // SAM may still be allocating: the encoder never runs beside it
             let consumer = Task { for await text in stream { self.showStreamed(text, of: id) } }
             let result: Result<String, Error>
             do {

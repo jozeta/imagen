@@ -17,6 +17,9 @@ final class FakeSelect {
     var fallback: RegionMask?
     var holdsClicks = false
     var holdsWarmUps = false
+    /// Warm-ups wait for `releaseWarmUps` even when cancelled, like a Core ML compile or encode in progress.
+    var warmUpsIgnoreCancel = false
+    private var heldWarmUps: [CheckedContinuation<Void, Never>] = []
     private(set) var cancelledWarmUps = 0
     private var held: [CheckedContinuation<Void, Never>] = []
 
@@ -30,6 +33,7 @@ final class FakeSelect {
     private func run(_ key: UUID, _ point: CGPoint?) async throws -> RegionMask? {
         calls.append(Call(key: key, point: point))
         guard point != nil else {
+            if warmUpsIgnoreCancel { await withCheckedContinuation { heldWarmUps.append($0) } }
             if holdsWarmUps {
                 do {
                     try await Task.sleep(for: .seconds(30))
@@ -47,6 +51,11 @@ final class FakeSelect {
     func release() {
         held.forEach { $0.resume() }
         held = []
+    }
+
+    func releaseWarmUps() {
+        heldWarmUps.forEach { $0.resume() }
+        heldWarmUps = []
     }
 }
 
