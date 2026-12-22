@@ -83,6 +83,14 @@ public enum ModelEngine: String, Codable, Sendable {
     }
 }
 
+/// Which FLUX.2 model a variant runs: it decides the package's model and its Qwen3 text encoder size.
+public enum ModelFamily: String, Codable, Sendable {
+    /// FLUX.2 Klein 4B with Qwen3-4B (Apache-2.0).
+    case klein4B
+    /// FLUX.2 Klein 9B with Qwen3-8B (FLUX Non-Commercial, gated).
+    case klein9B
+}
+
 public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var displayName: String
@@ -93,13 +101,30 @@ public struct ModelVariant: Codable, Equatable, Identifiable, Sendable {
     public var peaks: [PeakMemory]
     public var defaultSteps: Int
     public var tasks: Set<ImageTask>
-    /// The model's files download only for a signed-in Hugging Face account (a gated repo). Absent means no. No model
-    /// needs one yet: accounts aren't supported, so Settings shows such a model as "Needs a Hugging Face account".
+    /// The model's files download only for a signed-in Hugging Face account that accepted the model's terms (a gated
+    /// repo). Absent means no.
     public var needsAccount: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
     /// The code that runs it; absent in the catalog means FLUX (`ModelVariant.init(from:)`).
     public var engine: ModelEngine = .flux2
     /// A credit line for About ("© 2021 Xintao Wang"), when the licence asks for one.
     public var copyright: String? = nil // swiftlint:disable:this implicit_optional_initialization
+    /// The catalog's `family`; absent means Klein 4B. Read `family`.
+    public var declaredFamily: ModelFamily? = nil // swiftlint:disable:this implicit_optional_initialization
+    /// The catalog's `provisionalPeaks`: the peaks are estimates, not yet measured on a Mac. Read `hasProvisionalPeaks`.
+    public var provisionalPeaks: Bool? = nil // swiftlint:disable:this implicit_optional_initialization
+
+    enum CodingKeys: String, CodingKey {
+        case id, displayName, quantization, licence, licenceURL, componentIDs, peaks, defaultSteps, tasks, needsAccount
+        case engine, copyright
+        case declaredFamily = "family"
+        case provisionalPeaks
+    }
+
+    /// The FLUX.2 model this variant runs (FLUX variants only).
+    public var family: ModelFamily { declaredFamily ?? .klein4B }
+
+    /// Its peaks are a conservative estimate (Settings → Models says "Memory estimated"), to be replaced by measured ones.
+    public var hasProvisionalPeaks: Bool { provisionalPeaks ?? false }
 
     /// The measured peak, or nil when this size was never measured (the memory guard treats that as "doesn't fit").
     public func peak(kind: WorkKind, side: Int) -> Int64? {
@@ -130,6 +155,8 @@ extension ModelVariant {
         needsAccount = try values.decodeIfPresent(Bool.self, forKey: .needsAccount)
         engine = try values.decodeIfPresent(ModelEngine.self, forKey: .engine) ?? .flux2
         copyright = try values.decodeIfPresent(String.self, forKey: .copyright)
+        declaredFamily = try values.decodeIfPresent(ModelFamily.self, forKey: .declaredFamily)
+        provisionalPeaks = try values.decodeIfPresent(Bool.self, forKey: .provisionalPeaks)
     }
 }
 

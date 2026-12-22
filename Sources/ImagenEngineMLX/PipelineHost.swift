@@ -92,6 +92,16 @@ actor PipelineHost {
         return PromptImprovement.cleaned(raw)
     }
 
+    /// The variant whose pipeline is loaded, its models folder and the memory it holds; nil when none is. Waits for the
+    /// run in progress (and a cancelled run's unload) to finish first, as `releaseMemory` does.
+    func heldModel() async -> HeldModel? {
+        await acquire()
+        defer { release() }
+        return loaded.map {
+            HeldModel(variantID: $0.setup.variantID, modelsRoot: $0.setup.modelsRoot, bytes: $0.pipeline.residentBytes)
+        }
+    }
+
     /// Unloads the loaded pipeline, if any, once the run in progress (and a cancelled run's unload) has finished.
     func releaseMemory() async {
         await acquire()
@@ -148,7 +158,7 @@ actor PipelineHost {
         guard let encoder = catalog.components(of: variant).first(where: { $0.role == .textEncoder }) else {
             throw MLXEngineError.noTextEncoder(variantID: variant.id)
         }
-        return PipelineSetup(variantID: variant.id, quantization: variant.quantization,
+        return PipelineSetup(variantID: variant.id, family: variant.family, quantization: variant.quantization,
                              modelsRoot: store.root, textEncoderDirectory: store.directory(for: encoder))
     }
 

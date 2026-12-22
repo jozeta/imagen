@@ -42,6 +42,7 @@ swiftlint           # if installed (brew install swiftlint)
 IMAGEN_MLX_TESTS=1 swift test --filter MLXSmokeTests   # GPU tests, need installed models
 IMAGEN_MLX_TESTS=1 swift test --filter StudioGPUTests  # Create end to end through StudioState
 IMAGEN_MLX_TESTS=1 swift test --filter ReferenceImproveGPUTests  # references + Improve through JobRunner (r2-* outputs)
+scripts/measure-9b-peaks.sh   # Klein 9B peaks, one process per cell (needs 9B installed); prints catalog JSON
 IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> swift test --filter ExtendGPUTests  # Extend layouts, x-* outputs
 IMAGEN_MLX_TESTS=1 swift test --filter UpscaleGPUTests  # Upscale on the ANE through JobRunner (u-* outputs); skips
                     # unless the upscaler is installed; run the two testPeakAt64MP* tests alone (process-wide peak)
@@ -138,7 +139,16 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   greyed-out feature messages.
 - Jobs never download: models download only when the user presses Download (Settings → Models or the studio's
   banner); a job without an installed model is `JobError.modelMissing` (the UI greys such features out first). Engine packages stay swappable behind that protocol.
-- Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; M1 runs only FLUX.2 Klein 4B (q4 / q8 / bf16 by tier).
+- Engine: `flux-2-swift-mlx` 3.2.0 pinned `exact:`; FLUX.2 Klein 4B (q4 / q8 / bf16 by tier, the recommended model)
+  and the optional, gated FLUX.2 Klein 9B (one variant `flux2-klein-9b-q8`, catalog `family: klein9B`: the bf16 weights
+  quantized to 8-bit at load, Qwen3-8B 8-bit; a bf16 twin on the same files was dropped: removing either freed nothing).
+  FLUX catalog variants outside `WorkSizes.variantLadder` are larger models (the upscaler, another engine, is not): `WorkSizes.recommendedTier(for:)` is the
+  smallest tier whose memory covers the full-size create peak + the guard's headroom; tiers from there list it
+  (`largerModelIDs`), preferring it over 4B once installed; never recommended; used only at the tier's full size
+  (`Selection.fullSizeOnly`: if it doesn't fit there the guard judges 4B from the full size; a 9B-only Mac steps 9B
+  down). Its peaks are provisional (`provisionalPeaks`, "Memory use estimated"): 4B q8's measured peak + the larger
+  transformer and encoder + 25 % (`Klein9BCatalogTests`) until `scripts/measure-9b-peaks.sh` (`Klein9BPeakTests`)
+  measures them; pins and method in `docs/superpowers/specs/2026-12-22-klein-9b.md`.
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.
 - Gated models (catalog `needsAccount`) only with the user's own Hugging Face token: `Account/` holds
@@ -162,8 +172,11 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `.claude-standards`). Removing the token cancels running downloads of `needsAccount` models.
 - Memory guard: never load a model that won't fit in free memory; use a smaller work size first
   (… → 1024 → 768 → 512), then a smaller variant, or stop with a message. Peaks are for a fresh load, so when the
-  preferred plan doesn't fit, `ImageEngine.releaseMemory()` frees the model kept from the previous job and the guard
-  decides again. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
+  engine holds a model from the previous job (`ImageEngine.heldModel()`: variant, models folder, bytes; the host answers
+  after any run in progress and a cancelled run's unload, so `JobRunner.guarded` asks it before reading free memory),
+  `ImageEngine.releaseMemory()` frees it and the guard decides
+  again when the decision doesn't reuse it (no plan, another variant or models folder) or the guard, given its bytes
+  back, would make a different plan (`JobRunner.worthReleasing`). A model the job reuses as decided stays loaded. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
   Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one. Style presets never name artists, characters, studios or brands (a test checks). Create with 1–3 reference images is its own work kind (`.reference`, measured peaks
   in the catalog; q8/bf16 at 768 and 512 reuse their 1024 peak, a conservative unmeasured value): 768 / 1024 / 1024 /
@@ -187,7 +200,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   variants for every task but `upscale` and the upscaler only for `upscale` (the catalog refuses an upscaler that lists
   other tasks or a FLUX variant that lists `upscale`). Upscale (`.upscale` task and work kind): `JobRunner+Upscale`
   drops any text first, never calls FLUX, checks the 64 MP cap and the content limits (nothing to refuse without text),
-  then the memory guard on the upscaler's one sizeless peak (`side: 0`), releasing both engines if it doesn't fit.
+  then the memory guard on the upscaler's one sizeless peak (`side: 0`). `JobRunner.guarded` frees FLUX's kept model
+  when `worthReleasing` says so (it can't serve an upscale) and the upscaler's whenever the plan doesn't fit as it is.
 - Archives: a catalog file may list `unpack` inner files (the upscaler's `.mlpackage.zip`). After the zip's own SHA-256,
   `Unpacker` checks the directory and local records (`ZipDirectory`: plain zip only, records tile the archive, the
   directory ends at the end record, names compared as bytes, no links or unsafe modes from any host, exactly the

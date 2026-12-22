@@ -151,24 +151,40 @@ final class JobRunnerUpscaleTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
     }
 
-    func testNotEnoughMemoryReleasesBothEnginesThenRefuses() async throws {
-        let fixture = try makeUpscaleFixture(upscalePeak: 8 * Int64(Self.gib))
+    /// The upscaler's kept model is freed whenever the plan doesn't fit; FLUX's only when it holds one (here the 4B kept
+    /// from an earlier image, which can't serve an upscale), and nothing more when it holds none.
+    func testNotEnoughMemoryReleasesTheKeptModelsThenRefuses() async throws {
+        for held in [nil, "flux2-klein-4b-q8"] as [String?] {
+            let fixture = try makeUpscaleFixture(upscalePeak: 8 * Int64(Self.gib))
+            try installUpscaler(in: fixture)
+            let engine = FakeEngine(held: held), upscaler = FakeUpscaleEngine()
+            let (runner, _) = makeRunner(fixture, engine: engine, upscaler: upscaler,
+                                         probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 2 * Self.gib))
+            do {
+                _ = try await runner.run(upscale()) { _ in }
+                XCTFail("expected not enough memory")
+            } catch let JobError.memory(needed, available) {
+                XCTAssertGreaterThanOrEqual(needed, 8 * Int64(Self.gib))
+                XCTAssertEqual(available, 2 * Int64(Self.gib))
+            }
+            let fluxReleases = await engine.releases, upscalerReleases = await upscaler.releases
+            XCTAssertEqual(fluxReleases, held == nil ? 0 : 1, "FLUX holding \(held ?? "nothing")")
+            XCTAssertEqual(upscalerReleases, 1)
+            let sent = await upscaler.requests
+            XCTAssertTrue(sent.isEmpty)
+        }
+    }
+
+    /// A plan that fits as it stands frees nothing: the upscaler keeps its model for the next upscale.
+    func testEnoughMemoryReleasesNothing() async throws {
+        let fixture = try makeUpscaleFixture()
         try installUpscaler(in: fixture)
         let engine = FakeEngine(), upscaler = FakeUpscaleEngine()
-        let (runner, _) = makeRunner(fixture, engine: engine, upscaler: upscaler,
-                                     probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 2 * Self.gib))
-        do {
-            _ = try await runner.run(upscale()) { _ in }
-            XCTFail("expected not enough memory")
-        } catch let JobError.memory(needed, available) {
-            XCTAssertGreaterThanOrEqual(needed, 8 * Int64(Self.gib))
-            XCTAssertEqual(available, 2 * Int64(Self.gib))
-        }
+        let (runner, _) = makeRunner(fixture, engine: engine, upscaler: upscaler)
+        _ = try await runner.run(upscale()) { _ in }
         let fluxReleases = await engine.releases, upscalerReleases = await upscaler.releases
-        XCTAssertEqual(fluxReleases, 1)
-        XCTAssertEqual(upscalerReleases, 1)
-        let sent = await upscaler.requests
-        XCTAssertTrue(sent.isEmpty)
+        XCTAssertEqual(fluxReleases, 0)
+        XCTAssertEqual(upscalerReleases, 0)
     }
 
     func testCancellingSavesNothing() async throws {

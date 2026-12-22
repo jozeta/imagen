@@ -73,6 +73,11 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     public var recommendedMemoryText: String {
         recommendedTier?.minimumMemoryGB.map { "\($0) GB" } ?? "—"
     }
+
+    /// "Memory use estimated" while the model's peaks are provisional (not yet measured on a Mac); nil otherwise.
+    public var memoryNote: String? {
+        variant.hasProvisionalPeaks ? "Memory use estimated" : nil
+    }
 }
 
 /// Builds Settings → Models from the catalog, the models folder and this Mac.
@@ -88,7 +93,7 @@ public enum ModelTable {
         return catalog.variants.map { variant in
             // A model of another engine (the upscaler) is the one every supported tier uses for its feature.
             let isFlux = variant.engine == .flux2
-            let recommendedTier = isFlux ? WorkSizes.recommendedTier(forVariantID: variant.id) : .small
+            let recommendedTier = isFlux ? WorkSizes.recommendedTier(for: variant) : .small
             var badges: [ModelRow.Badge] = []
             if isFlux ? variant.id == preferred : preferred != nil { badges.append(.recommended) }
             if let recommendedTier, recommendedTier > physical { badges.append(.needsMoreMemory) }

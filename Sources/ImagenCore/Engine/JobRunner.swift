@@ -273,19 +273,42 @@ public actor JobRunner {
         "\(plan.variant.id)@\(plan.side)"
     }
 
-    /// The guard's decision on the memory free now. The engines may still hold the previous job's model (the peaks
-    /// are for a fresh load and already count the weights), so when the preferred plan doesn't fit, both engines
-    /// release theirs (after any run in progress, a cancelled one's unload included) and the guard decides again.
+    /// The guard's decision on the memory free once the engine is idle: `heldModel()` answers only after a run in
+    /// progress, a cancelled one's unload included, so memory is read after it. The engine may still hold the previous
+    /// job's model (the peaks are for a fresh load and already count the weights), so when freeing it is worth it
+    /// (`worthReleasing`) the engine releases it and the guard decides again. The upscaler's kept model (small, and not
+    /// reported) is released, as before, whenever the decision doesn't fit as it stands.
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
-        let decision = MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()),
-                                          allows: allows)
-        switch decision {
-        case .load, .largestMeasured: return decision // it fits; nothing to free
-        case .steppedDown, .refuse, .unmeasured: break
-        }
-        await engine.releaseMemory()
-        await upscaler.releaseMemory()
+        let held = await engine.heldModel()
+        let available = Int64(clamping: memory.availableMemory())
+        let decision = MemoryGuard.decide(selection, availableBytes: available, allows: allows)
+        let releaseEngine = held.map {
+            worthReleasing($0, decision: decision, selection: selection, available: available, allows: allows)
+        } ?? false
+        let releaseUpscaler = !Self.fits(decision)
+        guard releaseEngine || releaseUpscaler else { return decision }
+        if releaseEngine { await engine.releaseMemory() }
+        if releaseUpscaler { await upscaler.releaseMemory() }
         return MemoryGuard.decide(selection, availableBytes: Int64(clamping: memory.availableMemory()), allows: allows)
+    }
+
+    /// The decision loads the preferred plan as it stands (nothing to free for it).
+    private static func fits(_ decision: MemoryDecision) -> Bool {
+        switch decision {
+        case .load, .largestMeasured: return true
+        case .steppedDown, .refuse, .unmeasured: return false
+        }
+    }
+
+    /// Whether to free the held model before the job: when the decision doesn't reuse it (no plan, another variant or
+    /// another models folder), since it would be unloaded before the load anyway and the guard should judge the memory
+    /// without it; or when the guard, given its memory back, would make a better plan (another variant, a larger size,
+    /// or a load instead of a refusal). A held model the job reuses as decided stays: releasing it costs a reload.
+    private func worthReleasing(_ held: HeldModel, decision: MemoryDecision, selection: Selection, available: Int64,
+                                allows: (Int) -> Bool) -> Bool {
+        guard let plan = decision.plan, held.isModel(plan.variant.id, in: store.root) else { return true }
+        let better = MemoryGuard.decide(selection, availableBytes: available + held.bytes, allows: allows)
+        return better.plan != plan
     }
 
     /// Hashes the variant's files that are in place but unchecked (changed since they were verified, or from an

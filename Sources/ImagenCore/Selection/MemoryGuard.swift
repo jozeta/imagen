@@ -5,6 +5,14 @@ public struct LoadPlan: Equatable, Sendable {
 }
 
 public enum MemoryDecision: Equatable, Sendable {
+    /// The plan the decision loads; nil for a refusal or an unmeasured size.
+    public var plan: LoadPlan? {
+        switch self {
+        case let .load(plan), let .largestMeasured(plan), let .steppedDown(plan, _): return plan
+        case .refuse, .unmeasured: return nil
+        }
+    }
+
     /// The preferred variant fits at the largest side.
     case load(LoadPlan)
     /// The preferred variant fits at its largest measured side, which is below the tier's: the model's own limit (no
@@ -25,11 +33,32 @@ public enum MemoryDecision: Equatable, Sendable {
 public enum MemoryGuard {
     private static let sides = [2048, 1536, 1024, 768, 512]
 
+    /// Free memory kept beyond a plan's peak (the spike saw peaks vary ~1 GB with the input).
+    public static let defaultHeadroomBytes = Int64(3) << 30
+
     /// A plan fits when its measured peak plus `headroomBytes` (the spike saw peaks vary ~1 GB with the input)
     /// is at most `availableBytes`. A size without a measured peak, or one the work can't use (`allows`, e.g. an
     /// Extend layout that would be too thin there), counts as not fitting.
-    public static func decide(_ selection: Selection, availableBytes: Int64, headroomBytes: Int64 = Int64(3) << 30,
+    ///
+    /// `selection.fullSizeOnly` variants (Klein 9B) are tried first at the full size only; when none fits there, the
+    /// other candidates are judged as usual, from their own full size. When no other candidate is left, they step down
+    /// like any other.
+    public static func decide(_ selection: Selection, availableBytes: Int64, headroomBytes: Int64 = defaultHeadroomBytes,
                               allows: (Int) -> Bool = { _ in true }) -> MemoryDecision {
+        let candidates = [selection.preferred] + selection.fallbacks
+        let others = candidates.filter { !selection.fullSizeOnly.contains($0.id) }
+        if let next = others.first, others.count < candidates.count {
+            if allows(selection.maxSide) {
+                for variant in candidates where selection.fullSizeOnly.contains(variant.id) {
+                    guard let peak = variant.peak(kind: selection.kind, side: selection.maxSide),
+                          peak + headroomBytes <= availableBytes else { continue }
+                    return .load(LoadPlan(variant: variant, side: selection.maxSide))
+                }
+            }
+            let rest = Selection(preferred: next, fallbacks: Array(others.dropFirst()), kind: selection.kind,
+                                 maxSide: selection.maxSide)
+            return decide(rest, availableBytes: availableBytes, headroomBytes: headroomBytes, allows: allows)
+        }
         let candidateSides = ([selection.maxSide] + sides.filter { $0 < selection.maxSide }).filter(allows)
         let first = LoadPlan(variant: selection.preferred, side: selection.maxSide)
         // The preferred variant's largest measured side: stepping down to it is not for memory.

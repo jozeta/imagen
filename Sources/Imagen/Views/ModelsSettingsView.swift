@@ -198,7 +198,15 @@ private struct ModelRowView: View {
                 }
                 .font(LadaGlass.Typography.body)
                 .frame(width: Column.size, alignment: .leading)
-                cell(row.recommendedMemoryText, width: Column.memory)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.recommendedMemoryText).foregroundStyle(LadaGlass.Colors.text)
+                    if let note = row.memoryNote {
+                        Text(note).font(LadaGlass.Typography.label).foregroundStyle(LadaGlass.Colors.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .font(LadaGlass.Typography.body)
+                .frame(width: Column.memory, alignment: .leading)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(summary)
@@ -321,7 +329,7 @@ private struct ModelRowView: View {
         parts.append("Used for \(row.usedFor.lowercased())")
         parts.append("Features: \(row.featuresText)")
         parts.append("Size \(row.sizeText)" + (row.sizeDetail.map { ", \($0.lowercased())" } ?? ""))
-        parts.append("Recommended memory \(row.recommendedMemoryText)")
+        parts.append("Recommended memory \(row.recommendedMemoryText)" + (row.memoryNote.map { ", \($0.lowercased())" } ?? ""))
         parts.append("\(row.variant.licence) licence")
         if case .remove = row.action { parts.append("Installed") }
         if case .check = row.action { parts.append("On this Mac, not checked yet") }

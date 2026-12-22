@@ -48,21 +48,25 @@ final class ModelCatalogTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q8"))), 8_334_214_451)
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-bf16"))), 12_207_662_733)
-        let flux = catalog.components.filter { $0.role != .upscaler }.flatMap(\.files).reduce(Int64(0)) { $0 + $1.size }
-        XCTAssertEqual(flux, 18_362_618_913)
+        let fourB = catalog.variants.filter { $0.engine == .flux2 && $0.family == .klein4B }.flatMap(catalog.components(of:))
+        let all = Dictionary(fourB.map { ($0.id, $0) }) { first, _ in first }.values.flatMap(\.files)
+            .reduce(Int64(0)) { $0 + $1.size }
+        XCTAssertEqual(all, 18_362_618_913)
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: "realesrgan-x4plus"))), 30_996_079)
     }
 
     func testBundledVariantsAreKleinWithEveryTask() {
         let catalog = ModelCatalog.bundled
-        XCTAssertEqual(catalog.variants.map(\.id),
-                       ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16", "realesrgan-x4plus"])
-        for variant in catalog.variants where variant.engine == .flux2 {
+        let flux = catalog.variants.filter { $0.engine == .flux2 }
+        let fourB = flux.filter { $0.family == .klein4B }
+        XCTAssertEqual(fourB.map(\.id), ["flux2-klein-4b-q4", "flux2-klein-4b-q8", "flux2-klein-4b-bf16"])
+        XCTAssertEqual(catalog.variants.filter { $0.engine != .flux2 }.map(\.id), ["realesrgan-x4plus"])
+        for variant in flux {
             XCTAssertEqual(variant.tasks, Set(ImageTask.allCases.filter { $0.engine == .flux2 }))
             XCTAssertEqual(variant.tasks, [.create, .replace, .remove, .instruct, .extend])
             XCTAssertEqual(variant.defaultSteps, 4)
-            XCTAssertEqual(variant.licence, "Apache-2.0")
         }
+        for variant in fourB { XCTAssertEqual(variant.licence, "Apache-2.0") }
     }
 
     /// Extend's peaks from the spike (`2026-12-21-extend-canvas-design.md`), written out.

@@ -85,4 +85,30 @@ public protocol ImageEngine: Sendable {
     /// Frees the model an engine keeps loaded between runs (the memory guard's peaks are for a fresh load, which
     /// already counts the weights). Waits for a run in progress, including a cancelled run's unload, to finish first.
     func releaseMemory() async
+
+    /// The model the engine keeps loaded between runs and the memory it holds; nil when none is.
+    func heldModel() async -> HeldModel?
+}
+
+extension ImageEngine {
+    public func heldModel() async -> HeldModel? { nil }
+}
+
+/// The model an engine keeps loaded between runs: which variant from which models folder, and the bytes freeing it
+/// would give back.
+public struct HeldModel: Equatable, Sendable {
+    public var variantID: String
+    public var modelsRoot: URL
+    public var bytes: Int64
+
+    public init(variantID: String, modelsRoot: URL, bytes: Int64) {
+        self.variantID = variantID
+        self.modelsRoot = modelsRoot
+        self.bytes = bytes
+    }
+
+    /// Whether a job loading `variantID` from `root` would reuse this model as it is.
+    public func isModel(_ variantID: String, in root: URL) -> Bool {
+        self.variantID == variantID && modelsRoot.standardizedFileURL.path == root.standardizedFileURL.path
+    }
 }

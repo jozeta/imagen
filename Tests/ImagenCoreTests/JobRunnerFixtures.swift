@@ -22,11 +22,19 @@ actor FakeEngine: ImageEngine {
     private(set) var requests: [EngineRequest] = []
     private(set) var improveRequests: [ImproveRequest] = []
     private(set) var releases = 0
+    /// The variant the engine keeps loaded and its models folder: the last run's, until released.
+    private var held: (variantID: String, root: URL)?
+    /// A cancelled run still unloading: its memory is freed only once `heldModel()` answers (the real host waits for
+    /// the unload before it does).
+    private var unloading = false
 
-    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil,
+    /// `held` starts the engine holding that variant from `heldRoot` (by default a folder no job uses).
+    init(_ mode: Mode = .solid(red: 1, green: 0, blue: 0), memory: ResidentMemory? = nil, held: String? = nil,
+         heldRoot: URL = URL(fileURLWithPath: "/nonexistent/earlier-models"),
          improved: String = "A black dog in a sunlit park, golden light.", improveFailure: Error? = nil) {
         self.mode = mode
         self.memory = memory
+        self.held = held.map { ($0, heldRoot) }
         self.improved = improved
         self.improveFailure = improveFailure
     }
@@ -48,11 +56,28 @@ actor FakeEngine: ImageEngine {
     func releaseMemory() async {
         releases += 1
         memory?.unload()
+        held = nil
+    }
+
+    /// Starts the engine as if a cancelled run were still unloading the loaded model.
+    func beginUnloading() {
+        memory?.load()
+        held = nil
+        unloading = true
+    }
+
+    func heldModel() async -> HeldModel? {
+        if unloading {
+            unloading = false
+            memory?.unload()
+        }
+        return held.map { HeldModel(variantID: $0.variantID, modelsRoot: $0.root, bytes: Int64(memory?.residentBytes ?? 0)) }
     }
 
     func run(_ request: EngineRequest, progress: @Sendable (Double) -> Void) async throws -> CGImage {
         requests.append(request)
         memory?.load()
+        held = (request.variant.id, request.modelDirectory)
         progress(0.5)
         switch mode {
         case let .solid(red, green, blue):
@@ -194,6 +219,8 @@ final class ResidentMemory: MemoryProbe, @unchecked Sendable { // guarded by `lo
     func availableMemory() -> UInt64 { lock.withLock { loaded ? free - resident : free } }
     func load() { lock.withLock { loaded = true } }
     func unload() { lock.withLock { loaded = false } }
+    /// What the loaded model takes up; 0 when none is loaded.
+    var residentBytes: UInt64 { lock.withLock { loaded ? resident : 0 } }
 }
 
 /// A `JobRunner` whose `run` returns the saved file's URL.

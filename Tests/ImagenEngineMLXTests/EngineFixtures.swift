@@ -96,6 +96,9 @@ final class FakePipeline: PipelineDriving, @unchecked Sendable { // guarded by `
     private var storedTextModelUnloads = 0
     private var storedChunksSent = 0
 
+    /// What the fake's loaded models hold.
+    let residentBytes: Int64 = 1 << 30
+
     init(factory: FakeFactory) {
         self.factory = factory
     }

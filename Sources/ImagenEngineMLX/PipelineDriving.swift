@@ -61,6 +61,8 @@ protocol PipelineDriving: AnyObject, Sendable {
     /// Frees the models. Called only when no generation is running on this pipeline (a cancelled generation frees
     /// them itself from its step callback; the host then awaits this before the next job).
     func unload() async
+    /// The memory the loaded models hold, which `unload` would give back.
+    var residentBytes: Int64 { get }
 }
 
 /// What the text encoder is asked for one ✨ Improve.
@@ -74,6 +76,8 @@ struct Improvement: Equatable, Sendable {
 /// Everything needed to build the pipeline for one variant.
 struct PipelineSetup: Equatable, Sendable {
     var variantID: String
+    /// Which FLUX.2 model the package loads (Klein 4B or 9B) and the size of its Qwen3 text encoder.
+    var family: ModelFamily
     var quantization: Quantization
     /// The models root: the package looks for the transformer and VAE below it.
     var modelsRoot: URL

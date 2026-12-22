@@ -58,6 +58,10 @@ runtime. It has no account of its own, no telemetry and no server of its own. A 
   matched). A file that fails is never used or silently deleted; its model shows as not installed, with Download. Nothing is
   downloaded unless the user presses Download for that model (Settings → Models, which shows its size and licence, or
   the studio's banner for a greyed-out feature); an image job never downloads anything, it only uses installed models.
+  The catalog's hashes of gated files (FLUX.2 Klein 9B) were pinned without an account: Hugging Face hides their
+  SHA-256 from anonymous metadata but not the Git object ID of each file's LFS pointer, which contains the SHA-256 and
+  size; the hash taken from a public copy was accepted only when the pointer rebuilt from it has that exact object ID
+  in the official repository at the pinned revision (`docs/superpowers/specs/2026-12-22-klein-9b.md`).
 - **The Hugging Face token.** Optional; pasted by the user in Settings → General. Before it is saved it must be `hf_`
   followed by 20–200 ASCII letters and digits (surrounding whitespace trimmed), so it can't carry a line break, colon
   or control character into a header.
