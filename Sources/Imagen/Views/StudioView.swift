@@ -123,7 +123,7 @@ private struct CanvasView: View {
             LGStateView(.error, title: "The image wasn't made", message: message,
                         actionTitle: "Try again") { state.generate() }
         case let .done(url):
-            ResultView(url: url, description: state.shownPrompt, note: state.historyNote) {
+            ResultView(state: state, url: url, description: state.shownPrompt, note: state.historyNote) {
                 Button("Edit this") { state.open(url) }
                     .buttonStyle(.lg(.secondary))
                     .accessibilityHint("Opens this image in Edit")
@@ -138,7 +138,7 @@ private struct CanvasView: View {
 
     @ViewBuilder private var edit: some View {
         if let result = state.editResult {
-            ResultView(url: result, description: state.shownPrompt, note: state.historyNote) {
+            ResultView(state: state, url: result, description: state.shownPrompt, note: state.historyNote) {
                 Button("Back to the original") { state.discardEditResult() }
                     .buttonStyle(.lg(.secondary))
                     .accessibilityHint("Goes back to the image and mask this was made from")
@@ -191,6 +191,7 @@ private struct ProgressPanel: View {
 /// The finished image, fitted to the canvas, with a way to find the file and the given actions, and a note when the
 /// image isn't in the history.
 private struct ResultView<Actions: View>: View {
+    let state: StudioState
     let url: URL
     let description: String
     var note: String?
@@ -201,9 +202,8 @@ private struct ResultView<Actions: View>: View {
     var body: some View {
         VStack(spacing: LadaGlass.Spacing.s) {
             if let image {
-                Image(image, scale: 1, label: Text(description.isEmpty ? "Created image" : description))
-                    .resizable()
-                    .scaledToFit()
+                ZoomableImage(state: state, image: image,
+                              label: description.isEmpty ? "Created image" : description)
                     .clipShape(RoundedRectangle(cornerRadius: LadaGlass.Radius.small, style: .continuous))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let note {
@@ -235,5 +235,45 @@ private struct ResultView<Actions: View>: View {
             image = loaded
             unreadable = loaded == nil
         }
+    }
+}
+
+/// A finished image fitted to its space, zoomed and panned with the studio's zoom: pinch, scroll, ⌘+ / ⌘− / ⌘0, a drag
+/// to move a zoomed image, and a double-click to zoom in there (or back to fit).
+private struct ZoomableImage: View {
+    let state: StudioState
+    let image: CGImage
+    let label: String
+    /// The drag's translation already applied, so each change pans by the step since the last one.
+    @State private var dragged: CGSize = .zero
+
+    private var imageSize: CGSize { CGSize(width: image.width, height: image.height) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let frame = CanvasGeometry(imageSize: imageSize, viewSize: proxy.size, zoom: state.zoom).imageFrame
+            Image(image, scale: 1, label: Text(label))
+                .resizable()
+                .interpolation(state.zoom.isFit ? .high : .medium)
+                .frame(width: frame.width, height: frame.height)
+                .position(x: frame.midX, y: frame.midY)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 2)
+                        .onChanged { drag in
+                            state.pan(by: CGSize(width: drag.translation.width - dragged.width,
+                                                 height: drag.translation.height - dragged.height))
+                            dragged = drag.translation
+                        }
+                        .onEnded { _ in dragged = .zero }
+                )
+                .onTapGesture(count: 2, coordinateSpace: .local) { location in
+                    if state.zoom.isFit { state.pinch(by: 2, around: location) } else { state.zoomToFit() }
+                }
+                .overlay(alignment: .bottomTrailing) { ZoomControls(state: state) }
+        }
+        .canvasZooming(state, imageSize: imageSize, image: ObjectIdentifier(image))
+        .accessibilityElement(children: .contain)
     }
 }

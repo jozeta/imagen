@@ -104,7 +104,7 @@ final class StudioGPUTests: XCTestCase {
         }
     }
 
-    /// Replace, Remove by name, Remove by fill and Edit by instruction on a photo, as the Edit screen runs them.
+    /// Replace, Remove (named on this Mac) and Edit by instruction on a photo, as the Edit screen runs them.
     func testEditsAPhotoThroughTheStudio() async throws {
         guard let sourcePath = environment["IMAGEN_CHECK_SOURCE"] else {
             throw XCTSkip("set IMAGEN_CHECK_SOURCE (and IMAGEN_CHECK_OUTPUT to keep the results) to run the edit check")
@@ -118,18 +118,16 @@ final class StudioGPUTests: XCTestCase {
         state.style = .standard
 
         struct Edit {
-            let name: String, task: ImageTask, text: String, target: String
+            let name: String, task: ImageTask, text: String
         }
         let edits = [
-            Edit(name: "replace-boat", task: .replace, text: "a small wooden boat", target: ""),
-            Edit(name: "remove-bench", task: .remove, text: "", target: "bench"),
-            Edit(name: "remove-fill", task: .remove, text: "", target: ""),
-            Edit(name: "instruct-night", task: .instruct, text: "make it night", target: ""),
+            Edit(name: "replace-boat", task: .replace, text: "a small wooden boat"),
+            Edit(name: "remove", task: .remove, text: ""),
+            Edit(name: "instruct-night", task: .instruct, text: "make it night"),
         ]
         for edit in edits {
             state.editTask = edit.task
             state.editPrompt = edit.text
-            state.removeTarget = edit.target
             let started = Date()
             state.edit()
             XCTAssertTrue(state.isRunning, "\(edit.name) didn't start: \(state.phase)")

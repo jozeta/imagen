@@ -70,7 +70,10 @@ public enum ExtendCanvas {
             throw CompositeError.failed
         }
         let growing = geometry.passes.reduce(into: Set<ExtendEdge>()) { $0.formUnion($1.growing) }
+
         let finalRamp = max(1, Int((Double(geometry.ramp) * geometry.outputScale / geometry.scale).rounded()))
+        ExtendSeam.matchTone(&output, kept: kept, frame: .init(width: width, height: height, rect: rect, ramp: finalRamp),
+                             edges: growing)
         let columns = keepWeights(length: rectWidth, band: band(finalRamp, keep: rectWidth),
                                   low: growing.contains(.left), high: growing.contains(.right))
         let rows = keepWeights(length: rectHeight, band: band(finalRamp, keep: rectHeight),

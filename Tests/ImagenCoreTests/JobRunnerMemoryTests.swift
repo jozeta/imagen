@@ -59,27 +59,20 @@ extension JobRunnerTests {
         XCTAssertEqual(sent.map { [$0.width, $0.height] }, [[1536, 1536]])
     }
 
-    func testRemoveByNameIsGuardedWithInstructPeaks() async throws {
+    func testRemoveIsGuardedWithInstructPeaks() async throws {
         // Instruct needs 4 GiB more than Replace at every side. bf16 at 1536: Replace ≈ 20.6 GiB, instruct ≈ 24.6 GiB.
         let fixture = try makeFixture(instructExtra: Int64(4) << 30)
         try install("flux2-klein-4b-bf16", in: fixture)
-        let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
         let probe = FakeProbe(physicalMemory: 64 * Self.gib, available: 22 * Self.gib)
-
-        let plain = Recorder()
-        let (plainRunner, _) = makeRunner(fixture, probe: probe)
-        _ = try await plainRunner.run(JobRequest(task: .remove, style: .standard, prompt: "", source: source,
-                                                 strokes: [centreStroke])) { plain.record($0) }
-        XCTAssertFalse(plain.events.contains { if case .steppedDown = $0 { return true } else { return false } })
-
-        let named = Recorder()
-        let (namedRunner, _) = makeRunner(fixture, probe: probe)
-        _ = try await namedRunner.run(JobRequest(task: .remove, style: .standard, prompt: "", source: source,
-                                                 strokes: [centreStroke], removeTarget: "bench")) { named.record($0) }
-        XCTAssertTrue(named.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@1024", from: "flux2-klein-4b-bf16@1536")))
+        let recorder = Recorder()
+        let (runner, _) = makeRunner(fixture, probe: probe)
+        _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "",
+                                            source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
+                                            strokes: [centreStroke])) { recorder.record($0) }
+        XCTAssertTrue(recorder.events.contains(.steppedDown(to: "flux2-klein-4b-bf16@1024", from: "flux2-klein-4b-bf16@1536")))
     }
 
-    func testRemoveByNameRefusesWhenOnlyAReplaceWouldFit() async throws {
+    func testRemoveRefusesWhenOnlyAReplaceWouldFit() async throws {
         // A huge instruct extra: nothing measured for instruct fits, though every Replace size would.
         let fixture = try makeFixture(instructExtra: Int64(100) << 30)
         try install("flux2-klein-4b-bf16", in: fixture)
@@ -87,7 +80,7 @@ extension JobRunnerTests {
         let (runner, _) = makeRunner(fixture, engine: engine,
                                      probe: FakeProbe(physicalMemory: 64 * Self.gib, available: 22 * Self.gib))
         let request = JobRequest(task: .remove, style: .standard, prompt: "", source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
-                                 strokes: [centreStroke], removeTarget: "bench")
+                                 strokes: [centreStroke])
         do {
             _ = try await runner.run(request) { _ in }
             XCTFail("expected a memory refusal")

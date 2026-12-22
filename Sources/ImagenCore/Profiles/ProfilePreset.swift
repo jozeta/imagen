@@ -9,15 +9,8 @@ public enum PromptError: Error, Equatable {
 public enum ProfilePreset {
     public static let maxPromptLength = 2000
 
-    /// Remove ignores the user's text and the chosen style. Styles outside the Photo section fill the masked area with background
-    /// that continues the image, whatever it is (a photo, a drawing), so the fill names no look of its own.
-    static let removeFill = "empty background that continues the surrounding scene seamlessly, "
-        + "matching the surrounding image's style, light and texture"
-
-    /// Every Photo-section style fills with the prompt the M1 engine check measured (clean lawn under the bench). Its last
-    /// words are the Standard look's, written out so the fill doesn't change if that look does.
-    static let photoRemoveFill = "empty background that continues the surrounding scene seamlessly, "
-        + "matching its light and texture, photograph, natural light, sharp detail"
+    /// What Remove takes out when nothing names the brushed area.
+    static let removeFallbackTarget = "object"
 
     /// Replace works on a crop centred on the mask, so the object must be placed in the centre or the model draws it
     /// outside the mask, where it is discarded (spike "Replace recipe").
@@ -52,17 +45,16 @@ public enum ProfilePreset {
     /// The longest object name Remove sends; longer names are cut.
     public static let maxRemoveTargetLength = 100
 
-    /// `removeTarget` (Remove only): what is being removed. When given, Remove runs as an instruction on the masked crop,
-    /// "remove the <target>" (the M1 engine check: 4/4 clean); when empty, the masked area is filled with background.
-    /// Remove ignores the chosen style: one fill prompt for the Photo section's styles, another for the rest. Replace
-    /// likewise uses only the style's section (`replaceLook`).
+    /// `removeTarget` (Remove only): what is being removed (`ObjectNamer` names it). Remove runs as an instruction on the
+    /// masked crop, "remove the <target>", or "remove the object" without one (the M1 engine check: 4/4 clean; filling
+    /// the hole instead left a ghost of the object). Remove ignores the user's text and the chosen style. Replace uses
+    /// only the style's section (`replaceLook`).
     /// `hasReferences` (Create with reference images) adds `noLetteringWithReferences` to Comic and Manga / anime looks.
     /// Extend takes no style (the opened image carries the look) and may have no text: then it gets `extendScene`.
     public static func styledPrompt(_ prompt: String, style chosen: Style, task: ImageTask,
                                     removeTarget: String? = nil, hasReferences: Bool = false) throws -> String {
         if task == .remove {
-            if let target = removeInstructionTarget(removeTarget) { return "remove the \(target)" }
-            return chosen.family == .photo ? photoRemoveFill : removeFill
+            return "remove the \(removeInstructionTarget(removeTarget) ?? removeFallbackTarget)"
         }
         let style = style(for: chosen)
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)

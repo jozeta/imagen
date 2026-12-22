@@ -60,13 +60,17 @@ model files, no sampler settings, no account needed.
   from image 1 in the armchair from image 2"); the style still applies.
 - **✨ Improve prompt:** rewrites a short description into a fuller one for the chosen style, on your Mac, with the
   model you already have.
-- **Replace:** brush over part of an image and type what should be there instead.
-- **Remove:** brush over an object and it's erased, with the background filled in. Naming the object is optional.
+- **Replace:** brush over part of an image and type what should be there instead; the new object stays inside the
+  brushed area and is matched to the photo's colour.
+- **Remove:** brush over an object and it's erased, with the background filled in. Nothing to type: imagen works out
+  what you brushed, on your Mac.
+- **Zoom:** pinch or Command-scroll to zoom the image in and out, two-finger scroll to pan; Command-plus, Command-minus
+  and Command-0 too.
 - **Click to select:** in Replace and Remove, click an object and its outline becomes the mask (SAM 2.1 on the
   Neural Engine); Shift-click adds, Option-click takes away, and the brush still touches up the edges.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
-- **Extend:** grow an image to 16:9, 9:16, a square, or zoom out on every side; the new area is drawn to match, and
-  the original pixels stay as they were.
+- **Extend:** grow an image to 16:9, 9:16, a square, or zoom out on every side; the new area is drawn to match and
+  toned to meet the photo at the seam, and the original pixels stay as they were.
 - **Upscale:** make an image two or four times larger with Real-ESRGAN, which adds detail instead of just
   stretching pixels; it runs on the Mac's Neural Engine and needs no text.
 - **Full resolution:** Replace and Remove change only the brushed or selected area and blend it back into your photo at its
@@ -229,6 +233,8 @@ Other places and switches:
 | Delete | with a reference image's thumbnail focused (Tab to it): remove it |
 | Option-Left / Option-Right | with a reference image's thumbnail focused: move it one place |
 | Command-O | open an image to edit |
+| Command-plus / Command-minus | zoom the image in or out |
+| Command-0 | fit the image in the window |
 | `[` and `]` | smaller and larger brush (typed as your keyboard types them; on many non-US layouts with Option, e.g. Option-8 and Option-9 on a Swedish one) |
 | E | switch between brush and eraser |
 | Command-Z | undo the last brush stroke, selection or Clear (while you type in a text field, it undoes typing; brushing on the image brings it back) |
@@ -259,8 +265,7 @@ ordinary words usually come out right, while short made-up words or names are mo
 
 Edit by instruction uses the chosen style. Replace uses only the style's section: a Photo style makes the new object
 as a photograph (black and white with Black & white), any other style draws it in the picture's own style, so a
-cartoon gets a cartoon object. Replace doesn't letter text; use Generate Image or Edit by instruction for lettering. Remove ignores the style and fills the area with the surrounding scene (photographic for a Photo
-style).
+cartoon gets a cartoon object. Replace doesn't letter text; use Generate Image or Edit by instruction for lettering. Remove ignores the style.
 
 ## How to
 
@@ -326,9 +331,16 @@ press **Replace** (Command-Return). Only the brushed area changes, and the resul
 paints only the brushed area, so to change what a person holds or does ("he is holding a hair dryer"), use **Edit by
 instruction** instead.
 
-**Remove something.** Choose **Remove** and brush over the object, a little beyond its edges. The text field ("What
-are you removing? (optional — naming it works best)") takes a name ("bench"), which often removes it more cleanly; leave it empty to fill the
-area with background. Press **Remove** (Command-Return).
+**Remove something.** Choose **Remove** and brush over the object, a little beyond its edges. There is nothing to
+type: imagen names what you brushed with Apple's image classifier, on your Mac ("bench", or just "object" when it
+isn't sure), and asks the model to remove it. Press **Remove** (Command-Return). The result is blended in a little
+beyond your brush, so no outline of the object is left, and its colour is matched to the photo around it.
+
+**Zoom in and out.** Pinch on the trackpad, or hold Command and scroll, to zoom the image (up to 16 times); while
+zoomed in, scroll with two fingers (or drag the finished result) to move around. The − and + buttons and the
+percentage over the image's corner zoom too; click the percentage, or press Command-0, to fit the image again.
+Double-click a finished result to zoom in on that spot. Switching between Replace, Remove, Instruct, Extend and
+Upscale empties the text field, since a description for one means something else in the next.
 
 **Edit by instruction.** Choose **Instruct** and describe the change ("make it night", "turn it into a
 watercolour"); no brush is needed. The whole image is changed at the size the note under the text field gives (about

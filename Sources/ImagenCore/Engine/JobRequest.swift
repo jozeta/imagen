@@ -50,10 +50,10 @@ public struct JobRequest: Sendable {
     /// Reference images count for Create only.
     var usedReferences: [CGImage] { task == .create ? references : [] }
 
-    /// The kind of model work, which decides the memory peak: Remove with an object name is an instruct edit of the
-    /// crop (see `EditInput`), Create with references is reference work, every other task its own kind.
+    /// The kind of model work, which decides the memory peak: Remove is an instruct edit of the crop (see `EditInput`),
+    /// Create with references is reference work, every other task its own kind.
     public var workKind: WorkKind {
-        if task == .remove && ProfilePreset.removeInstructionTarget(removeTarget) != nil { return .instruct }
+        if task == .remove { return .instruct }
         if !usedReferences.isEmpty { return .reference }
         return task.workKind
     }

@@ -72,7 +72,8 @@ import os
     // MARK: Edit
 
     /// Replace, Remove, Instruct, Extend or Upscale (Create is not an edit).
-    public var editTask: ImageTask = .replace { didSet { if editTask != oldValue { warmUpSelection() } } }
+    /// Switching to another edit empties the text field (`editTaskChanged`).
+    public var editTask: ImageTask = .replace { didSet { if editTask != oldValue { editTaskChanged() } } }
     /// Extend's layout: one the opened image allows at `extendSide` (`chooseExtendLayout`), nil when none does.
     public internal(set) var extendLayout: ExtendLayout?
     /// The work size Extend's layouts are judged at: the tier's edit size (`AppServices` keeps it current).
@@ -81,8 +82,6 @@ import os
     public internal(set) var upscaleFactor: UpscaleFactor?
     /// What goes in the mask (Replace) or the instruction (Instruct).
     public var editPrompt = ""
-    /// What Remove takes away (optional).
-    public var removeTarget = ""
     /// The image being edited, full size.
     public internal(set) var source: CGImage?
     /// The opened file's name (for the canvas's accessibility label).
@@ -100,6 +99,9 @@ import os
     }
     /// A finished edit, shown until the user keeps it (`useResultAsSource`) or goes back (`discardEditResult`).
     public internal(set) var editResult: URL?
+    /// The canvas on screen's zoom and pan (`StudioState+Zoom`).
+    public internal(set) var zoom: CanvasZoom = .fit
+    var zoomCanvas: ZoomCanvas?
 
     // MARK: Mask undo and click-to-select (`StudioState+Mask`, `StudioState+Select`)
     /// Every mask change's earlier layers, oldest first, at most `maskUndoLimit`; emptied by an open.
@@ -186,11 +188,10 @@ import os
             phase = .failed(Self.message(for: .mask(.empty)))
             return
         }
-        let target = task == .remove ? ProfilePreset.removeInstructionTarget(removeTarget) : nil
+        // Remove takes no text: the job names what was brushed (`ObjectNamer`).
         let request = JobRequest(task: task, style: style, prompt: task == .remove ? "" : editPrompt, source: source,
-                                 maskLayers: task == .instruct ? [] : maskLayers, removeTarget: target)
-        start(request, shownPrompt: task == .remove ? target.map { "Removed the \($0)" } ?? "Removed part of the image"
-            : editPrompt)
+                                 maskLayers: task == .instruct ? [] : maskLayers)
+        start(request, shownPrompt: task == .remove ? "Removed part of the image" : editPrompt)
     }
 
     /// Stops the running job and goes back to idle at once.

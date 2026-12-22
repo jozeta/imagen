@@ -4,6 +4,28 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Zoom and pan:** the image being edited and a finished result can be zoomed up to 16 times: pinch on the trackpad,
+  Command-scroll, the − / + buttons over the image, or Command-plus and Command-minus; two-finger scrolling (or
+  dragging a result) moves around while zoomed, and the percentage button or Command-0 fits the image again.
+
+- **The text field empties when you switch edits:** choosing another of Replace, Remove, Instruct, Extend and Upscale
+  starts with an empty field.
+
+- **Remove needs no text and leaves no ghost:** the "What are you removing?" field is gone. imagen names what you
+  brushed with Apple's on-device image classifier and asks the model to remove it ("remove the object" when it
+  isn't sure), which takes the object out cleanly where filling the hole left a faint outline of it. The result is
+  blended in a little beyond the brush. Brushing over a person or what they wear removes the person, never their
+  clothes, and the name goes through the content limits like typed text.
+
+- **Replace stays inside the brush:** the new object is no longer faded at its edges or spread past the brushed area;
+  the seam is softened just inside the brush, so nothing outside it changes.
+
+- **Edits match the photo's colour:** Replace and Remove take out the model's slight colour shift (a fill a few levels
+  darker than the sky around it showed as a band), measured on the photo around the brushed area.
+
+- **Extend's seam is gone:** the new strips are toned to meet the photo along each seam, the correction fading out
+  across the strip, so no line shows where the photo ends (the model's strips came out up to 30 levels off).
+
 - **History menu:** right-clicking a thumbnail in the sidebar now also offers Copy Image, Copy Prompt, Share…, Open,
   Remove from History (keeps the file) and Move to Trash.
 

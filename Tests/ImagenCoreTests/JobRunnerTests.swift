@@ -90,24 +90,6 @@ final class JobRunnerTests: XCTestCase {
         XCTAssertEqual(pixel(sentMask, 0, 0)[0], 0)
     }
 
-    func testRemoveIgnoresPrompt() async throws {
-        let fixture = try makeFixture()
-        try install("flux2-klein-4b-bf16", in: fixture)
-        let engine = FakeEngine()
-        let (runner, history) = makeRunner(fixture, engine: engine)
-        let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
-
-        let request = JobRequest(task: .remove, style: .standard, prompt: "", source: source, strokes: [centreStroke])
-        let url = try await runner.run(request) { _ in }
-
-        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
-        let sentRequests = await engine.requests
-        let sent = try XCTUnwrap(sentRequests.first)
-        XCTAssertEqual(sent.prompt, try ProfilePreset.styledPrompt("", style: .standard, task: .remove))
-        let items = await history.all()
-        XCTAssertEqual(items.first?.task, .remove)
-    }
-
     func testInstructScalesTheWholeImageToTheBudget() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)
@@ -286,54 +268,5 @@ final class JobRunnerTests: XCTestCase {
         await assertJobError(.modelMissing) {
             try await runner.run(JobRequest(task: .create, style: .standard, prompt: "a cat")) { _ in }
         }
-    }
-}
-
-/// Remove by name, and the studio asking each job's own download question.
-extension JobRunnerTests {
-    func testRemoveWithATargetEditsTheCropByInstructionAndBlendsItBack() async throws {
-        let fixture = try makeFixture()
-        try install("flux2-klein-4b-bf16", in: fixture)
-        let engine = FakeEngine(.solid(red: 1, green: 0, blue: 0))
-        let (runner, history) = makeRunner(fixture, engine: engine)
-        let source = Self.solid(3000, 2000, red: 0, green: 1, blue: 0)
-
-        let request = JobRequest(task: .remove, style: .standard, prompt: "", source: source, strokes: [centreStroke],
-                                 removeTarget: " bench ")
-        let url = try await runner.run(request) { _ in }
-
-        let sentRequests = await engine.requests
-        let sent = try XCTUnwrap(sentRequests.first)
-        XCTAssertEqual(sent.prompt, "remove the bench")
-        // The crop around the mask, not the whole image.
-        let mask = try Mask.render([centreStroke], size: CGSize(width: 3000, height: 2000))
-        let crop = Compositor.cropRect(maskBounds: try XCTUnwrap(Mask.bounds(of: mask)), imageSize: CGSize(width: 3000, height: 2000))
-        let size = Compositor.modelSize(for: crop.size, side: 1536)
-        XCTAssertEqual([sent.width, sent.height], [Int(size.width), Int(size.height)])
-        XCTAssertLessThan(crop.width, 3000)
-        guard case let .instruct(image) = sent.input else { return XCTFail("Expected an instruct input") }
-        XCTAssertEqual([image.width, image.height], [sent.width, sent.height])
-        // Blended back through the mask: full size, outside unchanged, inside the model's colour.
-        let saved = try ImageLoader.load(url)
-        XCTAssertEqual([saved.width, saved.height], [3000, 2000])
-        XCTAssertEqual(pixel(saved, 10, 10), pixel(source, 10, 10))
-        XCTAssertEqual(pixel(saved, Int(crop.minX) + 2, Int(crop.minY) + 2), pixel(source, 10, 10))
-        XCTAssertEqual(pixel(saved, 1500, 1000), [255, 0, 0, 255])
-        let items = await history.all()
-        XCTAssertEqual(items.first?.task, .remove)
-    }
-
-    func testInstructIgnoresARemoveTarget() async throws {
-        let fixture = try makeFixture()
-        try install("flux2-klein-4b-bf16", in: fixture)
-        let engine = FakeEngine()
-        let (runner, _) = makeRunner(fixture, engine: engine)
-        let source = Self.solid(300, 200, red: 0, green: 1, blue: 0)
-
-        _ = try await runner.run(JobRequest(task: .instruct, style: .standard, prompt: "make it night", source: source,
-                                            removeTarget: "bench")) { _ in }
-
-        let sentRequests = await engine.requests
-        XCTAssertTrue(try XCTUnwrap(sentRequests.first).prompt.hasPrefix("make it night"))
     }
 }

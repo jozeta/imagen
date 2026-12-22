@@ -41,8 +41,8 @@ public extension StudioState {
             self.prompt = prompt
             improvement = Improvement(original: original, improved: prompt)
         case let .extend(url, prompt, layout):
-            editPrompt = prompt
             try await stageEdit(url, task: .extend)
+            editPrompt = prompt
             chooseExtendLayout(layout)
         case let .upscale(url, factor):
             try await stageEdit(url, task: .upscale)

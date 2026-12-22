@@ -324,11 +324,13 @@ extension JobRunnerTests {
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
                     historyFile: URL? = nil, chosenTier: MemoryTier? = nil,
                     faces: Bool = false, upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
-                    segmenter: FakeSegmentEngine = FakeSegmentEngine()) -> (TestRunner, HistoryStore) {
+                    segmenter: FakeSegmentEngine = FakeSegmentEngine(),
+                    objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { _, _ in "object" })
+        -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
                                engine: engine, upscaler: upscaler, segmenter: segmenter, outputFolder: fixture.output,
-                               history: history, faceDetector: { _ in faces })
+                               history: history, faceDetector: { _ in faces }, objectNamer: objectNamer)
         return (TestRunner(runner: runner), history)
     }
 
@@ -359,6 +361,26 @@ extension JobRunnerTests {
             XCTFail("Expected \(expected), got \(url)", file: file, line: line)
         } catch {
             XCTAssertEqual(error as? JobError, expected, file: file, line: line)
+        }
+    }
+}
+
+/// A fixed object name for Remove, and the brushed areas it was asked about.
+final class NamedAreas: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [CGRect] = []
+    let answer: String
+
+    init(answer: String) {
+        self.answer = answer
+    }
+
+    var areas: [CGRect] { lock.withLock { seen } }
+
+    var name: @Sendable (CGImage, CGRect) async -> String {
+        { [self] _, brushed in
+            lock.withLock { seen.append(brushed) }
+            return answer
         }
     }
 }

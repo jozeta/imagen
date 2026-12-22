@@ -40,3 +40,12 @@ public extension StudioState {
         availability[feature]?.isAvailable ?? true
     }
 }
+
+extension StudioState {
+    /// Another edit was chosen: its text field starts empty (a description for one edit means something else in the
+    /// next), and Select warms up when it applies.
+    func editTaskChanged() {
+        editPrompt = ""
+        warmUpSelection()
+    }
+}
