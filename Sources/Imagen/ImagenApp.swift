@@ -69,7 +69,7 @@ struct ImagenApp: App {
                     .keyboardShortcut("o", modifiers: .command)
                     .disabled(studio.isRunning)
             }
-            // ⌘Z undoes the last brush stroke in the studio window's Edit mode, and is the usual undo everywhere else
+            // ⌘Z undoes the last mask change in the studio window's Edit mode, and is the usual undo everywhere else
             // (and in text fields).
             CommandGroup(replacing: .undoRedo) {
                 let undo = undoCommand

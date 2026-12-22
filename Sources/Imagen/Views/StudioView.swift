@@ -34,6 +34,13 @@ struct StudioView: View {
                         navigation.tab = tab
                         openSettings()
                     }
+                } else if state.showsSelectBanner, case let .unavailable(reason)? = state.availability[.select],
+                          !state.isCheckingModels {
+                    // The Select tool without its model: the same banner, for the selection model.
+                    FeatureBanner(services: services, feature: .select, reason: reason) { tab in
+                        navigation.tab = tab
+                        openSettings()
+                    }
                 }
                 CanvasView(state: state, focus: $focus)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

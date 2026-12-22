@@ -258,6 +258,7 @@ public extension StudioState {
         switch error {
         case .notWritable: return "Choose a folder imagen can write to. The setting wasn't changed."
         case .jobRunning: return "Wait until the image is finished, or cancel it, and try again."
+        case .busyBriefly: return "Try again in a moment."
         case .setByEnvironment: return "The models folder is set by IMAGEN_MODELS_ROOT and can't be changed here."
         case .deleteFailed: return "The model couldn't be removed. Check the models folder's permissions."
         case .downloading: return "Wait until the download finishes, or cancel it, and try again."

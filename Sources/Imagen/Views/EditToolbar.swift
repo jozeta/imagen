@@ -3,8 +3,8 @@ import ImagenCore
 import SwiftUI
 
 /// Below the edit canvas: Replace, Remove, Instruct, Extend or Upscale; the brush (tool, size, undo, clear) for the
-/// masked edits, Extend's layouts or Upscale's factors; the text for the edit (none for Upscale) and the button that
-/// runs it (⌘↩). The brush keys ([ ] E) are
+/// masked edits (`MaskToolRow`: Brush or Select), Extend's layouts or Upscale's factors; the text for the edit (none for
+/// Upscale) and the button that runs it (⌘↩). The brush keys ([ ] E S), arrows and Return are
 /// handled by the canvas, ⌘Z by the app's Edit menu (`EditKeys` decides what each does).
 struct EditToolbar: View {
     @Bindable var state: StudioState
@@ -23,6 +23,8 @@ struct EditToolbar: View {
                 LGChip(note)
             } else if let note = state.extendNote ?? state.upscaleNote {
                 LGChip(note)
+            } else if [.replace, .remove].contains(state.editTask), let message = state.selectMessage {
+                LGChip(message)
             }
             HStack(spacing: LadaGlass.Spacing.s) {
                 Picker("Edit", selection: $state.editTask) {
@@ -53,7 +55,7 @@ struct EditToolbar: View {
             case .instruct, .select:   // `select` is never an edit task (no picker segment)
                 EmptyView()
             case .create, .replace, .remove:
-                brushControls
+                MaskToolRow(state: state)
                     .disabled(!available)
             }
             HStack(alignment: .center, spacing: LadaGlass.Spacing.s) {
@@ -113,49 +115,6 @@ struct EditToolbar: View {
             .help(state.isAvailable(feature) ? "" : StudioState.unavailableHelp(feature))
     }
 
-    private var brushControls: some View {
-        HStack(spacing: LadaGlass.Spacing.s) {
-            Button { state.erasing.toggle() } label: {
-                Label(state.erasing ? "Eraser" : "Brush", systemImage: state.erasing ? "eraser" : "paintbrush.pointed")
-            }
-            .buttonStyle(.lg(.secondary))
-            .accessibilityHint("Switches between painting and erasing the mask. E.")
-
-            Text("Size")
-                .font(LadaGlass.Typography.body)
-                .foregroundStyle(LadaGlass.Colors.muted)
-                .accessibilityHidden(true)
-            Button { state.adjustBrush(larger: false) } label: { Image(systemName: "minus") }
-                .buttonStyle(.lg(.ghost))
-                .accessibilityLabel("Smaller brush")
-                .accessibilityHint("Left bracket")
-            Slider(value: $state.brushRadius, in: StudioState.brushRadii)
-                .frame(minWidth: 80, maxWidth: 140)
-                .accessibilityLabel("Brush size")
-                .accessibilityValue("\(Int(state.brushRadius)) pixels")
-            Button { state.adjustBrush(larger: true) } label: { Image(systemName: "plus") }
-                .buttonStyle(.lg(.ghost))
-                .accessibilityLabel("Larger brush")
-                .accessibilityHint("Right bracket")
-            Text("\(Int(state.brushRadius)) px")
-                .font(LadaGlass.Typography.mono)
-                .foregroundStyle(LadaGlass.Colors.muted)
-                .frame(minWidth: 52, alignment: .leading)
-                .accessibilityHidden(true)
-
-            Spacer(minLength: 0)
-            Button { state.undoMask() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
-                .buttonStyle(.lg(.ghost))
-                .disabled(!state.canUndoMask || state.isRunning)
-                .accessibilityHint("Undoes the last change to the mask. Command-Z.")
-            Button { state.clearMask() } label: { Label("Clear", systemImage: "xmark.circle") }
-                .buttonStyle(.lg(.ghost))
-                .disabled(state.maskLayers.isEmpty || state.isRunning)
-                .accessibilityHint("Removes the whole mask")
-        }
-        .disabled(state.isRunning)
-    }
-
     private var text: Binding<String> {
         state.editTask == .remove ? $state.removeTarget : $state.editPrompt
     }
@@ -190,11 +149,11 @@ struct EditToolbar: View {
 
     private var actionHint: String {
         switch state.editTask {
-        case .remove: return "Removes what you brushed over. Command-Return."
+        case .remove: return "Removes what you marked. Command-Return."
         case .instruct: return "Changes the whole image as described. Command-Return."
         case .extend: return "Grows the image to the chosen layout and draws the new area. Command-Return."
         case .upscale: return "Makes the image two or four times larger. Command-Return."
-        case .create, .replace, .select: return "Replaces what you brushed over with the description. Command-Return."
+        case .create, .replace, .select: return "Replaces what you marked with the description. Command-Return."
         }
     }
 }

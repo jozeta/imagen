@@ -6,6 +6,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     case notWritable
     /// Models can't change while a job runs.
     case jobRunning
+    /// A click-to-select or a cancelled job's task is finishing: a moment's wait.
+    case busyBriefly
     /// Models can't be removed, and the models folder can't change, while a model downloads.
     case downloading
     /// `IMAGEN_MODELS_ROOT` names the models folder.
@@ -219,7 +221,9 @@ public enum SettingsError: Error, Equatable, Sendable {
     /// "Needs account" while no one is signed in to Hugging Face. Before the Keychain has been read (`.unknown`), such
     /// a download reads it first (off the main actor) and ends with the sign-in message when there is no token.
     public func download(_ variant: ModelVariant) throws {
-        guard !isJobRunning else { throw SettingsError.jobRunning }
+        guard !isJobRunning else {
+            throw studio.isRunning || studio.isImproving ? SettingsError.jobRunning : SettingsError.busyBriefly
+        }
         let gated = variant.needsAccount == true
         guard !gated || !account.isSignedOut else { throw SettingsError.needsAccount }
         guard downloads[variant.id] == nil, !store.isInstalled(variant, in: catalog) else { return }

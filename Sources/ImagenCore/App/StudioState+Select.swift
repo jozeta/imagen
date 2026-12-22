@@ -14,6 +14,27 @@ public extension StudioState {
             && isAvailable(.select) && !isRunning && !isImproving && !isOpening && !isSelecting
     }
 
+    /// A warm-up is loading the model and encoding the image (a click meanwhile waits behind it).
+    var isPreparingSelection: Bool { warmUpTask != nil }
+
+    /// The canvas's accessibility value with the Select tool: the crosshair and what the mask holds.
+    var selectCanvasValue: String {
+        var parts = ["Select tool."]
+        if let crosshair, let source {
+            let across = Int((crosshair.x / CGFloat(max(source.width, 1)) * 100).rounded())
+            let down = Int((crosshair.y / CGFloat(max(source.height, 1)) * 100).rounded())
+            parts.append("Crosshair at \(across) % across, \(down) % down.")
+        }
+        if maskLayers.isEmpty {
+            parts.append("Nothing selected yet.")
+        } else if maskLayers.count == 1, case let .region(region, erases: false) = maskLayers[0] {
+            parts.append("Selection covers about \(Int((region.coverage * 100).rounded())) % of the image.")
+        } else {
+            parts.append("The mask has \(maskLayers.count) parts.")
+        }
+        return parts.joined(separator: " ")
+    }
+
     /// The last change is a click (or Next outline) whose region has other outlines that differ.
     var canNextOutline: Bool {
         guard !isSelecting, !isRunning, maskUndo.last?.change == .selection,
@@ -33,6 +54,7 @@ public extension StudioState {
     func select(at point: CGPoint, mode: SelectMode) {
         guard canSelect, let source, let run = selectRun else { return }
         selectMessage = nil
+        selectAnnouncement = nil
         guard mode != .subtract || maskLayers.contains(where: \.paints) else {
             return report(Self.selectNothingToSubtract)
         }

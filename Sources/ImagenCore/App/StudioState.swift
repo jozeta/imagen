@@ -121,7 +121,7 @@ import os
     public internal(set) var imageKey = UUID()
     @ObservationIgnored var selectID: UUID?
     @ObservationIgnored var selectTask: Task<Void, Never>?
-    @ObservationIgnored var warmUpTask: Task<Void, Never>?
+    var warmUpTask: Task<Void, Never>? // observed: `isPreparingSelection`
     @ObservationIgnored var warmedKey: UUID?
     let subjectPoint: @Sendable (CGImage) async -> CGPoint
 

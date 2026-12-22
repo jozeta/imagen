@@ -2,10 +2,12 @@ import ImagenCore
 import SwiftUI
 
 /// The image being edited, fitted to the canvas, with its mask as a translucent accent overlay. In Replace and Remove
-/// a drag paints (or erases) the mask; strokes are stored in image pixels, so the mask fits the full-size image.
+/// a drag paints (or erases) the mask with the Brush tool; strokes are stored in image pixels, so the mask fits the
+/// full-size image. With the Select tool a click outlines what is under it (Shift adds, Option takes away), and the
+/// arrow keys move a crosshair that Return clicks.
 /// Edit by instruction shows the image without the brush; Extend shows it inside a dashed outline of the size it will
 /// grow to, the new area hatched. The canvas takes keyboard focus when an image opens and
-/// when a stroke starts, and then handles the brush keys: [ and ] (size) and E (brush or eraser).
+/// when a stroke starts, and then handles the brush keys: [ and ] (size), E (brush or eraser) and S (brush or Select).
 struct EditCanvas: View {
     @Bindable var state: StudioState
     let source: CGImage
@@ -19,7 +21,11 @@ struct EditCanvas: View {
     @State private var pointer: CGPoint?
 
     private var masks: Bool { state.editTask == .replace || state.editTask == .remove || state.editTask == .create }
-    private var brushes: Bool { masks && !state.isRunning }
+    private var brushes: Bool { masks && !state.isRunning && state.maskTool == .brush }
+    /// The Select tool takes clicks on the canvas.
+    private var selects: Bool { masks && state.maskTool == .select }
+    /// Region previews already drawn, so hovering doesn't redraw them.
+    @State private var previews = RegionPreviews()
     /// Extend's plan for the chosen layout, while Extend is chosen.
     private var extendPlan: ExtendGeometry? { state.editTask == .extend ? state.extendGeometry : nil }
     /// The size the image grows to, while Extend is chosen.
@@ -42,7 +48,10 @@ struct EditCanvas: View {
                     .frame(width: frame.width, height: frame.height)
                     .position(x: frame.midX, y: frame.midY)
                 if masks {
-                    MaskOverlay(strokes: shownStrokes, geometry: geometry)
+                    MaskOverlay(layers: shownLayers, geometry: geometry, previews: previews)
+                    if selects, let crosshair = state.crosshair {
+                        Crosshair().position(geometry.viewPoint(for: crosshair))
+                    }
                     if brushes, let pointer {
                         BrushOutline(diameter: geometry.viewLength(state.brushRadius) * 2, erasing: state.erasing)
                             .position(pointer)
@@ -52,6 +61,8 @@ struct EditCanvas: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .contentShape(Rectangle())
             .gesture(brush(geometry), including: brushes ? .all : .none)
+            .gesture(click(geometry), including: selects ? .all : .none)
+            .pointerStyle(selects ? .rectSelection : nil)
             .onContinuousHover(coordinateSpace: .local) { phase in
                 switch phase {
                 case let .active(location):
@@ -64,8 +75,14 @@ struct EditCanvas: View {
         .focusable()
         .focusEffectDisabled()
         .focused(focus, equals: .canvas)
-        .onKeyPress(characters: CharacterSet(charactersIn: "[]eE"), phases: .down) { press in
+        .onKeyPress(characters: CharacterSet(charactersIn: "[]eEsS"), phases: .down) { press in
             handle(press) ? .handled : .ignored
+        }
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return], phases: .down) { press in
+            crosshairKey(press) ? .handled : .ignored
+        }
+        .onChange(of: state.selectAnnouncement) { _, text in
+            if let text { AccessibilityNotification.Announcement(text).post() }
         }
         .task(id: ObjectIdentifier(source)) {
             // A newly opened image takes focus, but not from a text field the user is typing in.
@@ -75,18 +92,22 @@ struct EditCanvas: View {
         .accessibilityLabel(state.sourceName.isEmpty ? "Image to edit" : "Image to edit: \(state.sourceName)")
         .accessibilityValue(maskDescription)
         .accessibilityAddTraits(.isImage)
+        .accessibilityHint(masks ? "S switches between Brush and Select. With Brush: E erases, left and right bracket "
+            + "change the size. With Select: arrow keys move a crosshair, Return selects there. Command-Z undoes." : "")
+        .accessibilityAction(named: "Select subject") { state.selectSubject() }
     }
 
-    /// The saved strokes and the one being drawn.
-    private var shownStrokes: [BrushStroke] {
-        guard !points.isEmpty else { return state.strokes }
-        return state.strokes + [BrushStroke(points: points, radius: state.brushRadius, erases: state.erasing)]
+    /// The saved mask and the stroke being drawn.
+    private var shownLayers: [MaskLayer] {
+        guard !points.isEmpty else { return state.maskLayers }
+        return state.maskLayers + [.stroke(BrushStroke(points: points, radius: state.brushRadius, erases: state.erasing))]
     }
 
     private var maskDescription: String {
         guard state.editTask != .instruct else { return "Edit by instruction changes the whole image" }
         guard state.editTask != .extend else { return growth.map(StudioState.extendGrowthLabel) ?? "No layout fits this image" }
         guard state.editTask != .upscale else { return state.upscaleNote ?? "This image is too large to upscale" }
+        if selects { return state.selectCanvasValue }
         switch state.strokes.count {
         case 0: return "Nothing brushed yet"
         case 1: return "1 brush stroke"
@@ -106,6 +127,39 @@ struct EditCanvas: View {
                                            isRunning: state.isRunning) else { return false }
         state.perform(action)
         return true
+    }
+
+    /// Arrows show and move the Select tool's crosshair (Shift: farther); Return clicks there (Shift adds, Option takes
+    /// away).
+    private func crosshairKey(_ press: KeyPress) -> Bool {
+        guard selects, state.canSelect || state.crosshair != nil else { return false }
+        let large = press.modifiers.contains(.shift)
+        switch press.key {
+        case .upArrow: state.moveCrosshair(across: 0, down: -1, large: large)
+        case .downArrow: state.moveCrosshair(across: 0, down: 1, large: large)
+        case .leftArrow: state.moveCrosshair(across: -1, down: 0, large: large)
+        case .rightArrow: state.moveCrosshair(across: 1, down: 0, large: large)
+        case .return:
+            guard !press.modifiers.contains(.command) else { return false }
+            state.selectAtCrosshair(mode: Self.mode(shift: large, option: press.modifiers.contains(.option)))
+        default: return false
+        }
+        return true
+    }
+
+    private static func mode(shift: Bool, option: Bool) -> SelectMode {
+        option ? .subtract : shift ? .add : .replace
+    }
+
+    /// A click on the image with the Select tool; Shift and Option are read from the event.
+    private func click(_ geometry: CanvasGeometry) -> some Gesture {
+        SpatialTapGesture(coordinateSpace: .local)
+            .onEnded { tap in
+                guard let point = geometry.imagePoint(for: tap.location) else { return }
+                focus.wrappedValue = .canvas
+                let flags = NSEvent.modifierFlags
+                state.select(at: point, mode: Self.mode(shift: flags.contains(.shift), option: flags.contains(.option)))
+            }
     }
 
     /// A drag that starts on the image paints one stroke; points that wander off the image are held at its edge.
@@ -180,11 +234,12 @@ private struct ExtendOutline: View {
     }
 }
 
-/// The mask in view coordinates: brushing strokes in the accent colour, erasing strokes cut out of them, all at once
-/// made translucent so the image shows through.
+/// The mask in view coordinates, layer by layer in order: painting strokes and regions in the accent colour, erasing
+/// ones cut out of what came before, all at once made translucent so the image shows through.
 private struct MaskOverlay: View {
-    let strokes: [BrushStroke]
+    let layers: [MaskLayer]
     let geometry: CanvasGeometry
+    let previews: RegionPreviews
 
     var body: some View {
         Canvas { context, _ in
@@ -192,7 +247,11 @@ private struct MaskOverlay: View {
             // The accent token at a fixed opacity; the outline below uses fixed white and black, not theme tokens, so
             // it stays visible over any photo (Låda Glass has no photo-overlay token).
             let colour = LadaGlass.accent.color
-            for stroke in strokes {
+            for layer in layers {
+                guard case let .stroke(stroke) = layer else {
+                    if case let .region(region, erases) = layer { draw(region, erases: erases, colour: colour, in: &context) }
+                    continue
+                }
                 let points = stroke.points.map(geometry.viewPoint(for:))
                 let width = geometry.viewLength(stroke.radius) * 2
                 context.blendMode = stroke.erases ? .clear : .normal
@@ -212,6 +271,17 @@ private struct MaskOverlay: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+
+    /// A region's preview (white where selected) tinted with the accent, or cutting out what is below it.
+    private func draw(_ region: RegionMask, erases: Bool, colour: Color, in context: inout GraphicsContext) {
+        let image = Image(decorative: previews.image(for: region, dilated: !erases), scale: 1)
+        let frame = geometry.imageFrame
+        context.blendMode = erases ? .destinationOut : .normal
+        context.drawLayer { layer in
+            if !erases { layer.addFilter(.colorMultiply(colour)) }
+            layer.draw(image, in: frame)
+        }
+    }
 }
 
 /// The brush's size and position under the pointer.
@@ -226,5 +296,47 @@ private struct BrushOutline: View {
             .frame(width: max(diameter, 4), height: max(diameter, 4))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// Region previews by region (few at a time), so redraws reuse them; the newest 16 kept.
+final class RegionPreviews: @unchecked Sendable {
+    private let lock = NSLock()
+    private struct Kept {
+        let region: RegionMask
+        let dilated: Bool
+        let image: CGImage
+    }
+
+    private var kept: [Kept] = []
+
+    func image(for region: RegionMask, dilated: Bool) -> CGImage {
+        if let hit = lock.withLock({ kept.first { $0.dilated == dilated && $0.region == region } }) { return hit.image }
+        let image = region.preview(dilated: dilated)
+        lock.withLock {
+            kept.append(Kept(region: region, dilated: dilated, image: image))
+            if kept.count > 16 { kept.removeFirst() }
+        }
+        return image
+    }
+}
+
+/// The Select tool's keyboard crosshair: a ring with a cross, white over black like the brush outline.
+private struct Crosshair: View {
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Color.black.opacity(0.5), lineWidth: 3)
+            Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: 1.5)
+            Path { path in
+                path.move(to: CGPoint(x: 12, y: 2))
+                path.addLine(to: CGPoint(x: 12, y: 22))
+                path.move(to: CGPoint(x: 2, y: 12))
+                path.addLine(to: CGPoint(x: 22, y: 12))
+            }
+            .stroke(Color.white.opacity(0.9), lineWidth: 1)
+        }
+        .frame(width: 24, height: 24)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

@@ -83,4 +83,22 @@ extension AppServicesTests {
         try services.delete(sam)
         try services.setModelFolder(later)
     }
+
+    /// A download pressed while a click or warm-up still runs is refused with a short wait, not the job's message.
+    func testADownloadDuringAWarmUpSaysToTryAgainInAMoment() async throws {
+        let fixture = try makeSelectFixture()
+        try installComponent("c-sam", in: fixture)
+        let gate = Gate()
+        let services = makeServices(fixture, segmenter: FakeSegmentEngine(gate: gate))
+        let images = try ImageFixtures()
+        defer { images.remove() }
+        services.studio.open(try images.write(images.solid(width: 300, height: 200), as: .png, name: "photo.png"))
+        try await waitFor { services.studio.source != nil }
+        services.studio.maskTool = .select
+        let flux = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q4"))
+        XCTAssertThrowsError(try services.download(flux)) { XCTAssertEqual($0 as? SettingsError, .busyBriefly) }
+        XCTAssertEqual(StudioState.message(for: SettingsError.busyBriefly), "Try again in a moment.")
+        await gate.open()
+        try await waitFor({ !services.isBusy }, timeout: .seconds(5))
+    }
 }

@@ -153,4 +153,41 @@ extension StudioStateSelectTests {
     func testTheSelectToolsHelpNamesTheDownload() {
         XCTAssertEqual(StudioState.unavailableHelp(.select), "Needs a download: SAM 2.1 Tiny")
     }
+
+    // MARK: - UI state
+
+    func testAWarmUpShowsAsPreparing() async throws {
+        fake.holdsWarmUps = true
+        let state = try await openedState(tool: .select)
+        try await waitFor { self.fake.warmUps.count == 1 }
+        XCTAssertTrue(state.isPreparingSelection)
+        XCTAssertTrue(state.canSelect, "a click waits behind the warm-up, it isn't refused")
+        state.cancelWarmUp()
+        XCTAssertFalse(state.isPreparingSelection)
+    }
+
+    func testAClickClearsTheLastAnnouncement() async throws {
+        let state = try await openedState()
+        try await click(state)
+        XCTAssertNotNil(state.selectAnnouncement)
+        fake.holdsClicks = true
+        state.select(at: CGPoint(x: 5, y: 5), mode: .add)
+        XCTAssertNil(state.selectAnnouncement, "the same text again is announced again")
+        try await waitFor { self.fake.clicks.count == 2 }
+        fake.release()
+        try await waitFor { !state.isSelecting }
+    }
+
+    func testTheCanvasValueForTheSelectTool() async throws {
+        let state = try await openedState(tool: .select)
+        XCTAssertEqual(state.selectCanvasValue, "Select tool. Nothing selected yet.")
+        state.moveCrosshair(across: 0, down: 0, large: false)
+        state.moveCrosshair(across: -5, down: 1, large: false)
+        try await click(state)
+        let coverage = Int((try Self.region().coverage * 100).rounded())
+        XCTAssertEqual(state.selectCanvasValue,
+                       "Select tool. Crosshair at 40 % across, 52 % down. Selection covers about \(coverage) % of the image.")
+        state.addStroke(stroke)
+        XCTAssertEqual(state.selectCanvasValue, "Select tool. Crosshair at 40 % across, 52 % down. The mask has 2 parts.")
+    }
 }
