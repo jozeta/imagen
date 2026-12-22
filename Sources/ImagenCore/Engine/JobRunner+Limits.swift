@@ -27,6 +27,16 @@ extension JobRunner {
         return false
     }
 
+    /// Adult styles make images from text only, and Create takes at most `ReferenceScaling.maxCount` references.
+    static func checkInputs(_ request: JobRequest) throws {
+        if request.style.isAdult, request.task != .create || !request.usedReferences.isEmpty {
+            throw JobError.adultTextOnly
+        }
+        guard request.usedReferences.count <= ReferenceScaling.maxCount else {
+            throw JobError.tooManyReferences(max: ReferenceScaling.maxCount)
+        }
+    }
+
     static func requireAllowed(_ text: String, hasFace: Bool, sexualContext: Bool = false) throws {
         if case let .refused(reason) = ContentLimits.check(prompt: text, referencesHaveFace: hasFace,
                                                            sexualContext: sexualContext) {

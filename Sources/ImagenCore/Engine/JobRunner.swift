@@ -156,10 +156,7 @@ public actor JobRunner {
         if request.task == .select { throw JobError.unsupportedTask(.select) }
         if request.task == .upscale { return try await performUpscale(request, events: events) }
         let referenced = request.usedReferences
-        if request.style.isAdult, request.task != .create || !referenced.isEmpty { throw JobError.adultTextOnly }
-        guard referenced.count <= ReferenceScaling.maxCount else {
-            throw JobError.tooManyReferences(max: ReferenceScaling.maxCount)
-        }
+        try Self.checkInputs(request)
         var prompt = try ProfilePreset.styledPrompt(request.prompt, style: request.style, task: request.task,
                                                     removeTarget: request.removeTarget,
                                                     hasReferences: !referenced.isEmpty)
