@@ -9,7 +9,7 @@ All notable changes to imagen are listed here, newest first.
 - **More selection models:** SAM 2.1 Base+ (166 MB, Better) and Large (457 MB, Best, now recommended) join Tiny for
   Click to select; clicks are as fast once loaded, and the first use takes longer.
 - **Sharper Uncensored images on 64 GB Macs:** Z-Image Turbo (bf16) runs the same download at full precision; the
-  4-bit model is now called Z-Image Turbo (4-bit). Removing either removes both, and the question says so.
+  4-bit model is now called Z-Image Turbo (4-bit). Removing either removes both, and the question says so; while another model uses the same files, the row says which instead of offering Remove.
 - **Two more Uncensored models (64 GB):** Beyond Reality (Z-Image), a photo-realism fine-tune used for Uncensored photo,
   and Z-Image Base, slower, with a built-in negative prompt against common flaws. Each adds a 12.3 GB download to
   Turbo's.

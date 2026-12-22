@@ -203,11 +203,13 @@ public enum ModelSelector {
         if let needed = WorkSizes.recommendedTier(for: preferred), needed > tier {
             throw SelectionError.needsMoreMemory(needed)
         }
-        // Every model but the one meant for the least memory (4-bit Turbo) is used at the full size only: short of
-        // memory, that one steps down rather than a better one shrinking the image.
-        let anchor = usable.min { (WorkSizes.recommendedTier(for: $0) ?? .xlarge) < (WorkSizes.recommendedTier(for: $1) ?? .xlarge) }
+        // Every model meant for this tier but the one meant for the least memory (4-bit Turbo) is used at the full
+        // size only: short of memory, that one steps down rather than a better one shrinking the image. Models meant
+        // for more memory come last and may step down too (as larger FLUX models do).
+        let needs = { (variant: ModelVariant) in WorkSizes.recommendedTier(for: variant) ?? .xlarge }
+        let anchor = usable.min { needs($0) < needs($1) }
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide,
-                         fullSizeOnly: usable.map(\.id).filter { $0 != anchor?.id })
+                         fullSizeOnly: usable.filter { $0.id != anchor?.id && needs($0) <= tier }.map(\.id))
     }
 
     /// The catalog's variants of the task's engine that do it (installed ones only when `installed` is given), on any

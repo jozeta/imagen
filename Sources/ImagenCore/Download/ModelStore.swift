@@ -214,10 +214,25 @@ public struct ModelStore: Sendable {
         }
     }
 
-    /// Installed variants on exactly the same components as `variant`: removing it removes them too.
+    /// Installed variants on exactly the same components as `variant`: removing it removes them too. None while
+    /// another model keeps all of those files (`keepers`), since removing then deletes nothing.
     public func twins(of variant: ModelVariant, in catalog: ModelCatalog) -> [ModelVariant] {
-        catalog.variants.filter { other in
+        guard keepers(of: variant, in: catalog).isEmpty else { return [] }
+        return catalog.variants.filter { other in
             other.id != variant.id && Set(other.componentIDs) == Set(variant.componentIDs) && isInstalled(other, in: catalog)
+        }
+    }
+
+    /// The installed models (twins aside) that use every installed file of `variant`, so removing it would delete
+    /// nothing (Z-Image Turbo while Base or Beyond Reality, on Turbo's files, is installed). Empty otherwise.
+    public func keepers(of variant: ModelVariant, in catalog: ModelCatalog) -> [ModelVariant] {
+        let shared = sharedComponentIDs(of: variant, in: catalog)
+        let installed = catalog.components(of: variant).filter { isInstalled($0) }.map(\.id)
+        guard !installed.isEmpty, installed.allSatisfy(shared.contains) else { return [] }
+        let own = Set(variant.componentIDs)
+        return catalog.variants.filter { other in
+            other.id != variant.id && Set(other.componentIDs) != own && !own.isDisjoint(with: other.componentIDs)
+                && isInstalled(other, in: catalog)
         }
     }
 

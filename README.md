@@ -145,7 +145,7 @@ image model is made 4-bit, so its measured memory use is high: about 31 GB at 76
 up to 1024 × 1024 on 48–63 GB Macs and 1536 × 1536 from 64 GB, and are greyed out below 48 GB. The same download also
 runs at full precision, listed as Z-Image Turbo (bf16, ★★★ Best) with no extra download: recommended from 64 GB
 (measured peaks up to 53 GB; about 40 s at 1024 × 1024), used at its full size only, else the 4-bit model (★ Good)
-steps in. Removing either removes both, since they are the same files.
+steps in. Removing either removes both, since they are the same files; while Base or Beyond Reality (below) is installed, which use them too, Settings → Models says so instead of offering Remove.
 
 Two more Uncensored models build on Z-Image Turbo's download and add only their own 12.3 GB image model, each recommended
 from 64 GB (measured peaks up to 53 GB):

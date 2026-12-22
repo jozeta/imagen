@@ -20,6 +20,8 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
         case downloading(Double)
         /// Installed: the bytes removing it frees (parts another installed model uses stay).
         case remove(freedBytes: Int64)
+        /// Installed, but these installed models (display names) use all its files: removing it would free nothing.
+        case usedBy([String])
         /// Its files are all in place but not all checked (a cancelled check): checking turns it on, no download.
         case check
         /// Its files need a Hugging Face account and no one is signed in (Settings → General).
@@ -35,6 +37,11 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     public let recommendedTier: MemoryTier?
     public let badges: [Badge]
     public let action: Action
+
+    /// The note in place of Remove for `.usedBy`.
+    public static func usedByText(_ names: [String]) -> String {
+        "Used by \(names.joined(separator: " and ")): remove \(names.count == 1 ? "that" : "those") first."
+    }
 
     public var id: String { variant.id }
 
@@ -121,7 +128,11 @@ public enum ModelTable {
     private static func action(for variant: ModelVariant, catalog: ModelCatalog, store: ModelStore,
                                downloads: [String: Double], signedIn: Bool) -> ModelRow.Action {
         if let fraction = downloads[variant.id] { return .downloading(fraction) }
-        if store.isInstalled(variant, in: catalog) { return .remove(freedBytes: store.freedSize(variant, in: catalog)) }
+        if store.isInstalled(variant, in: catalog) {
+            let keepers = store.keepers(of: variant, in: catalog)
+            if !keepers.isEmpty { return .usedBy(keepers.map(\.displayName)) }
+            return .remove(freedBytes: store.freedSize(variant, in: catalog))
+        }
         if store.isPresent(variant, in: catalog) { return .check }
         if variant.needsAccount == true, !signedIn { return .needsAccount }
         return .download(bytes: store.bytesToDownload(variant, in: catalog))

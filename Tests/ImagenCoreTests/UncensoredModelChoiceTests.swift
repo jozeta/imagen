@@ -66,4 +66,17 @@ final class UncensoredModelChoiceTests: XCTestCase {
         XCTAssertEqual(try pick(.adultPainting).preferred.id, "zimage-turbo-bf16")
         XCTAssertEqual(try pick(.adultPainting).fallbacks.map(\.id), ["zimage-base", "zimage-turbo"])
     }
+
+    /// A tier chosen below a model's own (Large on a 64 GB Mac) tries the tier's model first: larger ones come last and
+    /// are never full-size-only, as on the FLUX ladder.
+    func testLargerModelsAreNotTriedAtFullSizeFirst() throws {
+        let all: Set<String> = ["zimage-turbo", "zimage-turbo-bf16", "zimage-base", "zimage-beyond-reality"]
+        let large = try ModelSelector.select(style: .adultPhoto, task: .create, tier: .large, catalog: catalog,
+                                             installed: all)
+        XCTAssertEqual(large.preferred.id, "zimage-turbo")
+        XCTAssertEqual(large.fullSizeOnly, [])
+        let xlarge = try ModelSelector.select(style: .adultPhoto, task: .create, tier: .xlarge, catalog: catalog,
+                                              installed: all)
+        XCTAssertEqual(Set(xlarge.fullSizeOnly), ["zimage-turbo-bf16", "zimage-base", "zimage-beyond-reality"])
+    }
 }

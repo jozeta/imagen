@@ -328,6 +328,11 @@ private struct ModelRowView: View {
                 .disabled(services.isBusy)
                 .accessibilityLabel("Check \(row.variant.displayName)")
                 .accessibilityHint("Checks the model files already on this Mac, then turns its features on")
+        case let .usedBy(names):
+            Text(ModelRow.usedByText(names))
+                .font(LadaGlass.Typography.label)
+                .foregroundStyle(LadaGlass.Colors.muted)
+                .fixedSize(horizontal: false, vertical: true)
         case .needsAccount:
             Text(StudioState.message(for: SettingsError.needsAccount))
                 .font(LadaGlass.Typography.label)

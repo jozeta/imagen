@@ -32,12 +32,31 @@ final class ModelStoreTwinTests: XCTestCase {
     func testTheQuestionNamesTheTwinThatGoesToo() throws {
         let (store, catalog) = try installed()
         let bf16 = try XCTUnwrap(catalog.variant(id: "bf16"))
-        XCTAssertEqual(store.twins(of: bf16, in: catalog).map(\.id), ["four-bit"])
+        let fourBit = try XCTUnwrap(catalog.variant(id: "four-bit"))
+        let withoutBase = try ModelCatalog(components: catalog.components, variants: [fourBit, bf16])
+        XCTAssertEqual(store.twins(of: bf16, in: withoutBase).map(\.id), ["four-bit"])
         XCTAssertEqual(store.twins(of: try XCTUnwrap(catalog.variant(id: "base")), in: catalog), [])
         XCTAssertEqual(StudioState.removeQuestion("Z-Image Turbo (bf16)", freedBytes: 20_500_000_000,
                                                   alsoRemoves: ["Z-Image Turbo (4-bit)"]),
                        "Remove Z-Image Turbo (bf16)? This frees 20.5 GB and also removes Z-Image Turbo (4-bit), which "
                            + "uses the same files. Features that need it are turned off until you download it again.")
+    }
+
+    /// While Base keeps the shared files, removing either Turbo would delete nothing: the row says what uses them and
+    /// offers no Remove, and no twin is said to go.
+    func testATwinWhoseFilesAnotherModelKeepsIsUsedByIt() throws {
+        let (store, catalog) = try installed()
+        let fourBit = try XCTUnwrap(catalog.variant(id: "four-bit")), bf16 = try XCTUnwrap(catalog.variant(id: "bf16"))
+        XCTAssertEqual(store.twins(of: bf16, in: catalog), [], "nothing goes")
+        XCTAssertEqual(store.keepers(of: fourBit, in: catalog).map(\.id), ["base"])
+        XCTAssertEqual(store.keepers(of: try XCTUnwrap(catalog.variant(id: "base")), in: catalog), [])
+        let rows = ModelTable.rows(catalog: catalog, store: store, physicalMemory: 64 << 30, tier: .xlarge,
+                                   downloads: [:], adultContent: true)
+        XCTAssertEqual(rows.first { $0.id == "four-bit" }?.action, .usedBy(["base"]))
+        XCTAssertEqual(rows.first { $0.id == "base" }?.action, .remove(freedBytes: 3))
+        XCTAssertEqual(ModelRow.usedByText(["Beyond Reality (Z-Image)"]),
+                       "Used by Beyond Reality (Z-Image): remove that first.")
+        XCTAssertEqual(ModelRow.usedByText(["A", "B"]), "Used by A and B: remove those first.")
     }
 
     func testAModelWithFilesOfItsOwnKeepsTheSharedOnes() throws {
