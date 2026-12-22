@@ -393,7 +393,8 @@ mouse, focus the image and use the arrow keys to move a crosshair and Return to 
 **After an edit.** **Keep editing this** makes the result the image to edit, with a fresh mask; **Back to the
 original** returns to the image and mask you started from. Every result is saved in the output folder.
 
-**Use the history.** Click a thumbnail in the sidebar to show that image; its context menu (right-click) has
+**Use the history.** Click a thumbnail in the sidebar to show that image (an image Generate Image made also puts its
+description and style back in the prompt bar); its context menu (right-click) has
 **Edit this**, **Use again** (its style, size, description and reference images back in Generate Image), **Copy
 Image**, **Copy Prompt**, **Share…**, **Open** (in your default image app), **Show in Finder**, **Remove from History**
 (the file stays) and **Move to Trash** (the item goes and the file moves to the Trash, where Finder's Put Back

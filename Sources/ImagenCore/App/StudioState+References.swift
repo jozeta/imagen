@@ -84,13 +84,10 @@ public extension StudioState {
     func useAgain(_ item: HistoryItem) {
         guard !isImproving, !isRunning, item.task == .create else { return }
         mode = .create
-        style = allowed(item.style)
+        restoreDescription(of: item)
         aspect = item.width > item.height ? .landscape : item.width < item.height ? .portrait : .square
-        prompt = item.prompt
-        improvement = item.originalPrompt.flatMap { $0 == item.prompt ? nil : Improvement(original: $0, improved: item.prompt) }
         referenceGeneration += 1
         references = []
-        referenceMessage = item.style == style ? nil : Self.adultStylesOffNote
         let urls = item.references.prefix(Self.maxReferences).compactMap(referenceURL)
         let missing = item.references.count - urls.count
         guard !urls.isEmpty || missing > 0 else { return }
@@ -108,6 +105,15 @@ public extension StudioState {
                 referenceMessage = "Some of this image's reference images are no longer there."
             }
         }
+    }
+
+    /// Puts a Generate Image item's description (with ⌘Z to the user's own text when it was improved) and style back;
+    /// an Adult style with Adult content off becomes the default style, with a note.
+    func restoreDescription(of item: HistoryItem) {
+        style = allowed(item.style)
+        prompt = item.prompt
+        improvement = item.originalPrompt.flatMap { $0 == item.prompt ? nil : Improvement(original: $0, improved: item.prompt) }
+        referenceMessage = item.style == style ? nil : Self.adultStylesOffNote
     }
 
     /// The message when more images are added than fit.

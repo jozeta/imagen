@@ -2,7 +2,8 @@ import AppKit
 import ImagenCore
 import SwiftUI
 
-/// Thumbnails of finished images, newest first; choosing one shows it on the canvas, and its context menu (or the
+/// Thumbnails of finished images, newest first; choosing one shows it on the canvas (a Generate Image one also puts its
+/// description and style back), and its context menu (or the
 /// accessibility actions) opens it in Edit or uses its settings again (style, size, prompt and reference images).
 struct HistoryStrip: View {
     let items: [HistoryItem]

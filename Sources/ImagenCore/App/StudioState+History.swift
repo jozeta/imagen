@@ -6,11 +6,13 @@ public extension StudioState {
         history = await loadHistory()
     }
 
-    /// Shows a finished image from the history on the canvas (in Create mode).
+    /// Shows a finished image from the history on the canvas (in Create mode), with its description and style.
     func show(_ item: HistoryItem) {
         guard !isRunning else { return }
         revealed.insert(item.id)
         mode = .create
+        // A Generate Image item's description and style come back in the field (an edit's text isn't one).
+        if item.task == .create, !isImproving { restoreDescription(of: item) }
         shownPrompt = item.prompt
         steppedDown = false
         largestSide = nil
