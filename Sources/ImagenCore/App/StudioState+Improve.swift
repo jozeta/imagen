@@ -6,7 +6,7 @@ import os
 /// edit starts while it runs, nor it while one runs or a click does; it cancels a warm-up.
 public extension StudioState {
     var canImprove: Bool {
-        mode == .create && !style.isAdult && improveRun != nil && !isRunning && !isImproving && !isSelecting && !isAddingReferences
+        mode == .create && improveRun != nil && !isRunning && !isImproving && !isSelecting && !isAddingReferences
             && isAvailable(.improve)
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -28,7 +28,8 @@ public extension StudioState {
         improveMessage = nil
         isImproving = true
         onJobStart?()
-        let (style, images) = (style, references.map(\.image))
+        // Adult styles make images from text only: their Improve sends no references either.
+        let (style, images) = (style, style.isAdult ? [] : references.map(\.image))
         // Each text is the whole answer so far, so only the newest matters.
         let (stream, texts) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingNewest(1))
         improveTask = Task {

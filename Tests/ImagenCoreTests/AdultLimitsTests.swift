@@ -79,6 +79,21 @@ extension JobRunnerTests {
 }
 
 extension JobRunnerTests {
+    /// Improve runs on FLUX's encoder for every style: an Adult style's text is rewritten with the Adult instructions.
+    func testImproveWithAnAdultStyleUsesFLUXsEncoder() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-q8", in: fixture)
+        let engine = FakeEngine(improved: "A tall woman on a sunlit beach.")
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     probe: FakeProbe(physicalMemory: 24 * Self.gib, available: 20 * Self.gib))
+        let text = try await runner.runner.improve(prompt: "a woman on a beach", style: .adultPhoto) { _ in true }
+        XCTAssertEqual(text, "A tall woman on a sunlit beach.")
+        let sentValue = await engine.improveRequests.first
+        let sent = try XCTUnwrap(sentValue)
+        XCTAssertEqual(sent.variant.id, "flux2-klein-4b-q8")
+        XCTAssertEqual(sent.systemPrompt, PromptImprovement.systemPrompt(for: .adultPhoto))
+    }
+
     func testImproveWithAnAdultStyleRefusesAMinor() async throws {
         let fixture = try makeFixture()
         let (runner, _) = makeRunner(fixture)
@@ -87,6 +102,17 @@ extension JobRunnerTests {
             XCTFail("expected a refusal")
         } catch {
             XCTAssertEqual(error as? JobError, .contentRefused(.minors))
+        }
+    }
+}
+
+final class AdultImproveTextTests: XCTestCase {
+    /// The Adult instructions name the look and keep every person an adult.
+    func testTheAdultInstructionsKeepEveryoneAnAdult() {
+        for style in Style.allCases where style.isAdult {
+            let text = PromptImprovement.systemPrompt(for: style)
+            XCTAssertTrue(text.contains("adults over 25"), style.rawValue)
+            XCTAssertTrue(text.contains(style.displayName), style.rawValue)
         }
     }
 }

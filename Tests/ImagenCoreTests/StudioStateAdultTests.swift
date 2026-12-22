@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import XCTest
+import os
 @testable import ImagenCore
 
 /// Settings → Adult content in the studio: Adult styles show only while it is on, make images from text only, and a
@@ -76,12 +77,16 @@ final class StudioStateAdultTests: XCTestCase {
         XCTAssertNil(state.adultBlockReason)
     }
 
-    func testImproveIsBlockedWithAnAdultStyle() {
-        let state = adultState(improve: { prompt, _, _, _ in prompt })
+    /// Improve works with an Adult style, and sends no reference images (Adult styles make images from text only).
+    func testImproveWorksWithAnAdultStyleWithoutReferences() async throws {
+        let sent = OSAllocatedUnfairLock<Int?>(initialState: nil)
+        let state = adultState(improve: { prompt, _, images, _ in sent.withLock { $0 = images.count }; return prompt })
+        state.references = [StudioState.ReferenceImage(image: images.solid(width: 64, height: 64), name: "a.png")]
         state.prompt = "a woman on a beach"
-        XCTAssertFalse(state.canImprove)
-        state.style = .standard
         XCTAssertTrue(state.canImprove)
+        state.improve()
+        for _ in 0..<200 where sent.withLock({ $0 }) == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(sent.withLock { $0 }, 0)
     }
 
     func testEditIsBlockedWithAnAdultStyle() async throws {

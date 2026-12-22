@@ -147,8 +147,7 @@ struct PromptBar: View {
     }
 
     private var improveHelp: String {
-        if let reason = state.adultBlockReason { return reason }
-        return state.isAvailable(.improve)
+        state.isAvailable(.improve)
             ? "Rewrites your description into a fuller one for the chosen style. Command-I."
             : StudioState.unavailableHelp(.improve)
     }

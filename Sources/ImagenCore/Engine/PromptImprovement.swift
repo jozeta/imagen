@@ -18,6 +18,10 @@ public enum PromptImprovement {
         let look: String
         let hint: String
         switch style.family {
+        case _ where style.isAdult:
+            look = "\(name), \(style.look)"
+            hint = "Every person in it is a fictional adult: describe them as adults over 25, with their build, face, "
+                + "hair, pose and clothing, then the setting, lighting and composition."
         case .photo:
             look = "a realistic photograph, \(name) style"
             hint = "Describe it as a real photograph: setting, camera angle, lighting, composition, materials, mood."

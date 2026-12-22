@@ -450,7 +450,8 @@ what they don't catch, is in [SECURITY.md](SECURITY.md).
 Settings → General → **Adult content** is off unless you turn it on, and asks you to confirm you are 18 or older and
 will use it only for fictional adults. While it is on, the Style menu has an **Adult** section (Adult photo, Adult
 painting, Adult illustration) that runs on Z-Image Turbo (download it from the banner or Settings → Models). Adult styles make images
-from your description only: reference images stay listed but greyed out and aren't sent, ✨ Improve prompt is off,
+from your description only: reference images stay listed but greyed out and aren't sent, ✨ Improve prompt rewrites with FLUX's text model
+(which may tone a description down; the content limits check its answer),
 and Replace and Edit by instruction need another style (Remove, Extend and Upscale ignore the style). The content
 limits stay on and are stricter with an Adult style: any word for a child or an age under 18 is refused, even with no
 sexual word. The finished image is not checked. Turning it off hides the section and the model again; adult images

@@ -275,7 +275,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   only while it is on (`menuGroups(adultContent:)`; the edit toolbar uses `editGroups`, never Adult); a stored or
   "Use again" Adult style with it off is `Style.defaultStyle` ("Adult styles are off in Settings."). With an Adult
   style: `currentFeature` is `AppFeature.adult` ("Adult content"), Generate sends no references (kept, greyed),
-  Improve and references are greyed with `adultBlockReason`, Replace and Instruct are greyed, and Remove/Extend/Upscale
+  references are greyed with `adultBlockReason`, Improve runs on FLUX's encoder (planned as the default style,
+  Adult instructions in `PromptImprovement`, no references), Replace and Instruct are greyed, and Remove/Extend/Upscale
   ignore it (`editStyle` = the default style). Adult extras (`StudioState+AdultExtras`, `AppServices+AdultExtras`):
   `SavedCharacter` (name ≤ 40, description ≤ 500, ≤ 50 in `AppSettings.characters`, checked by the limits with
   `sexualContext` when made and when read back; no seed), `PromptDetails` (no age/body/school words, a test checks),

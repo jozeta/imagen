@@ -38,13 +38,15 @@ extension JobRunner {
         guard text.count <= ProfilePreset.maxPromptLength else {
             throw PromptError.tooLong(max: ProfilePreset.maxPromptLength)
         }
+        let references = style.isAdult ? [] : references
         let scaled = try await Self.offActor { references.prefix(ReferenceScaling.maxCount).map { ReferenceScaling.scaled($0) } }
         let hasFace = await anyFace(in: scaled)
         // An Adult style's look is sexual on its own (`ContentLimits.check`'s `sexualContext`).
         let adult = style.isAdult
         try Self.requireAllowed(text, hasFace: hasFace, sexualContext: adult)
         // The model Generate Image would use: reference work when references come with the text.
-        let plan = try await choosePlan(style: style, task: .create, kind: .improve,
+        // FLUX's encoder rewrites for every style: an Adult style (Z-Image, which has none) asks as the default style.
+        let plan = try await choosePlan(style: style.isAdult ? .defaultStyle : style, task: .create, kind: .improve,
                                         improving: scaled.isEmpty ? .create : .reference, events: { _ in })
         let request = ImproveRequest(variant: plan.variant, modelDirectory: store.root,
                                      systemPrompt: PromptImprovement.systemPrompt(for: style), prompt: text,
