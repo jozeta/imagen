@@ -103,7 +103,7 @@ final class StudioStateUpscaleTests: XCTestCase {
                            + "Mac, to turn it on.")
     }
 
-    func testSwitchingToUpscaleAndBackKeepsTheTextAndTheMask() async throws {
+    func testSwitchingToUpscaleAndBackClearsTheTextAndKeepsTheMask() async throws {
         let state = try await opened(300, 300)
         state.editTask = .replace
         state.editPrompt = "a beach"
@@ -111,7 +111,7 @@ final class StudioStateUpscaleTests: XCTestCase {
         state.addStroke(stroke)
         state.editTask = .upscale
         state.editTask = .replace
-        XCTAssertEqual(state.editPrompt, "a beach")
+        XCTAssertEqual(state.editPrompt, "")
         XCTAssertEqual(state.strokes, [stroke])
     }
 

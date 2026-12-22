@@ -45,9 +45,10 @@ struct EditCanvas: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let geometry = CanvasGeometry(imageSize: CGSize(width: source.width, height: source.height), viewSize: proxy.size)
+            let geometry = CanvasGeometry(imageSize: CGSize(width: source.width, height: source.height),
+                                          viewSize: proxy.size, zoom: state.zoom)
             let preview = extendPlan.map {
-                ExtendPreview.frames(final: $0.finalSize, original: $0.originalRect, viewSize: proxy.size)
+                ExtendPreview.frames(final: $0.finalSize, original: $0.originalRect, viewSize: proxy.size, zoom: state.zoom)
             }
             let frame = preview?.image ?? geometry.imageFrame
             ZStack(alignment: .topLeading) {
@@ -71,6 +72,7 @@ struct EditCanvas: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .overlay(alignment: .bottomTrailing) { ZoomControls(state: state) }
             .contentShape(Rectangle())
             .gesture(brush(geometry), including: Self.mask(reach.brush))
             .gesture(click(geometry), including: Self.mask(reach.click))
@@ -84,6 +86,7 @@ struct EditCanvas: View {
                 }
             }
         }
+        .canvasZooming(state, imageSize: growth ?? CGSize(width: source.width, height: source.height))
         .focusable()
         .focusEffectDisabled()
         .focused(focus, equals: .canvas)
@@ -205,8 +208,9 @@ struct EditCanvas: View {
 
 /// Where the image sits in its grown canvas (`ExtendGeometry.originalRect`, in final pixels), and both fitted to the view.
 private enum ExtendPreview {
-    static func frames(final: CGSize, original: CGRect, viewSize: CGSize) -> (canvas: CGRect, image: CGRect) {
-        let fit = CanvasGeometry(imageSize: final, viewSize: viewSize)
+    static func frames(final: CGSize, original: CGRect, viewSize: CGSize,
+                       zoom: CanvasZoom) -> (canvas: CGRect, image: CGRect) {
+        let fit = CanvasGeometry(imageSize: final, viewSize: viewSize, zoom: zoom)
         let canvas = fit.imageFrame
         let scale = canvas.width / max(final.width, 1)
         let image = CGRect(x: canvas.minX + original.minX * scale, y: canvas.minY + original.minY * scale,

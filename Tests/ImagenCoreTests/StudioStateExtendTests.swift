@@ -32,14 +32,14 @@ final class StudioStateExtendTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: state.extendLayouts.map { ($0.layout, $0.unavailable) })
     }
 
-    func testSwitchingToExtendKeepsTheTextAndTheMask() async throws {
+    func testSwitchingToExtendClearsTheTextAndKeepsTheMask() async throws {
         let state = try await opened(300, 300)
         state.editTask = .replace
         state.editPrompt = "a beach"
         let stroke = BrushStroke(points: [CGPoint(x: 10, y: 10)], radius: 5, erases: false)
         state.addStroke(stroke)
         state.editTask = .extend
-        XCTAssertEqual(state.editPrompt, "a beach")
+        XCTAssertEqual(state.editPrompt, "")
         XCTAssertEqual(state.strokes, [stroke])
         XCTAssertEqual(state.currentFeature, .extend)
     }

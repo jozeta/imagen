@@ -72,7 +72,8 @@ import os
     // MARK: Edit
 
     /// Replace, Remove, Instruct, Extend or Upscale (Create is not an edit).
-    public var editTask: ImageTask = .replace { didSet { if editTask != oldValue { warmUpSelection() } } }
+    /// Switching to another edit empties the text field (`editTaskChanged`).
+    public var editTask: ImageTask = .replace { didSet { if editTask != oldValue { editTaskChanged() } } }
     /// Extend's layout: one the opened image allows at `extendSide` (`chooseExtendLayout`), nil when none does.
     public internal(set) var extendLayout: ExtendLayout?
     /// The work size Extend's layouts are judged at: the tier's edit size (`AppServices` keeps it current).
@@ -100,6 +101,9 @@ import os
     }
     /// A finished edit, shown until the user keeps it (`useResultAsSource`) or goes back (`discardEditResult`).
     public internal(set) var editResult: URL?
+    /// The canvas on screen's zoom and pan (`StudioState+Zoom`).
+    public internal(set) var zoom: CanvasZoom = .fit
+    var zoomCanvas: ZoomCanvas?
 
     // MARK: Mask undo and click-to-select (`StudioState+Mask`, `StudioState+Select`)
     /// Every mask change's earlier layers, oldest first, at most `maskUndoLimit`; emptied by an open.

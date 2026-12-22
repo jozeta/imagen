@@ -71,6 +71,18 @@ struct ImagenApp: App {
             }
             // ⌘Z undoes the last mask change in the studio window's Edit mode, and is the usual undo everywhere else
             // (and in text fields).
+            CommandGroup(after: .toolbar) {
+                Button("Zoom In") { studio.zoomIn() }
+                    .keyboardShortcut("+", modifiers: .command)
+                    .disabled(!studio.canZoom || studio.zoom.scale >= CanvasZoom.maximum)
+                Button("Zoom Out") { studio.zoomOut() }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(!studio.canZoom || studio.zoom.isFit)
+                Button("Zoom to Fit") { studio.zoomToFit() }
+                    .keyboardShortcut("0", modifiers: .command)
+                    .disabled(!studio.canZoom || studio.zoom.isFit)
+                Divider()
+            }
             CommandGroup(replacing: .undoRedo) {
                 let undo = undoCommand
                 Button(undo.title) {
