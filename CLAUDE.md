@@ -109,7 +109,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `imageKey` on Replace/Remove with Select chosen, cancelled by a job or an open; the keyboard crosshair),
   `StudioState+Screenshots` (debug staging through `stageFinished`/`stageSource`) and `StudioState+Text` (error
   copy, notes, captions, the greyed-out feature messages). `Imaging/CanvasGeometry` maps view points
-  to image pixels (aspect-fit) for the brush
+  to image pixels (aspect-fit, then `CanvasZoom`: 1–16×, the offset clamped so the image covers the view on a larger
+  axis) for the brush; `StudioState+Zoom` keeps the zoom (reset to fit for a new image size) and
+  `Views/CanvasZoomSupport` feeds it pinch, ⌘-scroll and two-finger scroll (an `NSEvent` scroll monitor) and shows
+  the zoom buttons; switching edits empties `editPrompt` (`editTaskChanged`)
 - `Sources/Imagen/ImagenApp.swift`: also the `AppDelegate` that opens files from Finder and the command line
   (AppKit's own handling of command-line files is off: it would launch with no window)
 - `Sources/ImagenCore/`: logic, kept out of the views so it can be tested without a GPU. Planned:
@@ -130,7 +133,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `CompiledModelCache`, one `.imagen-compiled-<name>` sidecar per package); `Segmenting/` (`SegmentEngine`,
   `SegmentGeometry`: image ↔ 1024² encoder ↔ 256² logits, `RegionMask`: three outlines + scores, the best one chosen,
   its largest component around the click, rasterized with `dilation(forLongSide:)` = clamp(0.004 × side, 3, 12));
-  `Imaging/MaskLayer` (`.stroke` or `.region(_, erases:)`, rendered in order by `Mask.render`), `Imaging/SubjectPoint`
+  `Imaging/MaskLayer` (`.stroke` or `.region(_, erases:)`, rendered in order by `Mask.render`), `Imaging/MaskShaping`
+  (grow, shrink, blur, feather inside), `Imaging/ColourMatch` (+ `SmoothFill`, push-pull), `Imaging/ExtendSeam`,
+  `Imaging/ObjectNamer` (Remove's name for the brushed area: Vision `VNClassifyImageRequest`), `Imaging/SubjectPoint`
   (Vision objectness saliency → the click point for Select subject); `Download/ZipDirectory` (the zip's directory and local records checked), `ZipExtractor`
   (imagen's own unpacking) and `Unpacker` (check, extract, walk, hash, atomic swap)
 - `Sources/ImagenEngineCoreML/`: `CoreMLUpscaleEngine` (the `UpscaleEngine` on Core ML; one instance app-wide;
@@ -208,9 +213,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   after any run in progress and a cancelled run's unload, so `JobRunner.guarded` asks it before reading free memory),
   `ImageEngine.releaseMemory()` frees it and the guard decides
   again when the decision doesn't reuse it (no plan, another variant or models folder) or the guard, given its bytes
-  back, would make a different plan (`JobRunner.worthReleasing`). A model the job reuses as decided stays loaded. Remove with an object name is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
+  back, would make a different plan (`JobRunner.worthReleasing`). A model the job reuses as decided stays loaded. Remove is judged as instruct work (`JobRequest.workKind`). Work sizes per tier: small 768, medium 1024, large
   1536 create / 1024 edits, xlarge (64 GB+) 2048 create / 1536 edits; every Text-section style (lettering, incl. Logo / icon,
-  Sticker, Poster) 1024 max everywhere; Photo-section styles get the photographic Remove fill, the rest a neutral one; Replace never
+  Sticker, Poster) 1024 max everywhere; Remove takes no text and no style ("remove the <`ObjectNamer` name>", else "remove the object"); Replace never
   sends a style's own look (`ProfilePreset.replaceLook`: Photo styles `photoReplaceLook`, Black & white
   `monochromeReplaceLook`, every other style `drawnReplaceMatch` "same art style, line work and colours"; Replace
   spike of 2026-12-22: "typography" or no match words made a photo-real object in a cartoon, the drawn match made a
@@ -222,7 +227,15 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   studio notes "Made at N × N, the largest size for this model", not "made smaller to fit free memory".
   Settings → Tier: Automatic (default, this Mac's tier) or any tier, higher allowed with a warning; a Mac under 16 GB
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
-- Replace/Remove regenerate only the masked region and composite it back at full resolution.
+- Replace/Remove regenerate only the masked region and composite it back at full resolution (spike of 2026-12-22 on the
+  owner's photos). Remove is always an instruct edit of the crop (filling the hole with RePaint left a ghost of the
+  object, pre-filled or not); `JobRunner+Remove` names the brushed area first (`objectNamer`, injectable). The engine
+  gets Replace's mask as given: `PipelineHost` no longer blurs it (σ = w/30 spread the object past the brush, half
+  made at its edge). `EditInput` blends Replace with the mask feathered inside the brush only (2 % of the crop's
+  short side) and Remove with it grown by its feather (4 %) and feathered outward; before blending, `ColourMatch`
+  takes out the model's low-frequency colour drift measured around the blend mask (differences over 24 levels are
+  content and left out). Extend's `ExtendCanvas.finish` tones the strips to the photo along each seam first
+  (`ExtendSeam`, up to 48 levels, fading across the strip).
 - Extend (`.extend` task and work kind, its own catalog peaks; work sides 768 / 1024 / 1024 / 1536 by tier, the work
   canvas's longer side): the source is scaled to the work canvas, placed on SplitMix64 grey noise (mean 128, σ 32,
   the job's seed), the mask is 255 over the new strips with a 32 px ramp into the image on growing sides only, and
