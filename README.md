@@ -3,8 +3,8 @@
 A simple, local AI image generator and editor for Apple Silicon Macs. Pick what kind of image you
 want from one Style menu (photos, painting, cartoon and anime, comics, 3D and game art, or lettering), type a prompt,
 and get an image. Or open a picture and
-change it, by brushing over a part and describing what goes there, by typing an instruction, or by extending it to a
-wider, taller or square picture.
+change it, by brushing over a part and describing what goes there, by typing an instruction, by extending it to a
+wider, taller or square picture, or by upscaling it to two or four times its size.
 
 imagen sets itself up. It recommends the right model for your Mac's memory, downloads it with one click, and picks
 the model and image size for every image itself. There are no model files, samplers or settings to learn. Everything runs on
@@ -46,6 +46,10 @@ model files, no sampler settings, no account needed.
     <td width="50%"><img src="docs/screenshots/styles.png" alt="The Style menu open, listing all its sections and styles, from Photo (Standard, Portrait, …) to Text (Text, Clean typography, Neon sign, … Poster), with Poster chosen"><br>The Style menu: 38 styles in seven sections, from Photo to Text (here with Poster chosen)</td>
     <td width="50%"><img src="docs/screenshots/edit-empty.png" alt="Edit with no image open: “Open an image to edit it”, a drop hint and an Open an image button"><br>Edit with no image yet: open one with the button, Command-O or by dropping it on the canvas</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/upscale.png" alt="The Edit screen with Upscale chosen: a photo of a lighthouse at dusk, the factor buttons ×2 (chosen) and ×4, the note “Will be 3072 × 3072.” and the Upscale button, with no text field"><br>Upscale: make an image two or four times larger, on the Neural Engine.</td>
+    <td width="50%"></td>
+  </tr>
 </table>
 
 ## Features
@@ -61,6 +65,8 @@ model files, no sampler settings, no account needed.
 - **Edit by instruction:** "make it night", "turn it into a watercolour", with no brush needed.
 - **Extend:** grow an image to 16:9, 9:16, a square, or zoom out on every side; the new area is drawn to match, and
   the original pixels stay as they were.
+- **Upscale:** make an image two or four times larger with Real-ESRGAN, which adds detail instead of just
+  stretching pixels; it runs on the Mac's Neural Engine and needs no text.
 - **Full resolution:** Replace and Remove change only the brushed area and blend it back into your photo at its
   full size; a 24-megapixel photo stays 24 megapixels.
 - **Simple model setup:** Settings → Models lists every model with what it does, its size and the memory it's
@@ -80,7 +86,7 @@ model files, no sampler settings, no account needed.
   16 GB Macs are supported but not yet tested on real hardware.
 - macOS 15 or newer. Building from source needs Xcode 16 or newer (Swift 6.0 or newer).
 - Disk space for the model: 8.3 to 12.2 GB, depending on your Mac's memory (see the table), plus 1 GB free while
-  it downloads.
+  it downloads. Upscale's model is another 31 MB (about 100 MB once unpacked and prepared).
 
 imagen uses FLUX.2 Klein 4B (Apache-2.0) from Black Forest Labs in one of three variants. Settings → Models
 recommends the one for your Mac's memory (any of them can be downloaded):
@@ -98,6 +104,10 @@ to 1024×1024 on every Mac, because larger sizes garble
 the letters. Replace and Remove work on the brushed area at these sizes and blend the result into the full-size
 photo. Extend works on the grown picture at these sizes (its longer side) and scales the result to the photo's own
 scale. The 4-bit model downloads the full-precision weights and is made smaller when it loads.
+
+Upscale uses its own small model, Real-ESRGAN x4plus (BSD-3-Clause, © 2021 Xintao Wang), converted for Core ML. It
+is the same on every Mac, runs on the Neural Engine (or the CPU if the Neural Engine can't run it), and is listed in
+Settings → Models with its own Download button.
 
 ## Installation
 
@@ -169,7 +179,7 @@ Settings (Command-comma) has two tabs.
 |---|---|---|
 | This Mac | | "This Mac: 64 GB · Extra large": this Mac's memory and its tier (Small 16–23 GB, Medium 24–47 GB, Large 48–63 GB, Extra large 64 GB or more), which decides the recommended model and the image sizes |
 | Tier | Automatic (this Mac's tier, e.g. "Automatic (Extra large)") | the tier imagen works at: Automatic, Small (16–23 GB), Medium (24–47 GB), Large (48–63 GB) or Extra large (64 GB or more), lower or higher than this Mac's own. It sets the recommended model and the image sizes of the next image. Above this Mac's own tier, Settings warns: "This Mac may not have enough memory for this tier. imagen will make images smaller or stop if memory runs short." The memory guard still checks every image. A Mac with less than 16 GB stays unsupported whatever is chosen, and Settings shows no warning there |
-| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
+| Models table | nothing installed | one row per model: its name and licence, what it's used for, the features it turns on (Generate Image, Improve prompt, Replace, Remove, Edit by instruction, Extend, or Upscale for the upscaler), its size (and what a download or removal really moves when parts are shared with another model), the memory it's recommended for, and **Download** or **Remove…**. "Recommended for this Mac" (or "Recommended for the chosen tier" when a Tier is chosen) marks the model the tier uses; "Needs more memory" marks one meant for more memory than this Mac has (it can still be downloaded, after a warning); "Needs account" marks one Hugging Face gives only to a signed-in account that accepted its terms (without a token in Settings → General, its row says "Sign in to Hugging Face in Settings → General to download this model."). A download shows its progress with **Cancel** and resumes next time. Remove asks first and keeps parts another installed model uses. Nothing can be downloaded or removed while an image is being made or models are being checked, and nothing removed while a model downloads |
 
 A chosen folder must be a folder imagen can write to; otherwise the setting stays as it was and Settings says why.
 
@@ -188,7 +198,7 @@ Other places and switches:
 
 | Keys | What they do |
 |---|---|
-| Command-Return | Create, Replace, Remove, Instruct or Extend (the button next to the text field) |
+| Command-Return | Create, Replace, Remove, Instruct, Extend or Upscale (the button next to the text field) |
 | Esc | cancel the image being made, or stop Improve prompt (your text comes back) |
 | Command-I | Improve prompt |
 | Command-Z | right after Improve prompt: back to your own text |
@@ -306,6 +316,15 @@ out draws the sides first and then the top and bottom. Borders and frames repeat
 first. Now and then the model repeats something from the picture in the new area (a second bench); press **Extend**
 again for another try. A history item made without text reads "Extended to 16:9" (or the layout used).
 
+**Upscale an image.** Choose **Upscale** (it needs the upscaler: Settings → Models, or **Download** in the banner,
+31 MB). Pick **×2** or **×4**; the note says the size of the result ("Will be 3072 × 3072."). Press **Upscale**
+(Command-Return). There is no text and no style: the model adds detail from the image alone. The result can be at most
+64 megapixels, so a factor that would go over it is greyed out with the reason (×4 up to 2000 × 2000 pixels, ×2 up
+to 4000 × 4000). The first upscale after a download (or a macOS update) prepares the model for this Mac, which takes a
+few seconds; later ones start at once. On an M5 Pro a 1000 × 1000 photo takes about 10 seconds at ×2 and up to
+half a minute at ×4, and the largest results (64 megapixels) take about 40 seconds (2000 × 2000 at ×4) to under two
+minutes (4000 × 4000 at ×2). A history item reads "Upscaled ×2" (or ×4). Keep editing the result to upscale it again.
+
 **After an edit.** **Keep editing this** makes the result the image to edit, with a fresh mask; **Back to the
 original** returns to the image and mask you started from. Every result is saved in the output folder.
 
@@ -341,7 +360,8 @@ use, and the licence of imagen (MIT) and of each installed model, with a link to
 Nothing leaves your Mac. The only network traffic is downloading models from huggingface.co, only when you press
 Download (in Settings → Models or the studio's banner), from revisions pinned in the app, and, if you add a Hugging
 Face token, one check of it with huggingface.co when you press Save. Every model file is checked against its SHA-256 hash when downloaded and when a models
-folder is first used; re-checked if a file changes. There is no
+folder is first used; re-checked if a file changes. The upscaler comes as a zip: imagen checks its whole layout before
+unpacking it with its own unpacker, writes only the files it expects, and checks each of their hashes too. There is no
 telemetry and no account of imagen's own. A Hugging Face token is optional (Settings → General, for models marked
 "Needs account"): it is kept in the Mac's Keychain, sent only to huggingface.co (its account check when you press Save,
 and downloads of those models; never to the file CDN a download redirects to), and never written to the settings,
@@ -354,12 +374,15 @@ what they don't catch, is in [SECURITY.md](SECURITY.md).
 ## Licence of the images
 
 The imagen code is MIT-licensed. Each model has its own licence, which Settings → Models links to next to its
-Download button (FLUX.2 Klein 4B: Apache-2.0). imagen is meant for **non-commercial use** of the images you make.
+Download button (FLUX.2 Klein 4B: Apache-2.0; Real-ESRGAN x4plus: BSD-3-Clause). imagen is meant for **non-commercial
+use** of the images you make.
 
 ## What's new
 
 ### Upcoming release (0.1.0, the first version)
 
+- Upscale: make an opened image two or four times larger (up to 64 megapixels) with Real-ESRGAN on the Neural
+  Engine; its 31 MB model downloads from Settings → Models.
 - Extend: grow an opened image to 16:9, 9:16, a square, or zoom out; the new area is drawn around the original,
   which stays as it was.
 - Optional Hugging Face account (Settings → General): with your own token, kept in the Keychain, imagen can download
@@ -389,8 +412,8 @@ Older versions are listed in [CHANGELOG.md](CHANGELOG.md).
 
 Next, in no fixed order and without dates:
 
-- **Milestone 2:** upscale, click an object to select it, and the Qwen-Image models for better lettering and
-  instruction edits. (Extend, the first Milestone 2 feature, is done.)
+- **Milestone 2:** click an object to select it, and the Qwen-Image models for better lettering and instruction
+  edits. (Extend and Upscale, the first Milestone 2 features, are done.)
 
 ## Tests
 
@@ -425,6 +448,17 @@ original pixels come back unchanged. `StudioGPUTests.testExtendsAPhotoTwiceThrou
 IMAGEN_MLX_TESTS=1 IMAGEN_CHECK_SOURCE=<photo> IMAGEN_CHECK_OUTPUT=<folder> swift test --filter ExtendGPUTests
 ```
 
+`UpscaleGPUTests` runs the real upscaler on the Neural Engine through the job runner: ×4 and ×2 of a generated image
+(or `IMAGEN_CHECK_SOURCE`), the compiled-model cache, and the memory peak at 64 megapixels (`testPeakAt64MPTimesFour`
+and `testPeakAt64MPTimesTwo`, each run alone). It downloads nothing and skips unless the upscaler is installed; its
+files are hard-linked into a temporary models folder, so nothing is written next to yours. Results go to
+`IMAGEN_CHECK_OUTPUT` as `u-*.png`. `StudioGPUTests.testUpscalesAPhotoTwiceThroughTheStudio` upscales
+`IMAGEN_CHECK_SOURCE` ×2 through the Edit screen's state, keeps the result and upscales it ×2 again (`up-*.png`):
+
+```sh
+IMAGEN_MLX_TESTS=1 swift test --filter UpscaleGPUTests
+```
+
 ### Screenshots
 
 Debug builds open in a fixed state when `IMAGEN_SCREENSHOT_STATE` is set, so the README screenshots can be taken
@@ -440,6 +474,7 @@ shows only the state's own image:
 | `create-references` | Generate Image with the reference images `IMAGEN_SCREENSHOT_REFERENCES` names (paths separated by `:`) over the prompt |
 | `improve` | Generate Image with an improved description (`IMAGEN_SCREENSHOT_PROMPT`) and Back to your text, for the user's text `IMAGEN_SCREENSHOT_ORIGINAL` |
 | `extend` | Edit, Extend: the image `IMAGEN_SCREENSHOT_IMAGE` names with the layout `IMAGEN_SCREENSHOT_LAYOUT` (`wider`, `taller`, `square` or `zoomOut`; default `wider`) chosen and its new size outlined |
+| `upscale` | Edit, Upscale: the image `IMAGEN_SCREENSHOT_IMAGE` names with the factor `IMAGEN_SCREENSHOT_FACTOR` (`2` or `4`; anything else ×2) chosen |
 | `styles` | Generate Image with the style `IMAGEN_SCREENSHOT_STYLE` names (a style's key such as `poster`; default the 90s dark antihero style), showing the image `IMAGEN_SCREENSHOT_IMAGE` names (if any) |
 
 `IMAGEN_SCREENSHOT_PROMPT` sets the description and `IMAGEN_SCREENSHOT_STYLE` the style of `styles`,
@@ -455,6 +490,13 @@ IMAGEN_MODELS_ROOT="$(mktemp -d)" IMAGEN_SCREENSHOT_STATE=no-models .build/debug
 Then capture only the app's window (`screencapture -o -l <window id>`). To make the size caption match the image,
 set `IMAGEN_FORCED_TIER` (`small`, `medium`, `large` or `xlarge`; debug builds only) for that launch: it wins over the
 Tier setting for that launch and is never saved.
+
+## Acknowledgements
+
+Upscale uses Real-ESRGAN x4plus by Xintao Wang et al. ([xinntao/Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)),
+"Copyright (c) 2021, Xintao Wang", under the
+[BSD-3-Clause licence](https://github.com/xinntao/Real-ESRGAN/blob/a4abfb2979a7bbff3f69f58f58ae324608821e27/LICENSE),
+in the Core ML conversion published as `VincentGOURBIN/RealESRGAN-CoreML` on Hugging Face.
 
 ## License
 

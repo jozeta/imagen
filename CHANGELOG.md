@@ -4,6 +4,14 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Upscale:** Edit has a fifth action. Choose **×2** or **×4** and press **Upscale** to make the opened image two
+  or four times larger with Real-ESRGAN x4plus (BSD-3-Clause, © 2021 Xintao Wang) on the Neural Engine, falling back
+  to the CPU when the Neural Engine can't run it. No text and no style: the model works from the image alone. The
+  result can be at most 64 megapixels; a factor that would go over it is greyed out with the reason. The 31 MB model
+  is listed in Settings → Models with its own Download button, unpacked by imagen's own checked unpacker, and prepared
+  for the Mac on first use (a few seconds, then cached). A history item reads "Upscaled ×2" (or ×4). About shows the
+  model's copyright line.
+
 - **Extend:** Edit has a fourth action next to Replace, Remove and Instruct. Choose **Wider 16:9**, **Taller 9:16**,
   **Square** or **Zoom out** (1.5 times on every side), optionally describe the whole scene, and press **Extend**:
   the canvas previews the new size with a dashed outline and the new area hatched, and the model draws the new area
