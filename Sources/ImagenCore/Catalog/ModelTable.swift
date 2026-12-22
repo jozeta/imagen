@@ -123,7 +123,7 @@ public enum ModelTable {
             let features = variant.isAdult ? [AppFeature.adult]
                 : AppFeature.allCases.filter { $0 != .adult && variant.tasks.contains($0.task) }
             let action = action(for: variant, catalog: catalog, store: store, downloads: downloads, signedIn: signedIn)
-            // Only where removing it frees something (not a twin another model keeps).
+            // Only where removing it frees something; twins are never noted (`betterInstalled`).
             let better: String?
             if case .remove = action {
                 better = betterInstalled(than: variant, installed: installed, tier: tier, catalog: catalog)?.displayName

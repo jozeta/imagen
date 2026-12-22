@@ -8,31 +8,44 @@ extension ModelRow {
 }
 
 extension ModelTable {
-    /// The installed model that makes this one unnecessary: of the same engine and kind (Uncensored or not), doing all
-    /// its tasks, ranked higher, and chosen first instead of it for every task and style it serves on this tier
-    /// (`ModelSelector` among the installed models). Nil when this model is still picked first for anything, or no
-    /// such model is installed. A smaller model kept as a memory fallback counts as unused: it is picked only when the
-    /// better one doesn't fit.
+    /// The installed model that makes this one unnecessary: the one `ModelSelector` picks first instead of it (among
+    /// the installed models, on this tier) for every task and style it serves, of the same engine and kind (Uncensored
+    /// or not), doing all its tasks, ranked higher, on other files (never a twin, which goes with it), and measured at
+    /// least as large for every kind of work this one is measured for at the tier's full size (else this one still
+    /// makes that work at full size, as 4B does reference images at Extra large beside 9B). Nil when this one is still
+    /// picked for anything, a selection fails (nothing is picked), or the picks differ. A smaller model kept as a
+    /// memory fallback counts as unused: it is picked only when the better one doesn't fit.
     public static func betterInstalled(than variant: ModelVariant, installed: Set<String>, tier: MemoryTier,
                                        catalog: ModelCatalog) -> ModelVariant? {
         guard installed.contains(variant.id), let quality = variant.quality else { return nil }
-        let candidates = catalog.variants.filter { other in
-            installed.contains(other.id) && other.id != variant.id && other.engine == variant.engine
-                && other.isAdult == variant.isAdult && variant.tasks.isSubset(of: other.tasks)
-                && (other.quality ?? .good) > quality
-        }
-        guard !candidates.isEmpty else { return nil }
         let styles = variant.isAdult ? Style.allCases.filter(\.isAdult) : [Style.standard]
-        for task in variant.tasks {
+        var picked: ModelVariant?
+        for task in variant.tasks.sorted(by: { $0.rawValue < $1.rawValue }) {
             for style in styles {
                 guard let chosen = try? ModelSelector.select(style: style, task: task, tier: tier, catalog: catalog,
-                                                             installed: installed).preferred else { continue }
-                if chosen.id == variant.id { return nil }
+                                                             installed: installed).preferred,
+                      chosen.id != variant.id, picked == nil || picked?.id == chosen.id else { return nil }
+                picked = chosen
             }
         }
-        // The best of them; among equals, the catalog's first.
-        return candidates.max { ($0.quality ?? .good) < ($1.quality ?? .good) }.flatMap { best in
-            candidates.first { $0.quality == best.quality }
+        guard let better = picked, better.engine == variant.engine, better.isAdult == variant.isAdult,
+              variant.tasks.isSubset(of: better.tasks), (better.quality ?? .good) > quality,
+              Set(better.componentIDs) != Set(variant.componentIDs),
+              coversFullSize(of: variant, with: better, tier: tier) else { return nil }
+        return better
+    }
+
+    /// For each kind of work `variant` has peaks for, `better`'s largest measured side up to the tier's full size is
+    /// at least `variant`'s.
+    private static func coversFullSize(of variant: ModelVariant, with better: ModelVariant, tier: MemoryTier) -> Bool {
+        let style: Style = variant.isAdult ? .adultPhoto : .standard
+        return Set(variant.peaks.map(\.kind)).allSatisfy { kind in
+            guard let side = WorkSizes.maxSide(tier: tier, kind: kind, style: style) else { return true }
+            let largest = { (model: ModelVariant) in
+                model.peaks.filter { $0.kind == kind && $0.side <= side }.map(\.side).max()
+            }
+            guard let own = largest(variant) else { return true }
+            return (largest(better) ?? -1) >= own
         }
     }
 }
