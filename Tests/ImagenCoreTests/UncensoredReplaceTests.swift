@@ -6,10 +6,16 @@ import XCTest
 /// Replace with an Uncensored style, on an image imagen proves it made: Z-Image runs the crop as image to image, then
 /// the job blends it back like any Replace. Anything else stays text only.
 final class UncensoredReplaceTests: XCTestCase {
-    func testItIsPlannedAsZImageWorkAtCreatesPeaks() throws {
+    /// Planned on Z-Image's own measured Replace peaks (image to image adds the VAE encoder), at the Uncensored sides.
+    func testItIsPlannedAsZImageReplaceWork() throws {
         let request = JobRequest(task: .replace, style: .adultPainting, prompt: "a red dress", source: nil)
-        XCTAssertEqual(request.workKind, .create)
-        let selection = try ModelSelector.select(style: .adultPainting, task: .replace, kind: .create, tier: .xlarge,
+        XCTAssertEqual(request.workKind, .replace)
+        XCTAssertEqual(WorkSizes.maxSide(tier: .xlarge, kind: .replace, style: .adultPainting), 1536)
+        for id in ["zimage-turbo", "zimage-turbo-bf16", "zimage-base", "zimage-beyond-reality"] {
+            let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: id))
+            XCTAssertEqual(variant.peaks.filter { $0.kind == .replace }.map(\.side), [768, 1024, 1536], id)
+        }
+        let selection = try ModelSelector.select(style: .adultPainting, task: .replace, kind: .replace, tier: .xlarge,
                                                  catalog: .bundled, installed: ["zimage-turbo", "flux2-klein-4b-bf16"])
         XCTAssertEqual(selection.preferred.id, "zimage-turbo")
         XCTAssertThrowsError(try ModelSelector.select(style: .adultPainting, task: .instruct, kind: .instruct,

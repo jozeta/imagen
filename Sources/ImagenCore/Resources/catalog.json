@@ -1258,6 +1258,21 @@
           "kind": "create",
           "side": 1536,
           "bytes": 52904796152
+        },
+        {
+          "kind": "replace",
+          "side": 768,
+          "bytes": 33330151072
+        },
+        {
+          "kind": "replace",
+          "side": 1024,
+          "bytes": 42850738336
+        },
+        {
+          "kind": "replace",
+          "side": 1536,
+          "bytes": 54890373280
         }
       ],
       "defaultSteps": 8,
@@ -1292,6 +1307,21 @@
           "kind": "create",
           "side": 1536,
           "bytes": 53029371096
+        },
+        {
+          "kind": "replace",
+          "side": 768,
+          "bytes": 39621180824
+        },
+        {
+          "kind": "replace",
+          "side": 1024,
+          "bytes": 51481115600
+        },
+        {
+          "kind": "replace",
+          "side": 1536,
+          "bytes": 55787682768
         }
       ],
       "defaultSteps": 8,
@@ -1327,6 +1357,21 @@
           "kind": "create",
           "side": 1536,
           "bytes": 52708122280
+        },
+        {
+          "kind": "replace",
+          "side": 768,
+          "bytes": 36664950552
+        },
+        {
+          "kind": "replace",
+          "side": 1024,
+          "bytes": 45847518864
+        },
+        {
+          "kind": "replace",
+          "side": 1536,
+          "bytes": 53404624184
         }
       ],
       "defaultSteps": 28,
@@ -1363,6 +1408,21 @@
           "kind": "create",
           "side": 1536,
           "bytes": 53405261672
+        },
+        {
+          "kind": "replace",
+          "side": 768,
+          "bytes": 36273716872
+        },
+        {
+          "kind": "replace",
+          "side": 1024,
+          "bytes": 45851222128
+        },
+        {
+          "kind": "replace",
+          "side": 1536,
+          "bytes": 53809851840
         }
       ],
       "defaultSteps": 8,

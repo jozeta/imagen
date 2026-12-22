@@ -76,7 +76,7 @@ public enum WorkSizes {
 
     /// The maximum side for a kind and style on a tier; nil for `.unsupported`.
     public static func maxSide(tier: MemoryTier, kind: WorkKind, style: Style) -> Int? {
-        if style.isAdult, kind == .create { return adultSide(tier: tier) }
+        if style.isAdult, kind == .create || kind == .replace { return adultSide(tier: tier) }
         switch (tier, kind) {
         case (.unsupported, _): return nil
         case (_, .improve), (_, .upscale), (_, .select): return 0
@@ -165,8 +165,11 @@ public enum ModelSelector {
         }
         // Upscale and Select (above) ignore the style; every FLUX task with an Adult style goes to Z-Image or nowhere.
         if style.isAdult {
-            guard [.create, .replace].contains(task), kind == .create else { throw SelectionError.featureUnavailable(task) }
-            return try adult(style: style, tier: tier, catalog: catalog, installed: installed)
+            // Create from text, or Replace on the crop (image to image), each on its own peaks.
+            guard (task == .create && kind == .create) || (task == .replace && kind == .replace) else {
+                throw SelectionError.featureUnavailable(task)
+            }
+            return try adult(style: style, kind: kind, tier: tier, catalog: catalog, installed: installed)
         }
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),
               let top = WorkSizes.variantLadder.firstIndex(of: preferredID),
@@ -191,9 +194,9 @@ public enum ModelSelector {
     }
 
     /// Adult styles: the catalog's adult variants (Z-Image), Generate Image from text only, on a tier they are meant for.
-    private static func adult(style: Style, tier: MemoryTier, catalog: ModelCatalog,
+    private static func adult(style: Style, kind: WorkKind, tier: MemoryTier, catalog: ModelCatalog,
                               installed: Set<String>?) throws -> Selection {
-        let task = ImageTask.create, kind = WorkKind.create
+        let task = ImageTask.create
         guard let maxSide = WorkSizes.adultSide(tier: tier) else { throw SelectionError.unsupportedMac }
         // A photo-only model (the realism fine-tune) makes Uncensored photos and nothing else.
         let candidates = catalog.variants.filter { $0.isAdult && (!$0.isPhotoOnly || style == .adultPhoto) }

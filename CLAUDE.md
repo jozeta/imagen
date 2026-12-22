@@ -305,7 +305,7 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   Uncensored output and edits of a proven image are stamped; `JobRequest.claimsProvenance` (a stamp claim on the source,
   a stamped reference, proven) makes the job sexual context and puts the mark on its output when it isn't stamped; only
   the face exemption (`checkLimits` skips the opened image's faces) needs the proof. Uncensored Replace: proven source
-  only (`adultNeedsImagenImage`), `workKind` `.create` (measured: replace peaks in the catalog), Z-Image image to image
+  only (`adultNeedsImagenImage`), `workKind` `.replace` (its own measured catalog peaks), Z-Image image to image
   at `ZImageHost.replaceStrength` 0.8; the studio offers it with `editAllowsUncensored` (Uncensored content on, a real
   stamp on the file, Replace).
 - More Uncensored models (`docs/superpowers/specs/2026-12-22-more-uncensored-models.md`): `zimage-base` (Tongyi-MAI

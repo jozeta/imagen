@@ -29,7 +29,8 @@ final class ZImageCatalogTests: XCTestCase {
     func testZImageRecommendedTier() throws {
         let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: Self.id))
         XCTAssertNotEqual(variant.provisionalPeaks, true, "measured, not estimated")
-        XCTAssertEqual(variant.peaks.map(\.side), [768, 1024, 1536])
+        XCTAssertEqual(variant.peaks.filter { $0.kind == .create }.map(\.side), [768, 1024, 1536])
+        XCTAssertEqual(variant.peaks.filter { $0.kind == .replace }.map(\.side), [768, 1024, 1536])
         XCTAssertEqual(variant.peaks.first { $0.side == 1024 }?.bytes, 42_879_754_112)
         XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .large)
     }

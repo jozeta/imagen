@@ -203,7 +203,9 @@ extension XCTestCase {
         let data = DownloadFixtures.bytes(96, seed: 42)
         let component = DownloadFixtures.component("c-zimage", installPath: "models/zimage",
                                                    files: [DownloadFixtures.file("zimage.bin", content: data)])
-        let peaks = [512, 768, 1024, 1536].map { PeakMemory(kind: .create, side: $0, bytes: Int64($0 * $0) * 4000) }
+        let peaks = [WorkKind.create, .replace].flatMap { kind in
+            [512, 768, 1024, 1536].map { PeakMemory(kind: kind, side: $0, bytes: Int64($0 * $0) * 4000) }
+        }
         let adult = ModelVariant(id: "zimage", displayName: "Z-Image", quantization: .q4, licence: "Apache-2.0",
                                  licenceURL: URL(string: "https://example.com/LICENSE")!, componentIDs: ["c-zimage"],
                                  peaks: peaks, defaultSteps: 8, tasks: [.create], engine: .zImage, adult: true)

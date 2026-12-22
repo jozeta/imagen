@@ -32,7 +32,8 @@ final class AdultSelectionTests: XCTestCase {
     }
 
     func testAdultStyleRefusesEveryOtherTask() {
-        for task in ImageTask.allCases where task != .create && task.engine == .flux2 {
+        // Replace is allowed (on a proven image, the job checks): `UncensoredReplaceTests`.
+        for task in ImageTask.allCases where ![.create, .replace].contains(task) && task.engine == .flux2 {
             XCTAssertThrowsError(try ModelSelector.select(style: .adultPhoto, task: task, tier: .xlarge,
                                                           catalog: .bundled, installed: Self.allInstalled)) {
                 XCTAssertEqual($0 as? SelectionError, .featureUnavailable(task), "\(task)")

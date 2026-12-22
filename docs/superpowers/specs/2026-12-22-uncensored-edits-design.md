@@ -46,6 +46,6 @@ unless imagen itself made that image from text, which the app can prove. Minors 
   itself stamped, and on an Uncensored image saved without a key, so one harmless step never washes a claim off. Only
   the face exemption needs the proof.
 - Replace with an Uncensored style: offered in the studio only with Uncensored content on and a real stamp on the file
-  (`editAllowsUncensored`); the job refuses an unproven image (`JobError.adultNeedsImagenImage`). Planned as Z-Image
-  `create` work; Z-Image runs the crop through `generateImg2Img` at `ZImageHost.replaceStrength` (0.8), the Adult look
+  (`editAllowsUncensored`); the job refuses an unproven image (`JobError.adultNeedsImagenImage`). Planned on Z-Image's own
+  measured `replace` peaks (33–56 GB, a little above text to image at 1536); Z-Image runs the crop through `generateImg2Img` at `ZImageHost.replaceStrength` (0.8), the Adult look
   first in the prompt, and the job blends it back like any Replace. Instruct stays FLUX and greyed.

@@ -67,7 +67,7 @@ final class ModelQualityTests: XCTestCase {
         var big = turbo
         big.id = "zimage-big"
         big.quality = .best
-        big.peaks = turbo.peaks.map { PeakMemory(kind: $0.kind, side: $0.side, bytes: $0.bytes + (8 << 30)) }
+        big.peaks = turbo.peaks.filter { $0.kind == .create }.map { PeakMemory(kind: $0.kind, side: $0.side, bytes: $0.bytes + (8 << 30)) }
         XCTAssertGreaterThan(try XCTUnwrap(WorkSizes.recommendedTier(for: big)), .large)
         let both = try ModelCatalog(components: catalog.components, variants: catalog.variants + [big])
         let select = { (tier: MemoryTier) in
