@@ -153,6 +153,45 @@ extension JobRunnerTests {
     }
 }
 
+extension JobRunnerUpscaleTests {
+    /// A claim follows every image made from a claimed one, as a mark that proves nothing: a harmless step in between
+    /// never washes it off (stamped reference → plain image → edit with a minor term is refused).
+    func testAClaimFollowsDerivedImagesWithoutAStamp() async throws {
+        let fixture = try makeUpscaleFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        try installUpscaler(in: fixture)
+        let (runner, _) = makeRunner(fixture, provenanceKeys: InMemoryProvenanceKeyStore(key: Self.provenanceKey))
+        let reference = JobRunnerTests.solid(256, 256, red: 0.8, green: 0.6, blue: 0.5)
+        var create = JobRequest(task: .create, style: .standard, prompt: "the same woman on a beach",
+                                references: [reference])
+        create.referencesClaimStamp = true
+        let made = try await runner.run(create) { _ in }.file
+        let metadata = ImageExporter.metadata(at: made)
+        XCTAssertNil(metadata[ProvenanceStamp.metadataKey], "never a real stamp for what isn't proven")
+        let claim = try XCTUnwrap(ProvenanceStamp.claim(in: metadata), "but the claim goes on")
+        var edit = JobRequest(task: .replace, style: .standard, prompt: "make her look 12 years old",
+                              source: try ImageLoader.load(made),
+                              strokes: [BrushStroke(points: [CGPoint(x: 128, y: 128)], radius: 40, erases: false)])
+        edit.sourceStamp = claim
+        do {
+            _ = try await runner.run(edit) { _ in }
+            XCTFail("refused")
+        } catch JobError.contentRefused {
+        }
+        // An upscale of a claimed image keeps the claim too.
+        let upscale = JobRequest(task: .upscale, style: .standard, prompt: "", source: try ImageLoader.load(made),
+                                 upscaleFactor: .x2)
+        var claimed = upscale
+        claimed.sourceStamp = claim
+        let bigger = try await runner.run(claimed) { _ in }.file
+        XCTAssertNotNil(ProvenanceStamp.claim(in: ImageExporter.metadata(at: bigger)))
+        let plain = try await runner.run(upscale) { _ in }.file
+        XCTAssertNil(ProvenanceStamp.claim(in: ImageExporter.metadata(at: plain)))
+        XCTAssertEqual(ProvenanceStamp.claim(in: [ProvenanceStamp.metadataKey: "ab"]), "ab")
+        XCTAssertNil(ProvenanceStamp.claim(in: ["prompt": "x"]))
+    }
+}
+
 extension XCTestCase {
     static let provenanceKey = SymmetricKey(data: Data(repeating: 9, count: 32))
 

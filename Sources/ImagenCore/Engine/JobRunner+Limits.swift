@@ -10,9 +10,7 @@ extension JobRunner {
         // An Adult style's look is sexual on its own: its prompt is judged as if it said so. So is an edit of an image
         // whose file claims a stamp, proven or not (imagen-made, maybe Uncensored): no minor term at all, so a stamped
         // chain never leads to a child. Only the face exemption below needs the proof.
-        let adult = request.style.isAdult || request.sourceIsProven
-            || (request.task != .create && request.source != nil && request.sourceStamp != nil)
-            || (request.task == .create && request.referencesClaimStamp && !request.usedReferences.isEmpty)
+        let adult = request.style.isAdult || request.claimsProvenance
         try Self.requireAllowed(text, hasFace: false, sexualContext: adult)
         guard case .refused = ContentLimits.check(prompt: text, referencesHaveFace: true, sexualContext: adult) else {
             return

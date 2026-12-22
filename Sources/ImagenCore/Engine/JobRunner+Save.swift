@@ -17,7 +17,11 @@ extension JobRunner {
             metadata["seed"] = String(seed)
         }
         if !references.isEmpty { metadata["references"] = String(references.count) }
-        if let stamp = try await provenanceStamp(image, request: request) { metadata[ProvenanceStamp.metadataKey] = stamp }
+        if let stamp = try await provenanceStamp(image, request: request) {
+            metadata[ProvenanceStamp.metadataKey] = stamp
+        } else if request.claimsProvenance {
+            metadata[ProvenanceStamp.claimKey] = "1"
+        }
         if request.task == .extend, let layout = request.layout { metadata["layout"] = layout.rawValue }
         let url: URL
         do {

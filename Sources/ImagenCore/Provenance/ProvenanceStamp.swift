@@ -9,6 +9,14 @@ import Foundation
 public enum ProvenanceStamp {
     /// The metadata key.
     public static let metadataKey = "provenance"
+    /// The mark on an image made from a claimed but unproven one: it proves nothing, but keeps the claim's stricter
+    /// content limits on everything made from it.
+    public static let claimKey = "provenance-claim"
+
+    /// The file's claim: its stamp, "" for a claim mark alone (never proves), nil for none.
+    public static func claim(in metadata: [String: String]) -> String? {
+        metadata[metadataKey] ?? (metadata[claimKey] != nil ? "" : nil)
+    }
     private static let domain = Data("imagen-provenance-v1".utf8)
 
     /// Lowercase hex, or nil when the image can't be drawn.

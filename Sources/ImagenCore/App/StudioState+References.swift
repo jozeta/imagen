@@ -38,7 +38,7 @@ public extension StudioState {
             let results = await Task.detached(priority: .userInitiated) {
                 files.map { url in
                     (url.lastPathComponent, Result {
-                        (try load(url), ImageExporter.metadata(at: url)[ProvenanceStamp.metadataKey] != nil)
+                        (try load(url), ProvenanceStamp.claim(in: ImageExporter.metadata(at: url)) != nil)
                     })
                 }
             }.value

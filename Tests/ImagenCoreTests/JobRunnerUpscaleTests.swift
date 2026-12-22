@@ -37,12 +37,12 @@ final class JobRunnerUpscaleTests: XCTestCase {
 
     func makeRunner(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
                     probe: MemoryProbe = FakeProbe(physicalMemory: 64 * gib, available: 60 * gib),
-                    faces: Bool = false) -> (JobRunner, HistoryStore) {
+                    faces: Bool = false, provenanceKeys: ProvenanceKeyStore? = nil) -> (JobRunner, HistoryStore) {
         let history = HistoryStore(file: fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: nil, store: fixture.store,
                                engine: engine, upscaler: upscaler, segmenter: FakeSegmentEngine(),
                                outputFolder: fixture.output, history: history,
-                               faceDetector: { _ in faces })
+                               faceDetector: { _ in faces }, provenanceKeys: provenanceKeys)
         return (runner, history)
     }
 

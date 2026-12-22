@@ -32,6 +32,12 @@ public struct JobRequest: Sendable {
     /// Set only by the job, after the stamp matched `source`: imagen made the opened image.
     var sourceIsProven = false
 
+    /// An input claims provenance, proven or not: the job is judged as sexual context and its image carries the claim.
+    var claimsProvenance: Bool {
+        sourceIsProven || (task != .create && source != nil && sourceStamp != nil)
+            || (task == .create && referencesClaimStamp && !usedReferences.isEmpty)
+    }
+
     public init(task: ImageTask, style: Style, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
                 strokes: [BrushStroke] = [], maskLayers: [MaskLayer] = [], removeTarget: String? = nil,
                 references: [CGImage] = [],

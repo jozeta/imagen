@@ -20,7 +20,7 @@ extension StudioState {
         Task {
             let load = self.loadImage
             let result = await Task.detached(priority: .userInitiated) {
-                Result { (try load(url), ImageExporter.metadata(at: url)[ProvenanceStamp.metadataKey]) }
+                Result { (try load(url), ProvenanceStamp.claim(in: ImageExporter.metadata(at: url))) }
             }.value
             guard id == self.openID else { return }
             self.openID = nil
