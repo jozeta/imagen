@@ -148,9 +148,9 @@ final class StylesTests: XCTestCase {
         }
     }
 
-    func testReplaceAndInstructUseTheStyle() throws {
+    /// Instruct uses the style's look; Replace only its family (`ProfilePresetTests`).
+    func testInstructUsesTheStyle() throws {
         let style = ProfilePreset.style(for: .watercolour)
-        XCTAssertTrue(try ProfilePreset.styledPrompt("a boat", style: .watercolour, task: .replace).hasSuffix(style))
         XCTAssertEqual(try ProfilePreset.styledPrompt("make it night", style: .watercolour, task: .instruct),
                        "make it night, \(style)")
     }

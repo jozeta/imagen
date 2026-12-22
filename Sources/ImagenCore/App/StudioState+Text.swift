@@ -308,6 +308,16 @@ public extension StudioState {
             + "runs short."
     }
 
+    /// The note under Replace's field: the style's family decides whether the new object is a photograph or drawn like
+    /// the picture (`ProfilePreset.photoReplaceLook` / `drawnReplaceMatch`), and changes to a person need Edit by
+    /// instruction (Replace paints only the brushed area, so "he is holding …" draws a new person there).
+    public static func replaceNote(style: Style) -> String {
+        let look = style.family == .photo
+            ? "Made as a photograph. For a drawing or cartoon, choose a style outside Photo."
+            : "Drawn to match the picture. For a photo, choose a Photo style."
+        return look + " To change what someone holds or does, use Edit by instruction."
+    }
+
     /// The instruct note for this style on this Mac; nil when the Mac can't edit at all.
     static func instructNote(style: Style, tier: MemoryTier, catalog: ModelCatalog) -> String? {
         guard let selection = try? ModelSelector.select(style: style, task: .instruct, tier: tier, catalog: catalog) else {

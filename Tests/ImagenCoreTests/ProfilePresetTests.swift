@@ -28,6 +28,25 @@ final class ProfilePresetTests: XCTestCase {
         XCTAssertTrue(styled.contains("matching the surrounding scene's light and perspective"))
     }
 
+    /// Replace takes the opened image's look, not the chosen style's words: a Photo-section style keeps it a
+    /// photograph, any other style matches the picture's own drawing (spike: the Text style's "typography" words made
+    /// a photo-real man in a cartoon, and "line work" turns a photo's object into a drawing).
+    func testReplaceMatchesThePictureByFamilyNotTheStylesLook() throws {
+        for style in Style.allCases {
+            let styled = try ProfilePreset.styledPrompt("a hair dryer", style: style, task: .replace)
+            if style.family == .photo {
+                XCTAssertTrue(styled.hasSuffix(ProfilePreset.photoReplaceLook), "\(style)")
+                XCTAssertFalse(styled.contains("line work"), "\(style)")
+            } else {
+                XCTAssertTrue(styled.hasSuffix(ProfilePreset.drawnReplaceMatch), "\(style)")
+                XCTAssertFalse(styled.contains("photograph"), "\(style)")
+            }
+            if style.look != ProfilePreset.photoReplaceLook {
+                XCTAssertFalse(styled.contains(style.look), "\(style) still adds its own look")
+            }
+        }
+    }
+
     func testRemoveIgnoresUserTextAndUsesFillPrompt() throws {
         let styled = try ProfilePreset.styledPrompt("a dog", style: .standard, task: .remove)
         XCTAssertFalse(styled.contains("a dog"))
@@ -105,5 +124,12 @@ final class ProfilePresetTests: XCTestCase {
                 XCTAssertEqual(size.height % 16, 0)
             }
         }
+    }
+
+    @MainActor func testTheReplaceNoteFollowsTheStylesFamily() {
+        XCTAssertTrue(StudioState.replaceNote(style: .standard).hasPrefix("Made as a photograph."))
+        let drawn = Style.allCases.first { $0.family != .photo }!
+        XCTAssertTrue(StudioState.replaceNote(style: drawn).hasPrefix("Drawn to match the picture."))
+        XCTAssertTrue(StudioState.replaceNote(style: drawn).hasSuffix("use Edit by instruction."))
     }
 }
