@@ -150,7 +150,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   of two runs; `Klein9BCatalogTests`), each cell the higher run + the runs' difference), which recommends
   and lists it from Large (48 GB): `recommendedTier(for:)` needs every kind with peaks to fit at the tier's full size
   with headroom + `WorkSizes.spreadMarginBytes` (the largest observed run-to-run spread, 2.6 GB; ladder variants keep
-  their tiers). Improve's selection carries `fullSizeKind`/`fullSizeSide` (Generate Image at full size), so 9B's
+  their tiers). Improve's selection carries `fullSizeKind`/`fullSizeSide` (Generate Image at full size, reference work
+  when references come with it: `select(improving:)`), so 9B's
   encoder rewrites only when 9B would make the image; `provisionalPeaks` ("Memory use estimated")
   stays for a future unmeasured model. Pins and peaks: `docs/superpowers/specs/2026-12-22-klein-9b.md`.
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.

@@ -137,8 +137,12 @@ public enum ModelSelector {
     ///
     /// A task of another engine than FLUX (Upscale) has no ladder: `otherEngine` picks among the catalog's variants of
     /// that engine.
-    public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, tier: MemoryTier,
-                              catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
+    ///
+    /// For ✨ Improve (`kind: .improve`), `improving` is the work Generate Image will run with the rewritten text:
+    /// `.create`, or `.reference` when reference images come with it. A full-size-only model is used for Improve only
+    /// when that work fits at the tier's full size too, so the encoder that rewrites is the one that makes the image.
+    public static func select(style: Style, task: ImageTask, kind: WorkKind? = nil, improving: WorkKind = .create,
+                              tier: MemoryTier, catalog: ModelCatalog, installed: Set<String>? = nil) throws -> Selection {
         let kind = kind ?? task.workKind
         guard task.engine == .flux2 else {
             return try otherEngine(task: task, kind: kind, maxSide: WorkSizes.maxSide(tier: tier, kind: kind, style: style),
@@ -160,10 +164,10 @@ public enum ModelSelector {
             .compactMap(doesTask)
         let usable = (listed + ladder + larger).filter { installed.contains($0.id) }
         guard let preferred = usable.first else { throw SelectionError.notInstalled(task) }
-        let createSide = WorkSizes.maxSide(tier: tier, kind: .create, style: style)
+        let imageSide = WorkSizes.maxSide(tier: tier, kind: improving, style: style)
         return Selection(preferred: preferred, fallbacks: Array(usable.dropFirst()), kind: kind, maxSide: maxSide,
                          fullSizeOnly: listed.map(\.id).filter(installed.contains),
-                         fullSize: kind == .improve ? createSide.map { (.create, $0) } : nil)
+                         fullSize: kind == .improve ? imageSide.map { (improving, $0) } : nil)
     }
 
     /// The catalog's variants of the task's engine that do it, in catalog order (installed ones only when `installed`

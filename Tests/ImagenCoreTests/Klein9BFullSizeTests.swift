@@ -63,6 +63,19 @@ final class Klein9BFullSizeTests: XCTestCase {
         XCTAssertEqual(MemoryGuard.decide(selection, availableBytes: 40 * gib), .load(try plan(nineB, 0)))
     }
 
+    /// With reference images Generate Image runs reference work (1024 on Large, 1536 on Extra large), so Improve follows
+    /// that: on Large 9B's reference work at 1024 (24.4 GB) fits in 30 GiB and Improve runs on 9B, as Generate Image
+    /// will; on Extra large 9B has no reference peak at 1536, so Generate Image never uses it there, and neither does
+    /// Improve.
+    func testImproveWithReferencesFollowsReferenceWork() throws {
+        let large = try ModelSelector.select(style: .standard, task: .create, kind: .improve, improving: .reference,
+                                             tier: .large, catalog: .bundled, installed: [nineB, four16])
+        XCTAssertEqual(MemoryGuard.decide(large, availableBytes: 30 * gib), .load(try plan(nineB, 0)))
+        let xlarge = try ModelSelector.select(style: .standard, task: .create, kind: .improve, improving: .reference,
+                                              tier: .xlarge, catalog: .bundled, installed: [nineB, four16])
+        XCTAssertEqual(MemoryGuard.decide(xlarge, availableBytes: 60 * gib), .load(try plan(four16, 0)))
+    }
+
     func testRefusalNamesTheCheapestOption() throws {
         guard case let .refuse(needed, _) = try decide(.large, installed: [nineB, "flux2-klein-4b-q4"], free: 2 * gib) else {
             return XCTFail("expected a refusal")

@@ -230,13 +230,14 @@ public actor JobRunner {
     /// checks the chosen model's unchecked files. A model that fails (or is no longer installed) gives way once to the
     /// other installed models. `sideCheck` (Extend) throws when the work can't be done at a side: the guard skips such
     /// sides, and when the tier's own side (the largest) fails, nothing smaller can work either, so its error stands.
-    func choosePlan(style: Style, task: ImageTask, kind: WorkKind, sideCheck: (@Sendable (Int) throws -> Void)? = nil,
+    func choosePlan(style: Style, task: ImageTask, kind: WorkKind, improving: WorkKind = .create,
+                    sideCheck: (@Sendable (Int) throws -> Void)? = nil,
                     events: @escaping @Sendable (JobEvent) -> Void) async throws -> LoadPlan {
         let tier = MemoryTier.effective(physical: .tier(forPhysicalMemory: memory.physicalMemory), chosen: chosenTier)
         var excluded = Set<String>()
         while true {
             let present = Set(catalog.variants.filter { store.isPresent($0, in: catalog) }.map(\.id)).subtracting(excluded)
-            let selection = try ModelSelector.select(style: style, task: task, kind: kind,
+            let selection = try ModelSelector.select(style: style, task: task, kind: kind, improving: improving,
                                                      tier: tier, catalog: catalog, installed: present)
             try sideCheck?(selection.maxSide)
             let allows: @Sendable (Int) -> Bool = { side in
