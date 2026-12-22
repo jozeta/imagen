@@ -293,7 +293,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   1024 / 1536 by tier, measured peaks (`scripts/measure-zimage-peaks.sh`), recommended from Large (48 GB): the bf16 load before int4 quantization sets the peak (31 / 43 / 53 GB). Settings →
   Models lists it only while the switch is on; turning it off cancels its download and frees its kept model.
 - Model quality (`ModelQuality`, catalog `quality`: good / better / best, every bundled variant has one; Settings →
-  Models shows ★ to ★★★): among installed variants of another engine than FLUX, and among Uncensored ones,
+  Models shows ★ to ★★★; `ModelTable.betterInstalled` notes an installed model with action `.remove` that a higher-ranked
+  installed one of the same engine and kind, doing all its tasks, replaces for every task and style on the tier): among installed variants of another engine than FLUX, and among Uncensored ones,
   `ModelSelector.byQuality` tries those meant for the tier or less best first, then larger ones smallest first; such a
   model is "Recommended" only when it is the one picked with nothing installed (SAM 2.1 Large). The FLUX ladder keeps
   its own order.

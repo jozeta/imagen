@@ -37,6 +37,8 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     public let recommendedTier: MemoryTier?
     public let badges: [Badge]
     public let action: Action
+    /// The display name of an installed model used instead of this installed one (`ModelTable.betterInstalled`).
+    public let betterInstalled: String?
 
     /// The note in place of Remove for `.usedBy`.
     public static func usedByText(_ names: [String]) -> String {
@@ -46,13 +48,14 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     public var id: String { variant.id }
 
     public init(variant: ModelVariant, features: [AppFeature], totalBytes: Int64, recommendedTier: MemoryTier?,
-                badges: [Badge], action: Action) {
+                badges: [Badge], action: Action, betterInstalled: String? = nil) {
         self.variant = variant
         self.features = features
         self.totalBytes = totalBytes
         self.recommendedTier = recommendedTier
         self.badges = badges
         self.action = action
+        self.betterInstalled = betterInstalled
     }
 
     /// "Making and editing images".
@@ -101,6 +104,7 @@ public enum ModelTable {
                             adultContent: Bool = false) -> [ModelRow] {
         let physical = MemoryTier.tier(forPhysicalMemory: physicalMemory)
         let preferred = WorkSizes.preferredVariantID(tier: tier)
+        let installed = Set(catalog.variants.filter { store.isInstalled($0, in: catalog) }.map(\.id))
         // Z-Image (Adult styles) is listed only while Adult content is on.
         return catalog.variants.filter { adultContent || !$0.isAdult }.map { variant in
             // A model of another engine (the upscaler) is the one every supported tier uses for its feature.
@@ -118,10 +122,17 @@ public enum ModelTable {
             if variant.needsAccount == true { badges.append(.needsAccount) }
             let features = variant.isAdult ? [AppFeature.adult]
                 : AppFeature.allCases.filter { $0 != .adult && variant.tasks.contains($0.task) }
+            let action = action(for: variant, catalog: catalog, store: store, downloads: downloads, signedIn: signedIn)
+            // Only where removing it frees something (not a twin another model keeps).
+            let better: String?
+            if case .remove = action {
+                better = betterInstalled(than: variant, installed: installed, tier: tier, catalog: catalog)?.displayName
+            } else {
+                better = nil
+            }
             return ModelRow(variant: variant, features: features,
                             totalBytes: catalog.downloadSize(of: variant), recommendedTier: recommendedTier,
-                            badges: badges, action: action(for: variant, catalog: catalog, store: store,
-                                                           downloads: downloads, signedIn: signedIn))
+                            badges: badges, action: action, betterInstalled: better)
         }
     }
 

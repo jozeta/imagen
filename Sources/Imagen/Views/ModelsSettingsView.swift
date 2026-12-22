@@ -290,6 +290,13 @@ private struct ModelRowView: View {
                     }
                 }
             }
+            if let better = row.betterInstalled {
+                // A better installed model of the same kind is used instead: this one can go.
+                Label(ModelRow.betterText(better), systemImage: "arrow.up.circle")
+                    .font(LadaGlass.Typography.label)
+                    .foregroundStyle(LadaGlass.Colors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -357,6 +364,7 @@ private struct ModelRowView: View {
         parts.append("Recommended memory \(row.recommendedMemoryText)" + (row.memoryNote.map { ", \($0.lowercased())" } ?? ""))
         parts.append("\(row.variant.licence) licence")
         if case .remove = row.action { parts.append("Installed") }
+        if let better = row.betterInstalled { parts.append(ModelRow.betterText(better)) }
         if case .check = row.action { parts.append("On this Mac, not checked yet") }
         if let failure = services.downloadFailure(for: row.variant) { parts.append("Download failed: \(failure)") }
         return parts.joined(separator: ". ")

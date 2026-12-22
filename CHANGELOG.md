@@ -4,6 +4,8 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Models you no longer need:** Settings → Models notes an installed model that a better installed one of the same
+  kind replaces ("SAM 2.1 Large is better and used instead. You can remove this one.").
 - **Faster Remove with LaMa:** an optional 217 MB model (Settings → Models, Apache-2.0) fills the brushed area from
   its surroundings in under a second instead of redrawing it with FLUX.2 Klein; Remove works with LaMa alone. A person
   is still removed whole by FLUX.2 Klein.
