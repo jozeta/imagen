@@ -229,7 +229,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   stays unsupported. Debug builds: `IMAGEN_FORCED_TIER` overrides it for one launch, never saved.
 - Replace/Remove regenerate only the masked region and composite it back at full resolution (spike of 2026-12-22 on the
   owner's photos). Remove is always an instruct edit of the crop (filling the hole with RePaint left a ghost of the
-  object, pre-filled or not); `JobRunner+Remove` names the brushed area first (`objectNamer`, injectable). The engine
+  object, pre-filled or not); `JobRunner+Remove` names the brushed area first (`objectNamer`, injectable) and runs
+  the content limits on the named request (the name counts as typed text). Remove never undresses: any trusted label
+  for a person, garment or body part (`ObjectNamer.isPersonLabel`), or no name over a face, makes it "remove the
+  person". The engine
   gets Replace's mask as given: `PipelineHost` no longer blurs it (σ = w/30 spread the object past the brush, half
   made at its edge). `EditInput` blends Replace with the mask feathered inside the brush only (2 % of the crop's
   short side) and Remove with it grown by its feather (4 %) and feathered outward; before blending, `ColourMatch`

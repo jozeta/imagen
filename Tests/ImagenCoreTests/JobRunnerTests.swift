@@ -298,6 +298,37 @@ extension JobRunnerTests {
         XCTAssertEqual(items.first?.task, .remove)
     }
 
+    /// The name the job adds is checked by the content limits like typed text.
+    func testANameTheLimitsRefuseStopsRemove() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: true, objectNamer: NamedAreas(answer: "nude").name)
+
+        do {
+            _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "",
+                                                source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
+                                                strokes: [centreStroke])) { _ in }
+            XCTFail("expected the content limits to refuse")
+        } catch JobError.contentRefused {}
+        let started = await engine.started
+        XCTAssertFalse(started)
+    }
+
+    func testNothingNamedOverAFaceRemovesThePerson() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine, faces: true, objectNamer: NamedAreas(answer: nil).name)
+
+        _ = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "",
+                                            source: Self.solid(3000, 2000, red: 0, green: 1, blue: 0),
+                                            strokes: [centreStroke])) { _ in }
+
+        let sentRequests = await engine.requests
+        XCTAssertEqual(try XCTUnwrap(sentRequests.first).prompt, "remove the person")
+    }
+
     func testRemoveWithNothingNamedRemovesTheObject() async throws {
         let fixture = try makeFixture()
         try install("flux2-klein-4b-bf16", in: fixture)

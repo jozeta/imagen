@@ -14,7 +14,8 @@ All notable changes to imagen are listed here, newest first.
 - **Remove needs no text and leaves no ghost:** the "What are you removing?" field is gone. imagen names what you
   brushed with Apple's on-device image classifier and asks the model to remove it ("remove the object" when it
   isn't sure), which takes the object out cleanly where filling the hole left a faint outline of it. The result is
-  blended in a little beyond the brush.
+  blended in a little beyond the brush. Brushing over a person or what they wear removes the person, never their
+  clothes, and the name goes through the content limits like typed text.
 
 - **Replace stays inside the brush:** the new object is no longer faded at its edges or spread past the brushed area;
   the seam is softened just inside the brush, so nothing outside it changes.

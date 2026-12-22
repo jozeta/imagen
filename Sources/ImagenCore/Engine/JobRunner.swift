@@ -163,7 +163,7 @@ public actor JobRunner {
         let references = try await Self.offActor { referenced.map { ReferenceScaling.scaled($0) } }
         try await checkLimits(request, references: references)
         let edit = try await Self.offActor { try EditInput(request) }
-        if let named = try await removePrompt(request, edit: edit) { prompt = named }
+        if let named = try await removePrompt(request, references: references, edit: edit) { prompt = named }
         let plan = try await choosePlan(style: request.style, task: request.task, kind: request.workKind,
                                         sideCheck: edit?.layoutCheck, events: events)
 
