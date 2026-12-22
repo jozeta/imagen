@@ -150,10 +150,22 @@ actor PipelineHost {
     /// Checks every file of the variant is installed before the package is touched, so it never downloads:
     /// `ModelStore.isInstalled` holds only while each file's size and modification date still match the stamp written
     /// when its SHA-256 last matched (at download, or by `ModelCheck`). The hash itself isn't recomputed here.
+    /// The package's folder for exports (`Flux2PrequantizedCheckpoint`), inside each model's folder.
+    static let prequantizedExportName = "mlx-prequantized"
+
     private func setup(for variant: ModelVariant, modelDirectory: URL) throws -> PipelineSetup {
         let store = ModelStore(root: modelDirectory)
         guard store.isInstalled(variant, in: catalog) else {
             throw MLXEngineError.modelsMissing(variantID: variant.id)
+        }
+        // The package loads a pre-quantized export from `<model folder>/mlx-prequantized/` in place of the weights,
+        // checked only against their sizes and dates: one imagen didn't install is refused, whatever its kind.
+        for component in catalog.components(of: variant) {
+            let export = store.directory(for: component).appendingPathComponent(Self.prequantizedExportName)
+            var info = stat()
+            if lstat(export.path, &info) == 0 || errno != ENOENT {
+                throw MLXEngineError.unverifiedExport(variantID: variant.id)
+            }
         }
         guard let encoder = catalog.components(of: variant).first(where: { $0.role == .textEncoder }) else {
             throw MLXEngineError.noTextEncoder(variantID: variant.id)

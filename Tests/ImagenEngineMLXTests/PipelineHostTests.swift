@@ -293,6 +293,8 @@ final class PipelineHostTests: XCTestCase {
         XCTAssertNotNil(MLXEngineError.unexpectedOutputSize(width: 1, height: 1).errorDescription)
         XCTAssertNotNil(MLXEngineError.noTextEncoder(variantID: "v").errorDescription)
         XCTAssertNotNil(MLXEngineError.referenceCount(4).errorDescription)
+        XCTAssertNotNil(MLXEngineError.unverifiedExport(variantID: "v").errorDescription)
+        XCTAssertFalse(MLXEngineError.unverifiedExport(variantID: "v").isModelMissing)
     }
 }
 
