@@ -101,4 +101,40 @@ extension AppServicesTests {
         await gate.open()
         try await waitFor({ !services.isBusy }, timeout: .seconds(5))
     }
+
+    /// Upscale with the Select tool remembered: opening an image warms nothing up, so a download isn't held up.
+    func testOpeningOnUpscaleWithSelectChosenBlocksNoDownload() async throws {
+        let fixture = try makeSelectFixture()
+        try installComponent("c-sam", in: fixture)
+        let gate = Gate()
+        let segmenter = FakeSegmentEngine(gate: gate)
+        let services = makeServices(fixture, segmenter: segmenter) { $0.maskTool = .select }
+        let images = try ImageFixtures()
+        defer { images.remove() }
+        services.studio.editTask = .upscale
+        services.studio.open(try images.write(images.solid(width: 300, height: 200), as: .png, name: "photo.png"))
+        try await waitFor { services.studio.source != nil }
+        XCTAssertFalse(services.isBusy)
+        let flux = try XCTUnwrap(fixture.catalog.variant(id: "flux2-klein-4b-q4"))
+        XCTAssertNoThrow(try services.download(flux))
+        services.cancelDownload(flux)
+        let calls = await segmenter.calls
+        XCTAssertEqual(calls, 0)
+        await gate.open()
+    }
+
+    /// The engine says SAM is missing but its files still check out: the click reports a failure instead of nothing.
+    func testAMissingModelThatStillChecksOutSaysTheClickFailed() async throws {
+        let fixture = try makeSelectFixture()
+        try installComponent("c-sam", in: fixture)
+        let services = makeServices(fixture, segmenter: FakeSegmentEngine(failure: FakeEngineError.modelFilesMissing))
+        let images = try ImageFixtures()
+        defer { images.remove() }
+        services.studio.open(try images.write(images.solid(width: 300, height: 200), as: .png, name: "photo.png"))
+        try await waitFor { services.studio.source != nil }
+        services.studio.select(at: CGPoint(x: 10, y: 10), mode: .replace)
+        try await waitFor { !services.studio.isSelecting }
+        XCTAssertTrue(services.studio.isAvailable(.select))
+        XCTAssertEqual(services.studio.selectMessage, StudioState.selectFailed)
+    }
 }

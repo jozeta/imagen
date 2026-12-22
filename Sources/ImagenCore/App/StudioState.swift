@@ -72,7 +72,7 @@ import os
     // MARK: Edit
 
     /// Replace, Remove, Instruct, Extend or Upscale (Create is not an edit).
-    public var editTask: ImageTask = .replace
+    public var editTask: ImageTask = .replace { didSet { if editTask != oldValue { warmUpSelection() } } }
     /// Extend's layout: one the opened image allows at `extendSide` (`chooseExtendLayout`), nil when none does.
     public internal(set) var extendLayout: ExtendLayout?
     /// The work size Extend's layouts are judged at: the tier's edit size (`AppServices` keeps it current).

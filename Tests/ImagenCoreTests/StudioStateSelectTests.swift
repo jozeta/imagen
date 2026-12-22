@@ -163,11 +163,24 @@ final class StudioStateSelectTests: XCTestCase {
     func testAMissingModelAsksForAnAvailabilityRefresh() async throws {
         let state = try await openedState()
         var refreshes = 0
-        state.onSelectModelMissing = { refreshes += 1 }
+        state.onSelectModelMissing = {
+            refreshes += 1
+            state.setAvailability([.select: .unavailable(.notAvailableYet)])
+        }
         fake.results = [.failure(JobError.modelMissing)]
         try await click(state)
         XCTAssertEqual(refreshes, 1)
         XCTAssertNil(state.selectMessage, "the banner explains it")
+    }
+
+    /// The refresh still finds the model installed (the engine's view differs): the click says it failed.
+    func testAMissingModelThatStillCountsAsInstalledSaysTheClickFailed() async throws {
+        let state = try await openedState()
+        state.onSelectModelMissing = {}
+        fake.results = [.failure(JobError.modelMissing)]
+        try await click(state)
+        XCTAssertEqual(state.selectMessage, StudioState.selectFailed)
+        XCTAssertEqual(state.selectAnnouncement, StudioState.selectFailed)
     }
 
     func testTheNextClickClearsTheMessage() async throws {
@@ -259,6 +272,21 @@ final class StudioStateSelectTests: XCTestCase {
         state.open(try png("next.png"))
         try await waitFor { self.fake.warmUps.count == 2 }
         XCTAssertEqual(fake.warmUps.last?.key, state.imageKey, "opening with Select chosen warms up the new image")
+    }
+
+    func testNoWarmUpOutsideReplaceAndRemove() async throws {
+        let state = StudioState(run: FakeJob().runner, select: fake.select)
+        state.maskTool = .select
+        for task in [ImageTask.upscale, .instruct, .extend] {
+            state.editTask = task
+            state.open(try png("\(task.rawValue).png"))
+            try await waitFor { state.sourceName == "\(task.rawValue).png" }
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(fake.calls, [])
+        state.editTask = .remove
+        try await waitFor { self.fake.warmUps.count == 1 }
+        XCTAssertEqual(fake.warmUps.first?.key, state.imageKey, "choosing Remove warms up the open image")
     }
 
     func testNoWarmUpWithoutTheModel() async throws {

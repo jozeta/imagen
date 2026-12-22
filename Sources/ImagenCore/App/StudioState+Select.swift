@@ -144,11 +144,11 @@ extension StudioState {
         warmUpSelection()
     }
 
-    /// With Select chosen, the model available and nothing running, loads the model and encodes the open image in the
+    /// With Select chosen on Replace or Remove, the model available and nothing running, loads the model and encodes the open image in the
     /// background, once per image. Its failures are silent: the click reports them.
     func warmUpSelection() {
-        guard maskTool == .select, mode == .edit, let source, let run = selectRun, isAvailable(.select), !isRunning,
-              !isImproving, warmedKey != imageKey else { return }
+        guard maskTool == .select, mode == .edit, editTask == .replace || editTask == .remove, let source,
+              let run = selectRun, isAvailable(.select), !isRunning, !isImproving, warmedKey != imageKey else { return }
         let key = imageKey
         warmedKey = key
         onJobStart?()
@@ -179,7 +179,10 @@ extension StudioState {
         case .success(nil):
             report(Self.selectNothingFound)
         case .failure(JobError.modelMissing):
+            // The app checks the models again; if the selection model still counts as installed, nothing greys out
+            // to explain it, so the click says it failed.
             onSelectModelMissing?()
+            if isAvailable(.select) { report(Self.selectFailed) }
         case .failure(JobError.cancelled), .failure(is CancellationError):
             break
         case let .failure(error as JobError) where error.isMemory:
