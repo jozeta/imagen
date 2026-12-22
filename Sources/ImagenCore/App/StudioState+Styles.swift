@@ -1,10 +1,10 @@
 extension StudioState {
     /// Shown when "Use again" brings back an Adult-style image while Adult content is off.
-    public static let adultStylesOffNote = "Adult styles are off in Settings."
+    public static let adultStylesOffNote = "Uncensored styles are off in Settings."
 
     /// Why the reference strip, Improve and the edits are greyed out: an Adult style is chosen. Nil otherwise.
     public var adultBlockReason: String? {
-        style.isAdult ? "Adult styles make images from text only." : nil
+        style.isAdult ? "Uncensored styles make images from text only." : nil
     }
 
     /// Puts back the style of an earlier launch, without reporting it. An Adult style while Adult content is off is the

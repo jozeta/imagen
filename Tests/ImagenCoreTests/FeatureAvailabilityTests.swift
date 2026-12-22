@@ -84,7 +84,7 @@ final class FeatureAvailabilityTests: XCTestCase {
                                                          .select, .create])
         XCTAssertEqual(AppFeature.allCases.map(\.displayName),
                        ["Generate Image", "Replace", "Remove", "Edit by instruction", "Extend", "Improve prompt", "Upscale",
-                        "Click to select", "Adult content"])
+                        "Click to select", "Uncensored content"])
         XCTAssertEqual(AppFeature(task: .upscale), .upscale)
         XCTAssertTrue(AppFeature.upscale.editsImages)
         XCTAssertFalse(AppFeature.upscale.makesImages)

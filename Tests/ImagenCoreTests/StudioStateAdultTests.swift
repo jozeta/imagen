@@ -55,7 +55,7 @@ final class StudioStateAdultTests: XCTestCase {
         let state = adultState(fake)
         state.references = [StudioState.ReferenceImage(image: images.solid(width: 64, height: 64), name: "face.png")]
         XCTAssertFalse(state.canAddReferences)
-        XCTAssertEqual(state.adultBlockReason, "Adult styles make images from text only.")
+        XCTAssertEqual(state.adultBlockReason, "Uncensored styles make images from text only.")
         state.prompt = "a woman on a beach"
         state.generate()
         try await waitFor { fake.started }
@@ -80,9 +80,9 @@ final class StudioStateAdultTests: XCTestCase {
     /// Turning Adult content off stops an Adult Improve and puts the user's text back.
     func testTurningOffStopsARunningAdultImprove() async throws {
         let state = adultState(improve: { _, _, _, onText in
-            _ = onText("Adult rewrite")
+            _ = onText("Uncensored rewrite")
             try await Task.sleep(nanoseconds: 5_000_000_000)
-            return "Adult rewrite, finished"
+            return "Uncensored rewrite, finished"
         })
         state.prompt = "a woman on a beach"
         state.improve()
@@ -159,7 +159,7 @@ final class StudioStateAdultTests: XCTestCase {
         XCTAssertEqual(state.style, .defaultStyle)
         XCTAssertEqual(state.prompt, "a woman on a beach")
         XCTAssertEqual(state.referenceMessage, StudioState.adultStylesOffNote)
-        XCTAssertEqual(StudioState.adultStylesOffNote, "Adult styles are off in Settings.")
+        XCTAssertEqual(StudioState.adultStylesOffNote, "Uncensored styles are off in Settings.")
     }
 
     func testUseAgainOfAnAdultItemWhenOnKeepsItsStyle() {
@@ -174,7 +174,7 @@ final class StudioStateAdultTests: XCTestCase {
     func testTheAdultBannerReads() {
         XCTAssertEqual(StudioState.unavailableMessage(.adult, reason: .noModel(recommended:
             RoutingImageEngineTests.variant("Z-Image Turbo", engine: .zImage)), downloadBytes: 20_500_000_000),
-                       "Adult content needs an image model. Download Z-Image Turbo, 20.5 GB, recommended for this Mac, "
+                       "Uncensored content needs an image model. Download Z-Image Turbo, 20.5 GB, recommended for this Mac, "
                            + "to turn it on.")
     }
 

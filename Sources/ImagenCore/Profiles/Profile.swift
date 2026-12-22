@@ -22,7 +22,7 @@ public enum StyleGroup: String, CaseIterable, Sendable {
         case .game3D: return "3D & game"
         case .design: return "Design"
         case .text: return "Text"
-        case .adult: return "Adult"
+        case .adult: return "Uncensored"
         }
     }
 
@@ -131,9 +131,9 @@ public enum Style: String, Codable, CaseIterable, Sendable {
         case .logoIcon: return "Logo / icon"
         case .sticker: return "Sticker"
         case .poster: return "Poster"
-        case .adultPhoto: return "Adult photo"
-        case .adultPainting: return "Adult painting"
-        case .adultIllustration: return "Adult illustration"
+        case .adultPhoto: return "Uncensored photo"
+        case .adultPainting: return "Uncensored painting"
+        case .adultIllustration: return "Uncensored illustration"
         }
     }
 

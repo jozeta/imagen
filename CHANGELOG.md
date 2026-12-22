@@ -4,19 +4,21 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Renamed:** Adult content is now called Uncensored content (Settings, the Style menu's Uncensored section and
+  styles, messages); saved settings and history carry over.
 - **Licence:** imagen's code is now GPL-3.0-or-later (was MIT), so GPL-licensed engines can be used. Model
   licences are unchanged.
 - **History:** clicking a Generate Image thumbnail also puts its settings back (description, style, shape and
   references, as Use again); ⌘Z brings back text you had typed.
-- **Characters and details (Adult styles):** saved characters (a name and description of a fictional adult, checked
+- **Characters and details (Uncensored styles):** saved characters (a name and description of a fictional adult, checked
   by the content limits) and Outfit, Setting, Lighting and Framing phrases, from a button beside the Style menu.
 - **More like this:** a history image's menu makes a new image from its description and style with a new seed.
-- **Blur Adult thumbnails:** on by default (Settings → General); an Adult thumbnail unblurs once you click it.
-- **Adult content (optional, off):** Settings → General → Adult content, confirmed with "I am 18 or older, and I'll
-  use this only for fictional adults.", adds an Adult section (Adult photo, Adult painting, Adult illustration) to the Style menu. Adult
+- **Blur Uncensored thumbnails:** on by default (Settings → General); an Uncensored thumbnail unblurs once you click it.
+- **Uncensored content (optional, off):** Settings → General → Uncensored content, confirmed with "I am 18 or older, and I'll
+  use this only for fictional adults.", adds an Uncensored section (Uncensored photo, Uncensored painting, Uncensored illustration) to the Style menu. Uncensored
   styles run on a second engine, Z-Image Turbo (Apache-2.0, 20.5 GB, recommended from 48 GB; measured at 31 GB at
-  768, 43 GB at 1024 and 53 GB at 1536), from a description only: references aren't sent, Improve works (on FLUX's encoder, with Adult instructions), and Replace
-  and Edit by instruction need another style. The content limits stay on, stricter with an Adult style (any word for
+  768, 43 GB at 1024 and 53 GB at 1536), from a description only: references aren't sent, Improve works (on FLUX's encoder, with Uncensored instructions), and Replace
+  and Edit by instruction need another style. The content limits stay on, stricter with an Uncensored style (any word for
   a child or an age under 18 is refused on its own). Turning it off hides the styles and the model, stops a Z-Image
   download and frees its memory. About lists the Z-Image code's licence.
 

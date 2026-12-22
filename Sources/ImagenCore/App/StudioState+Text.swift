@@ -99,7 +99,7 @@ public extension StudioState {
         case let .contentRefused(reason):
             return reason.message
         case .adultTextOnly:
-            return "Adult styles make images from text only."
+            return "Uncensored styles make images from text only."
         case let .layoutUnavailable(layout, reason):
             return layout.map { extendUnavailableHelp($0, reason: reason) } ?? "Choose a layout first."
         case .upscaleTooLarge:

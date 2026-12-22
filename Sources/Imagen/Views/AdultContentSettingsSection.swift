@@ -8,19 +8,19 @@ struct AdultContentSettingsSection: View {
     @State private var confirming = false
 
     var body: some View {
-        LGSettingsSection("Adult content",
-                          footer: "Adult styles make images of fictional adults from a description only, with their own "
+        LGSettingsSection("Uncensored content",
+                          footer: "Uncensored styles make images of fictional adults from a description only, with their own "
                               + "model in Settings → Models. The content limits stay on.") {
-            LGSettingsRow("Adult styles", description: "Adds the Adult section to the Style menu.") {
-                Toggle("Adult styles", isOn: Binding(get: { services.settings.adultContent }, set: { isOn in
+            LGSettingsRow("Uncensored styles", description: "Adds the Uncensored section to the Style menu.") {
+                Toggle("Uncensored styles", isOn: Binding(get: { services.settings.adultContent }, set: { isOn in
                     if isOn { confirming = true } else { services.setAdultContent(false) }
                 }))
                 .toggleStyle(.switch)
                 .labelsHidden()
             }
-            LGSettingsRow("Blur Adult thumbnails", description: "Adult images in the history stay blurred until you "
+            LGSettingsRow("Blur Uncensored thumbnails", description: "Uncensored images in the history stay blurred until you "
                               + "click one.") {
-                Toggle("Blur Adult thumbnails", isOn: Binding(get: { services.settings.blurAdultThumbnails },
+                Toggle("Blur Uncensored thumbnails", isOn: Binding(get: { services.settings.blurAdultThumbnails },
                                                               set: { services.setBlurAdultThumbnails($0) }))
                 .toggleStyle(.switch)
                 .labelsHidden()
@@ -44,7 +44,7 @@ private struct AdultContentConfirmation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: LadaGlass.Spacing.l) {
-            Text("Turn on Adult content?")
+            Text("Turn on Uncensored content?")
                 .font(LadaGlass.Typography.title)
                 .accessibilityAddTraits(.isHeader)
             Text("I am 18 or older, and I'll use this only for fictional adults.")
