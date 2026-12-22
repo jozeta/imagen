@@ -22,6 +22,29 @@ final class HistoryShowTests: XCTestCase {
         XCTAssertEqual(state.phase, .done(output))
     }
 
+    /// Text the user typed isn't lost: ⌘Z ("Back to your text") brings it back.
+    func testTheUsersOwnTextComesBack() {
+        let state = StudioState(run: FakeJob().runner)
+        state.prompt = "my long draft"
+        state.show(item())
+        XCTAssertTrue(state.canUndoImprove)
+        state.undoImprove()
+        XCTAssertEqual(state.prompt, "my long draft")
+    }
+
+    /// The shown image's settings come back whole, as Use again: references it wasn't made with go, and a late load
+    /// from an earlier Use again can't land.
+    func testReferencesFollowTheShownImage() throws {
+        let images = try ImageFixtures()
+        defer { images.remove() }
+        let state = StudioState(run: FakeJob().runner)
+        state.references = [StudioState.ReferenceImage(image: images.solid(width: 64, height: 64), name: "mine.png")]
+        let generation = state.referenceGeneration
+        state.show(item())
+        XCTAssertTrue(state.references.isEmpty)
+        XCTAssertNotEqual(state.referenceGeneration, generation)
+    }
+
     /// An improved description keeps ⌘Z to the user's own text, as Use again does.
     func testAnImprovedDescriptionKeepsTheWayBack() {
         let state = StudioState(run: FakeJob().runner)

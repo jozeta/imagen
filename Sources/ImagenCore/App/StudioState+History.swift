@@ -11,8 +11,16 @@ public extension StudioState {
         guard !isRunning else { return }
         revealed.insert(item.id)
         mode = .create
-        // A Generate Image item's description and style come back in the field (an edit's text isn't one).
-        if item.task == .create, !isImproving { restoreDescription(of: item) }
+        // A Generate Image item's settings come back as with Use again (an edit's text isn't a description). Text the
+        // user typed (not an earlier image's) stays one ⌘Z away, through "Back to your text".
+        if item.task == .create, !isImproving {
+            let draft = prompt
+            useAgain(item)
+            let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty, draft != item.prompt, !history.contains(where: { $0.prompt == draft }) {
+                improvement = Improvement(original: draft, improved: item.prompt)
+            }
+        }
         shownPrompt = item.prompt
         steppedDown = false
         largestSide = nil

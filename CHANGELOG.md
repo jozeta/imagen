@@ -4,7 +4,8 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
-- **History:** clicking a Generate Image thumbnail also puts its description and style back in the prompt bar.
+- **History:** clicking a Generate Image thumbnail also puts its settings back (description, style, shape and
+  references, as Use again); ⌘Z brings back text you had typed.
 - **Characters and details (Adult styles):** saved characters (a name and description of a fictional adult, checked
   by the content limits) and Outfit, Setting, Lighting and Framing phrases, from a button beside the Style menu.
 - **More like this:** a history image's menu makes a new image from its description and style with a new seed.
