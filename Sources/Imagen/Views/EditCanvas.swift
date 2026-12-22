@@ -18,7 +18,7 @@ struct EditCanvas: View {
     /// The pointer over the image, in view points, for the brush outline.
     @State private var pointer: CGPoint?
 
-    private var masks: Bool { state.editTask != .instruct && state.editTask != .extend }
+    private var masks: Bool { state.editTask == .replace || state.editTask == .remove || state.editTask == .create }
     private var brushes: Bool { masks && !state.isRunning }
     /// Extend's plan for the chosen layout, while Extend is chosen.
     private var extendPlan: ExtendGeometry? { state.editTask == .extend ? state.extendGeometry : nil }
@@ -86,6 +86,7 @@ struct EditCanvas: View {
     private var maskDescription: String {
         guard state.editTask != .instruct else { return "Edit by instruction changes the whole image" }
         guard state.editTask != .extend else { return growth.map(StudioState.extendGrowthLabel) ?? "No layout fits this image" }
+        guard state.editTask != .upscale else { return state.upscaleNote ?? "This image is too large to upscale" }
         switch state.strokes.count {
         case 0: return "Nothing brushed yet"
         case 1: return "1 brush stroke"

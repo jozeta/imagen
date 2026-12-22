@@ -41,13 +41,12 @@ public extension StudioState {
             self.prompt = prompt
             improvement = Improvement(original: original, improved: prompt)
         case let .extend(url, prompt, layout):
-            let load = loadImage
-            let image = try await Task.detached(priority: .userInitiated) { try load(url) }.value
-            mode = .edit
-            editTask = .extend
             editPrompt = prompt
-            stageSource(image, name: url.lastPathComponent, strokes: [])
+            try await stageEdit(url, task: .extend)
             chooseExtendLayout(layout)
+        case let .upscale(url, factor):
+            try await stageEdit(url, task: .upscale)
+            chooseUpscaleFactor(factor)
         case let .styles(url, prompt, chosen):
             mode = .create
             // Not reported: a screenshot doesn't change the user's saved choice.
@@ -55,6 +54,15 @@ public extension StudioState {
             self.prompt = prompt
             stageFinished(url, prompt: prompt)
         }
+    }
+
+    /// Edit with `task` chosen and the image at `url` open, without a mask.
+    private func stageEdit(_ url: URL, task: ImageTask) async throws {
+        let load = loadImage
+        let image = try await Task.detached(priority: .userInitiated) { try load(url) }.value
+        mode = .edit
+        editTask = task
+        stageSource(image, name: url.lastPathComponent, strokes: [])
     }
 
     /// The image to edit and its mask.

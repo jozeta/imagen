@@ -31,6 +31,12 @@ struct AboutView: View {
                             Text(variant.licence).foregroundStyle(LadaGlass.Colors.text)
                         }
                     }
+                    if let copyright = variant.copyright {
+                        Text(copyright)
+                            .font(LadaGlass.Typography.body)
+                            .foregroundStyle(LadaGlass.Colors.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if services.installed.isEmpty {
                     Text("No models are installed yet. Settings → Models lists every model with its licence.")
