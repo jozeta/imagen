@@ -108,8 +108,9 @@ actor ZImageHost {
         guard depth < 8, let stream = opendir(directory.path) else { return nil }
         defer { closedir(stream) }
         while let entry = readdir(stream) {
-            let name = withUnsafeBytes(of: entry.pointee.d_name) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-            guard name != ".", name != ".." else { continue }
+            let bytes = withUnsafeBytes(of: entry.pointee.d_name) { Array($0.prefix { $0 != 0 }) }
+            // A name that isn't UTF-8 can't be a catalog file; the shared check refuses it.
+            guard let name = String(bytes: bytes, encoding: .utf8), name != ".", name != ".." else { continue }
             if name.hasPrefix("._"), name.lowercased().hasSuffix(".safetensors") { return prefix + name }
             if Int32(entry.pointee.d_type) == DT_DIR,
                let found = appleDoubleWeights(in: directory.appendingPathComponent(name, isDirectory: true),
