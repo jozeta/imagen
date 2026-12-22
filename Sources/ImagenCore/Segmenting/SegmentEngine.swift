@@ -41,4 +41,8 @@ public protocol SegmentEngine: Sendable {
 
     /// Frees the loaded model and the kept encoding, after a call in progress finishes.
     func releaseMemory() async
+
+    /// Returns once every call in progress or queued before it has returned, cancelled ones included (Core ML doesn't
+    /// stop at once): FLUX never loads beside SAM.
+    func waitUntilIdle() async
 }

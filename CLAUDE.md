@@ -223,7 +223,8 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `select` is a task and a sizeless work kind (one measured peak, `side: 0`) but never a job: `JobRunner.select` and
   `prepareSelection` run the memory guard (for a click: decide first, and only when the plan doesn't fit free FLUX's
   kept model and the upscaler, then decide again, so a click never waits for a FLUX run) and the segmenter, write
-  nothing and add no history. `AppServices` counts clicks and warm-ups in the runner slot (a download during one says
+  nothing and add no history. Every other job and Improve first awaits `SegmentEngine.waitUntilIdle()` (the host's
+  gate: every warm-up or click ahead, cancelled ones included, has returned), so FLUX never loads beside SAM. `AppServices` counts clicks and warm-ups in the runner slot (a download during one says
   "Try again in a moment."). A missing model refreshes the installed list and greys the tool out. Regions reach the
   job as `MaskLayer`s rendered at full size (dilated), so Replace/Remove are unchanged.
 - Engines in the catalog: each variant names its `engine` (`flux2`, `coreml-upscaler`, `coreml-segmenter`); `ModelSelector` picks FLUX

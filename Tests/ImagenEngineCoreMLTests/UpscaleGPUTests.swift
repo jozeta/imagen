@@ -166,6 +166,7 @@ private struct NoSegmentEngine: SegmentEngine {
         return nil
     }
     func releaseMemory() async {}
+    func waitUntilIdle() async {}
 }
 
 private struct NoFluxEngine: ImageEngine {

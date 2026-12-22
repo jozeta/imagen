@@ -11,7 +11,9 @@ import os
 @MainActor @Observable public final class StudioState {
     public var mode: Mode = .create
     /// The chosen look, from the one Style menu; Create, Replace and Instruct use it.
-    public var style: Style = .defaultStyle { didSet { if style != oldValue { onChoiceChange?(style) } } }
+    public var style: Style = .defaultStyle {
+        didSet { if style != oldValue { onChoiceChange?(style) } }
+    }
     /// Told the new style whenever it changes (the app saves it).
     @ObservationIgnored public var onChoiceChange: ((Style) -> Void)?
     /// Called synchronously when a job's task is created, before it runs a line (the app counts the job as live).
@@ -29,7 +31,8 @@ import os
     public private(set) var phase: Phase = .idle
     /// Newest first.
     public private(set) var history: [HistoryItem] = []
-    /// Which features the installed models allow (`AppServices` keeps it current); one not listed counts as available.
+    /// Which features the installed models allow (`AppServices` keeps it current). A feature not listed counts as
+    /// available.
     public private(set) var availability: [AppFeature: FeatureAvailability] = [:]
     /// The memory guard made the running (or last) job smaller than this Mac's usual size.
     public private(set) var steppedDown = false
@@ -119,7 +122,6 @@ import os
     var warmUpTask: Task<Void, Never>? // observed: `isPreparingSelection`
     @ObservationIgnored var warmedKey: UUID?
     @ObservationIgnored var warmUpID: UUID?
-    @ObservationIgnored var cancelledWarmUp: Task<Void, Never>? // Core ML runs on: the next job or Improve awaits it
     let subjectPoint: @Sendable (CGImage) async -> CGPoint
 
     private var radius: CGFloat = 40
@@ -282,7 +284,6 @@ import os
         let run = run
         let id = beginJob(.generating(0))
         job = Task {
-            await self.cancelledWarmUp?.value // SAM may still be compiling or encoding: it never overlaps FLUX
             // One consumer keeps the events in order; it is drained before the result is applied.
             let consumer = Task { for await event in stream { self.apply(event, of: id) } }
             let result: Result<JobResult, Error>
@@ -367,7 +368,6 @@ public extension StudioState {
         let (stream, events) = AsyncStream.makeStream(of: Double.self)
         let id = beginJob(.checking(0))
         job = Task {
-            await self.cancelledWarmUp?.value
             let consumer = Task { for await fraction in stream { self.apply(.checking(fraction), of: id) } }
             try? await work { events.yield($0) }
             events.finish()

@@ -30,4 +30,8 @@ public struct CoreMLSegmentEngine: SegmentEngine {
     public func releaseMemory() async {
         await host.releaseMemory()
     }
+
+    public func waitUntilIdle() async {
+        await host.waitUntilIdle()
+    }
 }

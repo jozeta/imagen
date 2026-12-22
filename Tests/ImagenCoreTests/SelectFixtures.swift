@@ -13,6 +13,8 @@ actor FakeSegmentEngine: SegmentEngine {
     private(set) var prepared: [SegmentImage] = []
     private(set) var requests: [SegmentRequest] = []
     private(set) var releases = 0
+    private var inFlight = 0
+    private var idleWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(result: RegionMask? = nil, failure: Error? = nil, waitForCancel: Bool = false, gate: Gate? = nil) {
         self.result = result
@@ -25,12 +27,16 @@ actor FakeSegmentEngine: SegmentEngine {
 
     func prepare(_ image: SegmentImage) async throws {
         prepared.append(image)
+        begin()
+        defer { end() }
         await gate?.wait()
         if let failure { throw failure }
     }
 
     func segment(_ request: SegmentRequest) async throws -> RegionMask? {
         requests.append(request)
+        begin()
+        defer { end() }
         await gate?.wait()
         if let failure { throw failure }
         if waitForCancel {
@@ -42,6 +48,20 @@ actor FakeSegmentEngine: SegmentEngine {
 
     func releaseMemory() async {
         releases += 1
+    }
+
+    /// Returns once no warm-up or click is in progress (the real host: after every call ahead of it).
+    func waitUntilIdle() async {
+        if inFlight > 0 { await withCheckedContinuation { idleWaiters.append($0) } }
+    }
+
+    private func begin() { inFlight += 1 }
+
+    private func end() {
+        inFlight -= 1
+        guard inFlight == 0 else { return }
+        idleWaiters.forEach { $0.resume() }
+        idleWaiters = []
     }
 }
 

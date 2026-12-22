@@ -164,12 +164,10 @@ extension StudioState {
         }
     }
 
-    /// Stops a warm-up still running (a job starts, or another image opens); the image can warm up again later. Core ML
-    /// doesn't stop at once, so the task is kept in `cancelledWarmUp` for the next job or Improve to await.
+    /// Stops a warm-up still running (a job starts, or another image opens); the image can warm up again later.
     func cancelWarmUp() {
         guard let warmUpTask else { return }
         warmUpTask.cancel()
-        cancelledWarmUp = warmUpTask
         self.warmUpTask = nil
         warmUpID = nil
         warmedKey = nil

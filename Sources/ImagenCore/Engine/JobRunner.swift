@@ -235,8 +235,12 @@ public actor JobRunner {
     ///
     /// A click (`.select`) never throws FLUX's kept model away unless it must: FLUX's model and the upscaler's are freed
     /// only when the click doesn't fit as it stands (the segmenter keeps its own, which the click reuses).
+    ///
+    /// Every other job and ✨ Improve first waits for the segmenter to be idle: a warm-up or click in progress (cancelled
+    /// or not, Core ML runs on) returns before FLUX loads or free memory is read.
     private func guarded(_ selection: Selection, allows: @escaping @Sendable (Int) -> Bool) async -> MemoryDecision {
         if selection.kind == .select { return await guardedClick(selection, allows: allows) }
+        await segmenter.waitUntilIdle()
         let held = await engine.heldModel()
         let available = Int64(clamping: memory.availableMemory())
         let decision = MemoryGuard.decide(selection, availableBytes: available, allows: allows)

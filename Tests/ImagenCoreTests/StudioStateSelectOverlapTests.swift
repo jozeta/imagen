@@ -78,46 +78,4 @@ final class StudioStateSelectOverlapTests: XCTestCase {
         try await waitFor { self.fake.cancelledWarmUps == 2 }
         XCTAssertFalse(state.isPreparingSelection)
     }
-
-    // MARK: - A cancelled warm-up still running
-
-    func testImproveWaitsForACancelledWarmUpToReturn() async throws {
-        fake.warmUpsIgnoreCancel = true
-        let state = try await openedState(tool: .select)
-        try await waitFor { self.fake.warmUps.count == 1 }
-        state.mode = .create
-        state.prompt = "a lighthouse"
-
-        state.improve()
-        XCTAssertTrue(state.isImproving)
-        try await settle()
-        XCTAssertTrue(improver.calls.isEmpty, "SAM is still allocating")
-
-        fake.releaseWarmUps()
-        try await waitFor { self.improver.calls.count == 1 }
-    }
-
-    func testAReplaceJobWaitsForACancelledWarmUpToReturn() async throws {
-        fake.warmUpsIgnoreCancel = true
-        let job = FakeJob()
-        let state = StudioState(run: job.runner, select: fake.select, subjectPoint: { _ in CGPoint(x: 1, y: 2) })
-        state.maskTool = .select
-        state.open(try images.write(images.solid(width: 300, height: 200), as: .png, name: "photo.png"))
-        try await waitFor { self.fake.warmUps.count == 1 }
-        state.addStroke(BrushStroke(points: [CGPoint(x: 150, y: 100)], radius: 30, erases: false))
-        state.editPrompt = "a boat"
-
-        state.edit()
-        XCTAssertTrue(state.isRunning)
-        try await settle()
-        XCTAssertEqual(job.count, 0, "SAM is still allocating")
-
-        fake.releaseWarmUps()
-        try await waitFor { job.count == 1 }
-    }
-
-    /// Lets every ready task run (a wrong start would have reached the fake by then).
-    private func settle() async throws {
-        try await Task.sleep(for: .milliseconds(50))
-    }
 }

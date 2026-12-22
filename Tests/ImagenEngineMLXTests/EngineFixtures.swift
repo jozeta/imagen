@@ -338,4 +338,5 @@ struct NoSegmentEngine: SegmentEngine {
         return nil
     }
     func releaseMemory() async {}
+    func waitUntilIdle() async {}
 }

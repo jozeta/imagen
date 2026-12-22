@@ -51,6 +51,12 @@ actor SegmentHost {
         loaded = nil
     }
 
+    /// Takes the gate and hands it on: every call ahead of this one has returned.
+    func waitUntilIdle() async {
+        await acquire()
+        release()
+    }
+
     /// The image's encoding (kept for its key), and the models it was made with.
     private func embedding(for image: SegmentImage) async throws -> (FallbackSAMModels, SAMEmbedding) {
         let models = try await models(for: image.variant, root: image.modelDirectory)
