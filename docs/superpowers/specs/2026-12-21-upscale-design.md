@@ -37,6 +37,23 @@ feature, the app picks the model; the model runs on the Neural Engine, so it doe
 - **Worst case measured for this design** (2026-12-21, same scratch tool, `/usr/bin/time -l`): 2000² → 8000²
   (64 MP, 81 tiles) on the ANE: 9.5 s of tiles, process **peak footprint 1,337,116,280 bytes** (output buffer, its
   `CGImage` and the PNG write dominate; the model is ~150 MB).
+- **Measured through the app's path** (2026-12-22, `UpscaleGPUTests`, M5 Pro 64 GB, each peak test run alone; the
+  process's `ledger_phys_footprint_peak` from `TASK_VM_INFO`, test process included):
+
+  | Case | Build | Runs | Peak footprint | Time |
+  |---|---|---|---|---|
+  | 2000² ×4 (64 MP, 81 tiles) | debug | 3 | 406,717,520 – 407,848,016 | 53.5 – 58.7 s |
+  | 4000² ×2 (64 MP, 324 tiles) | debug | 3 | 492,324,016 – 496,207,048 | 159.6 – 265.9 s |
+  | 2000² ×4 | release | 1 | 407,176,320 | 36.7 s |
+  | 4000² ×2 | release | 1 | 492,291,248 | 103.0 s |
+  | 1000² ×4 (first job, compiles) / ×2 | release | 1 | – | 29.2 s / 9.8 s |
+
+  The highest, 496,207,048 bytes, is far under 1.6 GiB, so the catalog keeps 2,147,483,648 (no change). The app's
+  path stays well under the scratch tool's 1.34 GB because the output buffer is handed to its `CGImage` without a
+  copy. Core ML's and the Neural Engine's own buffers outside this process aren't in the figure. The compiled cache:
+  a second engine instance loads from it and finishes its first tile 0.54 s after the job starts (no compile).
+  ×2 equals a Lanczos half of ×4 (mean |Δ| 0.02–0.03 of 255), and no seam shows across the bands (neighbour jump at
+  each band centre 1.13–1.50 against 1.05–1.67 beside it).
 - `/usr/bin/ditto -x -k` (checked 2026-12-21 with crafted zips) creates symbolic links stored in a zip, applies modes
   from any host, ignores CRCs and overruns, and unpacks a stored record hidden after a deflate stream that ends before
   its entry's bytes do (2026-12-22 review). So it isn't used: the app extracts the listed entries itself.
