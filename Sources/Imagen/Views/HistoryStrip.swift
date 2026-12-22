@@ -9,6 +9,10 @@ struct HistoryStrip: View {
     let select: (HistoryItem) -> Void
     let edit: (HistoryItem) -> Void
     let useAgain: (HistoryItem) -> Void
+    /// Takes the item out of the history; `true` also moves its image to the Trash.
+    let remove: (HistoryItem, Bool) -> Void
+    /// A job is running: nothing can be removed until it ends.
+    let isRunning: Bool
 
     private let columns = [GridItem(.adaptive(minimum: 56, maximum: 96), spacing: LadaGlass.Spacing.xs)]
 
@@ -26,13 +30,7 @@ struct HistoryStrip: View {
                             .accessibilityLabel(StudioState.historyLabel(item))
                             .help(item.prompt.isEmpty && ![.extend, .upscale].contains(item.task) ? ""
                                   : StudioState.historyLabel(item))
-                            .contextMenu {
-                                if item.task == .create {
-                                    Button("Use again") { useAgain(item) }
-                                }
-                                Button("Edit this") { edit(item) }
-                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
-                            }
+                            .contextMenu { menu(for: item) }
                             .accessibilityAction(named: "Edit this") { edit(item) }
                             .accessibilityActions {
                                 if item.task == .create {
@@ -44,6 +42,47 @@ struct HistoryStrip: View {
             }
             .scrollIndicators(.automatic)
         }
+    }
+
+    /// The thumbnail's context menu, in the usual Mac order: what to do with it in imagen, copy and share, open or find
+    /// the file, then take it away.
+    @ViewBuilder private func menu(for item: HistoryItem) -> some View {
+        Button("Edit this") { edit(item) }
+        if item.task == .create {
+            Button("Use again") { useAgain(item) }
+        }
+        Divider()
+        Button("Copy Image") { HistoryActions.copyImage(item.file) }
+        if !item.prompt.isEmpty {
+            Button("Copy Prompt") { HistoryActions.copyText(item.prompt) }
+        }
+        ShareLink("Share…", item: item.file)
+        Divider()
+        Button("Open") { NSWorkspace.shared.open(item.file) }
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
+        Divider()
+        Button("Remove from History") { remove(item, false) }
+            .disabled(isRunning)
+        Button("Move to Trash") { remove(item, true) }
+            .disabled(isRunning)
+    }
+}
+
+/// The pasteboard side of the history's menu.
+enum HistoryActions {
+    /// The image as PNG data and as the file, so it pastes into image editors and into Finder alike.
+    static func copyImage(_ file: URL) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        var items: [NSPasteboardWriting] = [file as NSURL]
+        if let image = NSImage(contentsOf: file) { items.insert(image, at: 0) }
+        board.writeObjects(items)
+    }
+
+    static func copyText(_ text: String) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(text, forType: .string)
     }
 }
 

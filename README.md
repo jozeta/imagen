@@ -364,8 +364,11 @@ mouse, focus the image and use the arrow keys to move a crosshair and Return to 
 **After an edit.** **Keep editing this** makes the result the image to edit, with a fresh mask; **Back to the
 original** returns to the image and mask you started from. Every result is saved in the output folder.
 
-**Use the history.** Click a thumbnail in the sidebar to show that image; its context menu has **Use again** (its style,
-size, description and reference images back in Generate Image), **Edit this** and **Show in Finder**.
+**Use the history.** Click a thumbnail in the sidebar to show that image; its context menu (right-click) has
+**Edit this**, **Use again** (its style, size, description and reference images back in Generate Image), **Copy
+Image**, **Copy Prompt**, **Share…**, **Open** (in your default image app), **Show in Finder**, **Remove from History**
+(the file stays) and **Move to Trash** (the item goes and the file moves to the Trash, where Finder's Put Back
+restores the file). Removing waits while an image is being made.
 
 **Use a model that needs a Hugging Face account.** Some models are only given to people who have accepted their
 terms on Hugging Face: FLUX.2 Klein 9B is. They show "Needs account" in Settings → Models. To

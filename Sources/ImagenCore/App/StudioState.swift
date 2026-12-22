@@ -28,20 +28,20 @@ import os
             if let improvement, prompt != improvement.improved { self.improvement = nil }
         }
     }
-    public private(set) var phase: Phase = .idle
+    public internal(set) var phase: Phase = .idle
     /// Newest first.
-    public private(set) var history: [HistoryItem] = []
+    public internal(set) var history: [HistoryItem] = []
     /// Which features the installed models allow (`AppServices` keeps it current). A feature not listed counts as
     /// available.
     public private(set) var availability: [AppFeature: FeatureAvailability] = [:]
     /// The memory guard made the running (or last) job smaller than this Mac's usual size.
-    public private(set) var steppedDown = false
+    public internal(set) var steppedDown = false
     /// The running (or last) job worked at the model's largest measured size for it, below this Mac's usual size.
-    public private(set) var largestSide: Int?
+    public internal(set) var largestSide: Int?
     /// The last job's image was saved but isn't in the history: where it is, and why (see `historyNote(_:savedIn:)`).
-    public private(set) var historyNote: String?
+    public internal(set) var historyNote: String?
     /// The description of the image on the canvas (for its accessibility label).
-    public private(set) var shownPrompt = ""
+    public internal(set) var shownPrompt = ""
 
     // MARK: References and Improve
 
@@ -128,11 +128,11 @@ import os
     private let run: Run
     /// Click-to-select (none: no clicks).
     let selectRun: Select?
-    private let loadHistory: @Sendable () async -> [HistoryItem]
+    let loadHistory: @Sendable () async -> [HistoryItem]
     /// Takes an item out of the history (`HistoryStore.remove(id:)`); its image file stays.
-    private let removeHistory: @Sendable (UUID) async throws -> Void
+    let removeHistory: @Sendable (UUID) async throws -> Void
     /// Moves an image file to the Trash (the user can put it back from Finder).
-    private let trashFile: @Sendable (URL) throws -> Void
+    let trashFile: @Sendable (URL) throws -> Void
     let loadImage: @Sendable (URL) throws -> CGImage
     private var job: Task<Void, Never>?
     /// Identifies the current job, so a cancelled job's late events and result are ignored.
@@ -166,35 +166,6 @@ import os
     }
 
     public var isRunning: Bool { jobID != nil }
-
-    public func refreshHistory() async {
-        history = await loadHistory()
-    }
-
-    /// Takes a history item out of the strip and, with `trash`, moves its image to the Trash first (a file already gone
-    /// is fine; one that can't be trashed keeps the item). An image shown from it leaves the canvas. Nothing changes
-    /// while a job runs (it adds to the history when it ends).
-    public func removeFromHistory(_ item: HistoryItem, trash: Bool) async {
-        guard !isRunning else { return }
-        if trash {
-            do {
-                try trashFile(item.file)
-            } catch where (error as? CocoaError)?.code == .fileNoSuchFile {
-                // Already gone: removing the item is all that's left.
-            } catch {
-                phase = .failed(Self.trashFailedMessage(item.file))
-                return
-            }
-        }
-        do {
-            try await removeHistory(item.id)
-        } catch {
-            phase = .failed(Self.historyRemoveFailedMessage)
-            return
-        }
-        history = await loadHistory()
-        if phase == .done(item.file) { phase = .idle }
-    }
 
     /// Starts a Create job with the current style, size and description; does nothing if `canGenerate` is false.
     public func generate() {
@@ -374,24 +345,6 @@ import os
         guard let url = pendingOpen else { return }
         pendingOpen = nil
         open(url)
-    }
-}
-
-public extension StudioState {
-    /// Shows a finished image from the history on the canvas (in Create mode).
-    public func show(_ item: HistoryItem) {
-        guard !isRunning else { return }
-        mode = .create
-        shownPrompt = item.prompt
-        steppedDown = false
-        largestSide = nil
-        historyNote = nil
-        phase = .done(item.file)
-    }
-
-    /// Clears a message about the last job or open.
-    public func dismissMessage() {
-        if case .failed = phase { phase = .idle }
     }
 }
 

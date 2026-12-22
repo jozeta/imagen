@@ -100,6 +100,7 @@ public enum SettingsError: Error, Equatable, Sendable {
         let slot = RunnerSlot()
         self.slot = slot
         studio = StudioState(run: Self.run(through: slot), loadHistory: { await history.all() },
+                             removeHistory: { try await history.remove(id: $0) },
                              improve: Self.improve(through: slot), referenceURL: { history.referenceURL($0) },
                              select: Self.select(through: slot))
         studio.restoreStyle(settings.style)

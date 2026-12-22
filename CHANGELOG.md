@@ -4,6 +4,9 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **History menu:** right-clicking a thumbnail in the sidebar now also offers Copy Image, Copy Prompt, Share…, Open,
+  Remove from History (keeps the file) and Move to Trash.
+
 - **Stop while memory is freed:** pressing Stop while a job or a click frees other models' memory now stops it there
   and ends the job as stopped, rather than freeing the rest (the click-to-select model stays ready) and reporting
   "not enough memory".
