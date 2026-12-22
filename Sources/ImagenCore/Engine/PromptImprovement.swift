@@ -13,13 +13,23 @@ public enum PromptImprovement {
     /// Art styles also give their look's words (`Style.look`): with the name alone the model described a photo.
     /// The post-M1 spike's prompt, plus its findings: English output always, only visible details, unclear input
     /// returned unchanged, no preamble. Names no artist, studio, brand or font, like the style presets.
+    /// The name an Uncensored style goes by in Improve's instructions.
+    static func adultName(_ style: Style) -> String {
+        switch style {
+        case .adultPainting: return "Adult painting"
+        case .adultIllustration: return "Adult illustration"
+        default: return "Adult photo"
+        }
+    }
+
     public static func systemPrompt(for style: Style) -> String {
         let name = style.displayName
         let look: String
         let hint: String
         switch style.family {
         case _ where style.isAdult:
-            look = "\(name), \(style.look)"
+            // A fixed name, not the on-screen "Uncensored …": the model is told the people are adults.
+            look = "\(adultName(style)), \(style.look)"
             hint = "Every person in it is a fictional adult: describe them as adults over 25, with their build, face, "
                 + "hair, pose and clothing, then the setting, lighting and composition."
         case .photo:

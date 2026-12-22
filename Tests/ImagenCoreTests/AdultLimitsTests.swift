@@ -112,7 +112,9 @@ final class AdultImproveTextTests: XCTestCase {
         for style in Style.allCases where style.isAdult {
             let text = PromptImprovement.systemPrompt(for: style)
             XCTAssertTrue(text.contains("adults over 25"), style.rawValue)
-            XCTAssertTrue(text.contains(style.displayName), style.rawValue)
+            // A fixed name, never the on-screen one ("Uncensored …"): the model is told the people are adults.
+            XCTAssertTrue(text.contains("The chosen style is: Adult "), style.rawValue)
+            XCTAssertFalse(text.lowercased().contains("uncensored"), style.rawValue)
         }
     }
 }

@@ -15,7 +15,9 @@ final class PromptImprovementTests: XCTestCase {
             for rule in rules {
                 XCTAssertTrue(prompt.contains(rule), "\(style): missing \"\(rule)\"")
             }
-            XCTAssertTrue(prompt.contains(style.displayName), "\(style) names its style")
+            // Uncensored styles go by a fixed "Adult …" name there (`testTheAdultInstructionsKeepEveryoneAnAdult`).
+            XCTAssertTrue(prompt.contains(style.isAdult ? PromptImprovement.adultName(style) : style.displayName),
+                          "\(style) names its style")
         }
     }
 
