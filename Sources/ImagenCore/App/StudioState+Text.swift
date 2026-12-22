@@ -309,14 +309,14 @@ public extension StudioState {
     }
 
     /// The note under Replace's field: the style's family decides whether the new object is a photograph, drawn like the
-    /// picture or lettered (`ProfilePreset.styledPrompt`), and changes to a person need Edit by
+    /// picture (`ProfilePreset.replaceLook`), and changes to a person need Edit by
     /// instruction (Replace paints only the brushed area, so "he is holding …" draws a new person there).
     public static func replaceNote(style: Style) -> String {
         let look: String
         switch style.family {
         case .photo: look = "Made as a photograph. For a drawing or cartoon, choose a style outside Photo."
         case .art: look = "Drawn to match the picture. For a photo, choose a Photo style."
-        case .text: look = "Put the words to letter in quotes; without quotes it is drawn to match the picture."
+        case .text: look = "Drawn to match the picture; for lettering, Generate Image or Edit by instruction works best."
         }
         return look + " To change what someone holds or does, use Edit by instruction."
     }

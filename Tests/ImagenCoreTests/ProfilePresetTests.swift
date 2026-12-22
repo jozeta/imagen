@@ -28,25 +28,14 @@ final class ProfilePresetTests: XCTestCase {
         XCTAssertTrue(styled.contains("matching the surrounding scene's light and perspective"))
     }
 
-    /// Replace (Replace spike, 2026-12-22): a Photo style keeps its own look (Black & white stays monochrome); an art
-    /// style gets the drawn match instead of its look (a cartoon gets a cartoon object); a Text style keeps its
-    /// lettering look with a neutral match when there is quoted text to letter, and is drawn like art without.
-    func testReplaceMatchesThePicture() throws {
+    /// Replace never adds a style's own look (Replace spike, 2026-12-22): Photo styles get fixed photographic words
+    /// (Black & white monochrome ones), every other style the drawn match, so a cartoon gets a cartoon object.
+    func testReplaceMatchesThePictureBySectionOnly() throws {
         for style in Style.allCases {
-            let plain = try ProfilePreset.styledPrompt("a hair dryer", style: style, task: .replace)
-            let quoted = try ProfilePreset.styledPrompt("a sign saying \"OPEN\"", style: style, task: .replace)
-            switch style.family {
-            case .photo:
-                XCTAssertTrue(plain.hasSuffix(style.look), "\(style)")
-                XCTAssertTrue(quoted.hasSuffix(style.look), "\(style)")
-            case .art:
-                XCTAssertTrue(plain.hasSuffix(ProfilePreset.drawnReplaceMatch), "\(style)")
-                XCTAssertFalse(plain.contains(style.look), "\(style)")
-            case .text:
-                XCTAssertTrue(plain.hasSuffix(ProfilePreset.drawnReplaceMatch), "\(style)")
-                XCTAssertTrue(quoted.hasSuffix("\(style.look), \(ProfilePreset.neutralReplaceMatch)"), "\(style)")
-                XCTAssertFalse(quoted.contains("line work"), "\(style)")
-            }
+            let styled = try ProfilePreset.styledPrompt("a sign saying \"OPEN\"", style: style, task: .replace)
+            let expected = style.family != .photo ? ProfilePreset.drawnReplaceMatch
+                : style == .blackAndWhite ? ProfilePreset.monochromeReplaceLook : ProfilePreset.photoReplaceLook
+            XCTAssertEqual(styled, "a sign saying \"OPEN\", \(ProfilePreset.replacePlacement), \(expected)", "\(style)")
         }
     }
 
@@ -131,7 +120,7 @@ final class ProfilePresetTests: XCTestCase {
 
     @MainActor func testTheReplaceNoteFollowsTheStylesFamily() {
         XCTAssertTrue(StudioState.replaceNote(style: .standard).hasPrefix("Made as a photograph."))
-        XCTAssertTrue(StudioState.replaceNote(style: .text).contains("quotes"))
+        XCTAssertTrue(StudioState.replaceNote(style: .text).contains("Generate Image"))
         let drawn = Style.allCases.first { $0.family != .photo }!
         XCTAssertTrue(StudioState.replaceNote(style: drawn).hasPrefix("Drawn to match the picture."))
         XCTAssertTrue(StudioState.replaceNote(style: drawn).hasSuffix("use Edit by instruction."))
