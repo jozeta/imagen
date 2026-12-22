@@ -31,6 +31,9 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
     public var upscaleFactor: UpscaleFactor?
     /// A reference's file claimed a provenance stamp: "Use again" restores the claim with the copies, which have none.
     public var referencesStamped = false
+    /// Uncensored work, or made from an image that claims a stamp: blurred like an Uncensored image, and claimed when
+    /// opened again even if its file lost the stamp.
+    public var provenanceClaimed = false
 
     public init(id: UUID = UUID(), file: URL, date: Date, task: ImageTask, style: Style, prompt: String,
                 variantID: String, seed: UInt64, width: Int, height: Int, references: [String] = [],
@@ -53,7 +56,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, file, date, task, style, prompt, variantID, seed, width, height, references, originalPrompt, layout
-        case upscaleFactor, referencesStamped
+        case upscaleFactor, referencesStamped, provenanceClaimed
         /// Written by earlier versions in place of `style`: one of five profiles.
         case profile
     }
@@ -80,6 +83,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         layout = try? container.decodeIfPresent(ExtendLayout.self, forKey: .layout)
         upscaleFactor = try? container.decodeIfPresent(UpscaleFactor.self, forKey: .upscaleFactor)
         referencesStamped = (try? container.decodeIfPresent(Bool.self, forKey: .referencesStamped)) ?? false
+        provenanceClaimed = (try? container.decodeIfPresent(Bool.self, forKey: .provenanceClaimed)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -99,6 +103,7 @@ public struct HistoryItem: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(layout, forKey: .layout)
         try container.encodeIfPresent(upscaleFactor, forKey: .upscaleFactor)
         if referencesStamped { try container.encode(true, forKey: .referencesStamped) }
+        if provenanceClaimed { try container.encode(true, forKey: .provenanceClaimed) }
     }
 }
 

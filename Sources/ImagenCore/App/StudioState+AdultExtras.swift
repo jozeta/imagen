@@ -38,7 +38,7 @@ public extension StudioState {
 
     /// An Adult image's thumbnail is blurred until it is shown once in this session (unless blurring is off).
     func isBlurred(_ item: HistoryItem) -> Bool {
-        blurAdultThumbnails && item.style.isAdult && !revealed.contains(item.id)
+        blurAdultThumbnails && (item.style.isAdult || item.provenanceClaimed) && !revealed.contains(item.id)
     }
 
     /// More like this: a Generate Image item made without reference images, whose style is still allowed (Adult content

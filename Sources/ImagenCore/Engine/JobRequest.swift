@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 
 /// What the user asked for. `source` and `maskLayers` are for edits (Replace and Remove need both, Instruct needs
 /// `source`, Extend needs `source` and `layout`); `aspect` and `references` are for Create. `removeTarget` names what
@@ -31,6 +32,8 @@ public struct JobRequest: Sendable {
     public var referencesClaimStamp = false
     /// Set only by the job, after the stamp matched `source`: imagen made the opened image.
     var sourceIsProven = false
+    /// This Mac's key, read by the job when it starts (a Mac that locks during the job still stamps its image).
+    var provenanceKey: SymmetricKey?
 
     /// An input claims provenance, proven or not: the job is judged as sexual context and its image carries the claim.
     var claimsProvenance: Bool {

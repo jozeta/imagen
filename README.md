@@ -504,7 +504,8 @@ stamp; a screenshot, a re-saved copy or any change to the pixels loses it.
   prove it; an image from another Mac is treated like any photo.
 - **Stricter limits follow the image:** an edit of an image that carries a stamp, or uses one as a reference, is judged
   as an Uncensored request: any word for a child or an age under 18 is refused. An image made from such an image
-  carries a mark that keeps this rule, even when nothing proves where it came from.
+  carries a mark that keeps this rule, even when nothing proves where it came from. Opening an Uncensored image from the history counts
+  too, even if its file lost the stamp, and such edits are blurred in the history like Uncensored images.
 
 The stamp guards against mistakes, not against the Mac's owner: the key is theirs.
 

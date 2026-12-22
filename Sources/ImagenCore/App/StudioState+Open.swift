@@ -8,6 +8,11 @@ extension StudioState {
     /// Loading happens off the main actor; failures show as the phase's message and keep the current image.
     /// While a job runs the file waits, and the newest one asked for opens when the job ends.
     public func open(_ url: URL) {
+        open(url, claimed: false)
+    }
+
+    /// `claimed`: the file is Uncensored work by the history's record; it counts as claiming a stamp even without one.
+    func open(_ url: URL, claimed: Bool) {
         guard !isRunning else {
             pendingOpen = url
             return
@@ -31,7 +36,7 @@ extension StudioState {
             case let .success((image, stamp)):
                 self.source = image
                 self.sourceName = url.lastPathComponent
-                self.sourceStamp = stamp
+                self.sourceStamp = stamp ?? (claimed ? "" : nil)
                 self.maskLayers = []
                 self.imageOpened()
                 self.updateExtendLayout(keepingChoice: false)
@@ -48,7 +53,7 @@ extension StudioState {
 
     /// Opens a finished image from the history to edit it.
     public func edit(_ item: HistoryItem) {
-        open(item.file)
+        open(item.file, claimed: item.style.isAdult || item.provenanceClaimed)
     }
 
     /// Makes the finished edit the image to edit next, with a fresh mask.

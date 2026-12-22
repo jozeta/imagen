@@ -13,7 +13,15 @@ extension StudioState {
 
     /// Replace may take an Adult style: Adult content is on and the opened file carries a stamp (the job proves it).
     var editAllowsUncensored: Bool {
-        adultContent && mode == .edit && [.create, .replace].contains(editTask) && !(sourceStamp ?? "").isEmpty
+        adultContent && mode == .edit && [.create, .replace].contains(editTask)
+            && ProvenanceStamp.isWellFormed(sourceStamp ?? "")
+    }
+
+    /// The edit toolbar's Style menu works when any style it lists has a model: with an Uncensored style chosen and
+    /// Z-Image missing, the user can still pick another.
+    public var canChooseEditStyle: Bool {
+        isAvailable(AppFeature(task: editTask == .create ? .replace : editTask))
+            || (editAllowsUncensored && isAvailable(.adult))
     }
 
     /// The edit toolbar's Style menu: the Uncensored section only where `editAllowsUncensored`.

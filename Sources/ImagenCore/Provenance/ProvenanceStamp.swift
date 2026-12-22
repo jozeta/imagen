@@ -25,9 +25,15 @@ public enum ProvenanceStamp {
         return HMAC<SHA256>.authenticationCode(for: message, using: key).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Exactly 64 lowercase hex digits, as `sign` writes it: anything else (from an untrusted file) is never decoded.
+    public static func isWellFormed(_ stamp: String) -> Bool {
+        stamp.utf8.count == 2 * SHA256.byteCount
+            && stamp.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
     /// Whether `stamp` is this key's HMAC of these pixels (compared in constant time).
     public static func verify(_ image: CGImage, stamp: String, key: SymmetricKey) -> Bool {
-        guard let code = bytes(hex: stamp), code.count == SHA256.byteCount, let message = message(image) else {
+        guard isWellFormed(stamp), let code = bytes(hex: stamp), code.count == SHA256.byteCount, let message = message(image) else {
             return false
         }
         return HMAC<SHA256>.isValidAuthenticationCode(code, authenticating: message, using: key)

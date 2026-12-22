@@ -9,6 +9,10 @@ public protocol ProvenanceKeyStore: Sendable {
 
 public struct ProvenanceKeyError: Error, Equatable, Sendable {
     public let status: OSStatus
+
+    public init(status: OSStatus) {
+        self.status = status
+    }
 }
 
 /// For tests and screenshot runs: a fixed key, nothing kept.
@@ -20,7 +24,8 @@ public struct InMemoryProvenanceKeyStore: ProvenanceKeyStore {
 
 /// 32 random bytes as one generic password (service `io.github.jozeta.imagen.provenance`, account `key`), never
 /// synchronized: in the data protection keychain when the build can use it, else the login keychain (as
-/// `KeychainTokenStore`). Made on first use; a stored item of another length is refused, never replaced.
+/// `KeychainTokenStore`). Made on first use (two first uses at once share the one that was added first); a stored item
+/// of another length is refused, never replaced.
 public struct KeychainProvenanceKeyStore: ProvenanceKeyStore {
     static let service = "io.github.jozeta.imagen.provenance"
     static let account = "key"
@@ -38,6 +43,12 @@ public struct KeychainProvenanceKeyStore: ProvenanceKeyStore {
     }
 
     public func key() throws -> SymmetricKey {
+        if let stored = try read() { return stored }
+        return try make()
+    }
+
+    /// The stored key from either keychain; nil when there is none.
+    private func read() throws -> SymmetricKey? {
         for dataProtection in [true, false] {
             var query = Self.query(dataProtection: dataProtection)
             query[kSecReturnData as String] = true
@@ -53,7 +64,7 @@ public struct KeychainProvenanceKeyStore: ProvenanceKeyStore {
                 throw ProvenanceKeyError(status: status)
             }
         }
-        return try make()
+        return nil
     }
 
     private func make() throws -> SymmetricKey {
@@ -66,6 +77,8 @@ public struct KeychainProvenanceKeyStore: ProvenanceKeyStore {
             query[kSecValueData as String] = data
             let status = api.add(query)
             if status == errSecSuccess { return key }
+            // Another first use added one meanwhile: use that.
+            if status == errSecDuplicateItem, let stored = try read() { return stored }
             if status != errSecMissingEntitlement { throw ProvenanceKeyError(status: status) }
         }
         throw ProvenanceKeyError(status: errSecMissingEntitlement)

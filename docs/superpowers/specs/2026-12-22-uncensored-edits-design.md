@@ -49,3 +49,9 @@ unless imagen itself made that image from text, which the app can prove. Minors 
   (`editAllowsUncensored`); the job refuses an unproven image (`JobError.adultNeedsImagenImage`). Planned on Z-Image's own
   measured `replace` peaks (33–56 GB, a little above text to image at 1536); Z-Image runs the crop through `generateImg2Img` at `ZImageHost.replaceStrength` (0.8), the Adult look
   first in the prompt, and the job blends it back like any Replace. Instruct stays FLUX and greyed.
+- From the final reviews: a stamp is decoded only when it is exactly 64 lowercase hex digits; the key is read once
+  when the job starts (so a Mac that locks before the save still stamps), only for work that may be stamped; only
+  an Uncensored image made from text alone, or an edit of a proven image, is stamped (never an Upscale with an
+  Uncensored style); two first uses share one key; history items record `provenanceClaimed`, which blurs their
+  thumbnails like Uncensored ones and makes a history item opened again a claim even when its file lost the stamp
+  (a screenshot or a re-saved copy opened from Finder carries nothing: the owner decided against an image check).

@@ -35,6 +35,7 @@ extension JobRunner {
                                    width: image.width, height: image.height, originalPrompt: request.originalPrompt,
                                    layout: request.task == .extend ? request.layout : nil, upscaleFactor: factor)
             item.referencesStamped = request.referencesClaimStamp && !references.isEmpty
+            item.provenanceClaimed = request.style.isAdult || request.claimsProvenance
             try await history.add(item, references: references)
         } catch HistoryError.readOnly(let file) {
             // The image is the user's work and is kept; only the history misses it.

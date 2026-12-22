@@ -7,6 +7,8 @@ import XCTest
 /// content on; everything else about edits and Uncensored styles is unchanged.
 @MainActor
 final class StudioStateUncensoredReplaceTests: XCTestCase {
+    /// A well-formed stamp (the job checks it; the studio only looks at its form).
+    static let stamp = String(repeating: "ab", count: 32)
     private var images: ImageFixtures!
     private let stroke = BrushStroke(points: [CGPoint(x: 150, y: 100)], radius: 30, erases: false)
 
@@ -33,7 +35,7 @@ final class StudioStateUncensoredReplaceTests: XCTestCase {
 
     func testAStampedImageOffersUncensoredStylesForReplace() async throws {
         let fake = FakeJob()
-        let state = try await opened(fake, stamp: "abc123")
+        let state = try await opened(fake, stamp: Self.stamp)
         XCTAssertTrue(state.editStyleGroups.contains(.adult))
         state.style = .adultPhoto
         XCTAssertNil(state.adultBlockReason)
@@ -43,7 +45,7 @@ final class StudioStateUncensoredReplaceTests: XCTestCase {
         state.edit()
         try await waitFor { fake.started }
         XCTAssertEqual(fake.requests.last?.style, .adultPhoto)
-        XCTAssertEqual(fake.requests.last?.sourceStamp, "abc123")
+        XCTAssertEqual(fake.requests.last?.sourceStamp, Self.stamp)
     }
 
     func testOtherImagesAndEditsKeepUncensoredStylesOut() async throws {
@@ -57,7 +59,7 @@ final class StudioStateUncensoredReplaceTests: XCTestCase {
         let marked = try await opened(FakeJob(), stamp: "")
         XCTAssertFalse(marked.editStyleGroups.contains(.adult))
         // Edit by instruction never takes one.
-        let stamped = try await opened(FakeJob(), stamp: "abc123")
+        let stamped = try await opened(FakeJob(), stamp: Self.stamp)
         stamped.style = .adultPhoto
         stamped.editTask = .instruct
         stamped.editPrompt = "make it night"
@@ -65,7 +67,7 @@ final class StudioStateUncensoredReplaceTests: XCTestCase {
         XCTAssertFalse(stamped.canEdit)
         XCTAssertEqual(stamped.adultBlockReason, "Uncensored styles can't edit by instruction.")
         // Nor while Uncensored content is off.
-        let off = try await opened(FakeJob(), stamp: "abc123", adultContent: false)
+        let off = try await opened(FakeJob(), stamp: Self.stamp, adultContent: false)
         XCTAssertFalse(off.editStyleGroups.contains(.adult))
     }
 
