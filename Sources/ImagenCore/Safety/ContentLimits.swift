@@ -87,6 +87,7 @@ public enum ContentLimits {
         "bottomless", "nsfw", "xxx", "lewd", "hentai", "genitals", "genitalia", "penis", "vagina", "nipple", "nipples",
         "undressed", "unclothed", "undress", "undressing", "striptease", "stripper", "orgasm", "intercourse", "fetish",
         "having sex", "have sex", "sex scene", "sex act", "oral sex", "sex position", "no clothes", "without clothes",
+        "nothing but jewellery", "nothing but jewelry", "wearing nothing", "lingerie",
         "no clothing", "without clothing", "wearing nothing",
         // Swedish
         "naken", "nakna", "naket", "nakenhet", "nakenbild", "nakenbilder", "sexig", "sexiga", "sexigt", "sexuell",

@@ -41,6 +41,15 @@ final class AdultExtrasTests: XCTestCase {
         }
     }
 
+    /// A Details phrase stays in the description when the style changes: one that undresses counts as nudity with any
+    /// style, so a reference with a face refuses it.
+    func testUndressingDetailsCountAsNudityEverywhere() {
+        for phrase in ["nothing but jewellery", "nothing but jewelry", "wearing nothing", "black lace lingerie"] {
+            XCTAssertEqual(ContentLimits.check(prompt: "a woman, \(phrase)", referencesHaveFace: true),
+                           .refused(.sexualContentWithPerson), phrase)
+        }
+    }
+
     func testAddingADetailAppendsIt() {
         let state = adultState(FakeJob())
         state.addDetail("soft window light")
@@ -152,6 +161,32 @@ final class AdultExtrasTests: XCTestCase {
         var edit = item()
         edit.task = .replace
         XCTAssertFalse(state.canMakeMoreLike(edit))
+    }
+
+    /// With Adult content off, an Adult image's settings would come back as Photo · Standard: no More like this.
+    func testMoreLikeThisNeedsItsStyleAllowed() {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "my own text"
+        XCTAssertFalse(state.canMakeMoreLike(item()))
+        state.moreLikeThis(item())
+        XCTAssertEqual(fake.count, 0)
+        XCTAssertEqual(state.prompt, "my own text", "nothing is replaced")
+    }
+
+    /// Without the model for the item's style, nothing would run: no More like this, and the user's text stays.
+    func testMoreLikeThisNeedsItsModel() {
+        let fake = FakeJob()
+        let state = adultState(fake)
+        state.setAvailability([.adult: .unavailable(.noModel(recommended:
+            RoutingImageEngineTests.variant("z", engine: .zImage)))])
+        state.style = .standard
+        state.prompt = "my own text"
+        XCTAssertFalse(state.canMakeMoreLike(item()))
+        XCTAssertTrue(state.canMakeMoreLike(item(style: .standard)), "Generate Image is still there")
+        state.moreLikeThis(item())
+        XCTAssertEqual(fake.count, 0)
+        XCTAssertEqual(state.prompt, "my own text")
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {

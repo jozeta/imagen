@@ -41,10 +41,12 @@ public extension StudioState {
         blurAdultThumbnails && item.style.isAdult && !revealed.contains(item.id)
     }
 
-    /// More like this: a Generate Image item made without reference images, while nothing else runs.
+    /// More like this: a Generate Image item made without reference images, whose style is still allowed (Adult content
+    /// on for an Adult one) and has its model, while nothing else runs.
     func canMakeMoreLike(_ item: HistoryItem) -> Bool {
         item.task == .create && item.references.isEmpty && !isRunning && !isImproving && !isSelecting
-            && !isAddingReferences
+            && !isAddingReferences && allowed(item.style) == item.style
+            && isAvailable(item.style.isAdult ? .adult : .generate)
     }
 
     /// Puts the item's settings back (Use again) and makes a new image from them with a new seed.
