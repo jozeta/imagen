@@ -71,6 +71,23 @@ final class ZImageHostTests: XCTestCase {
         XCTAssertTrue(factory.made.isEmpty)
     }
 
+    /// The package loads every `*.safetensors` in a folder, AppleDouble `._*` names included, so those are refused here
+    /// even though the shared folder check lets macOS's own files through.
+    func testRefusesAnAppleDoubleWeightsFile() async throws {
+        let models = try ZImageTestModels(self)
+        try Data("x".utf8).write(to: models.snapshot.appendingPathComponent("transformer/._extra.safetensors"))
+        let factory = FakeZImageFactory()
+        let host = ZImageHost(catalog: models.catalog, factory: factory.make)
+        do {
+            _ = try await host.run(models.request(), progress: { _ in })
+            XCTFail("expected unexpectedFile")
+        } catch {
+            XCTAssertEqual(error as? ZImageEngineError,
+                           .unexpectedFile(variantID: models.variant.id, name: "transformer/._extra.safetensors"))
+        }
+        XCTAssertTrue(factory.made.isEmpty)
+    }
+
     func testKeepsTheModelBetweenRunsAndReportsIt() async throws {
         let models = try ZImageTestModels(self)
         let factory = FakeZImageFactory()

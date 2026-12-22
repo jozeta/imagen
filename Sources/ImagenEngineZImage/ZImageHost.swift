@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import Foundation
 import ImagenCore
 
@@ -91,11 +92,32 @@ actor ZImageHost {
             throw ZImageEngineError.modelsMissing(variantID: variant.id)
         }
         for component in catalog.components(of: variant) {
-            if let name = ModelFolderCheck.unexpectedEntry(in: store.directory(for: component), component: component) {
+            let directory = store.directory(for: component)
+            if let name = ModelFolderCheck.unexpectedEntry(in: directory, component: component)
+                ?? Self.appleDoubleWeights(in: directory) {
                 throw ZImageEngineError.unexpectedFile(variantID: variant.id, name: name)
             }
         }
         return ZImageFolders(snapshot: store.directory(for: component))
+    }
+
+    /// An AppleDouble `._*.safetensors` anywhere under `directory` (its path from there): the shared check lets `._*`
+    /// through, and a loader that lists folders below Foundation (which hides `._*` names) would read one as weights.
+    /// Listed with `readdir`, so the check sees what the disk holds; links are not followed.
+    static func appleDoubleWeights(in directory: URL, prefix: String = "", depth: Int = 0) -> String? {
+        guard depth < 8, let stream = opendir(directory.path) else { return nil }
+        defer { closedir(stream) }
+        while let entry = readdir(stream) {
+            let name = withUnsafeBytes(of: entry.pointee.d_name) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            guard name != ".", name != ".." else { continue }
+            if name.hasPrefix("._"), name.lowercased().hasSuffix(".safetensors") { return prefix + name }
+            if Int32(entry.pointee.d_type) == DT_DIR,
+               let found = appleDoubleWeights(in: directory.appendingPathComponent(name, isDirectory: true),
+                                              prefix: prefix + name + "/", depth: depth + 1) {
+                return found
+            }
+        }
+        return nil
     }
 
     private static func validate(_ request: EngineRequest) throws {
