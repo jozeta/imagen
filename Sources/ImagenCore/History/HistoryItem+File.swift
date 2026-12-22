@@ -10,8 +10,9 @@ public extension HistoryItem {
         return info.st_mode & S_IFMT == S_IFREG
     }
 
-    /// The bytes of the regular file at `url`, opened once without following a link and checked on that open file, so
-    /// it can't be swapped between the check and the read; nil for anything else or anything over `maxBytes`.
+    /// The bytes of the regular file at `url`, opened once without following a link in its last part (folders on the
+    /// way may be links, such as an output folder the user linked) and checked on that open file, so the file can't be
+    /// swapped between the check and the read; nil for anything else or anything over `maxBytes`.
     static func readPlainFile(_ url: URL, maxBytes: Int64 = ImageLoader.defaultMaxBytes) -> Data? {
         guard url.isFileURL else { return nil }
         let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
