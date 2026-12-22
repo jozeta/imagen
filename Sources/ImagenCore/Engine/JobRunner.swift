@@ -91,6 +91,8 @@ public actor JobRunner {
     private let history: HistoryStore
     let faceDetector: @Sendable (CGImage) async -> Bool
     let objectNamer: @Sendable (CGImage, CGRect) async -> String
+    /// This Mac's provenance key; nil stamps nothing and proves nothing (the face rule then always applies).
+    let provenanceKeys: ProvenanceKeyStore?
 
     /// `faceDetector` tells whether a reference shows a face, `objectNamer` what to remove from an image's brushed area
     /// (tests give fixed answers).
@@ -98,7 +100,8 @@ public actor JobRunner {
                 engine: ImageEngine, upscaler: UpscaleEngine, segmenter: SegmentEngine, outputFolder: URL,
                 history: HistoryStore,
                 faceDetector: @escaping @Sendable (CGImage) async -> Bool = { await FaceDetector.containsFace($0) },
-                objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { await ObjectNamer.name(in: $0, brushed: $1) }) {
+                objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { await ObjectNamer.name(in: $0, brushed: $1) },
+                provenanceKeys: ProvenanceKeyStore? = nil) {
         self.catalog = catalog
         self.memory = memory
         self.chosenTier = chosenTier
@@ -110,6 +113,7 @@ public actor JobRunner {
         self.history = history
         self.faceDetector = faceDetector
         self.objectNamer = objectNamer
+        self.provenanceKeys = provenanceKeys
     }
 
     /// Returns the saved PNG; a history that can't be written doesn't fail the job (the image is kept and the result
@@ -154,6 +158,7 @@ public actor JobRunner {
 
     private func perform(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
         if request.task == .select { throw JobError.unsupportedTask(.select) }
+        let request = try await proven(request)
         if request.task == .upscale { return try await performUpscale(request, events: events) }
         let referenced = request.usedReferences
         try Self.checkInputs(request)
@@ -365,6 +370,7 @@ public actor JobRunner {
             metadata["seed"] = String(seed)
         }
         if !references.isEmpty { metadata["references"] = String(references.count) }
+        if let stamp = try await provenanceStamp(image, request: request) { metadata[ProvenanceStamp.metadataKey] = stamp }
         if request.task == .extend, let layout = request.layout { metadata["layout"] = layout.rawValue }
         let url: URL
         do {

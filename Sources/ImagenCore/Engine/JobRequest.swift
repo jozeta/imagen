@@ -23,6 +23,11 @@ public struct JobRequest: Sendable {
     /// Upscale only: how much larger.
     public var upscaleFactor: UpscaleFactor?
     public var seed: UInt64?
+    /// Edits: the opened file's `provenance` metadata as the file states it. Untrusted: the job checks it against
+    /// `source`'s pixels with this Mac's key (`JobRunner+Provenance`) and sets `sourceIsProven` on its own copy.
+    public var sourceStamp: String?
+    /// Set only by the job, after the stamp matched `source`: imagen made the opened image.
+    var sourceIsProven = false
 
     public init(task: ImageTask, style: Style, prompt: String, aspect: AspectRatio = .square, source: CGImage? = nil,
                 strokes: [BrushStroke] = [], maskLayers: [MaskLayer] = [], removeTarget: String? = nil,

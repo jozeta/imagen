@@ -7,7 +7,7 @@ import Foundation
 /// chosen, the model's files before it runs, and the result is saved as it comes back.
 extension JobRunner {
     func performUpscale(_ request: JobRequest, events: @escaping @Sendable (JobEvent) -> Void) async throws -> JobResult {
-        var request = request
+        var request = try await proven(request)
         request.prompt = ""
         request.originalPrompt = nil
         request.removeTarget = nil

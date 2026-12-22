@@ -325,12 +325,14 @@ extension JobRunnerTests {
                     historyFile: URL? = nil, chosenTier: MemoryTier? = nil,
                     faces: Bool = false, upscaler: FakeUpscaleEngine = FakeUpscaleEngine(),
                     segmenter: FakeSegmentEngine = FakeSegmentEngine(),
-                    objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { _, _ in "object" })
+                    objectNamer: @escaping @Sendable (CGImage, CGRect) async -> String = { _, _ in "object" },
+                    provenanceKeys: ProvenanceKeyStore? = nil)
         -> (TestRunner, HistoryStore) {
         let history = HistoryStore(file: historyFile ?? fixture.historyFile)
         let runner = JobRunner(catalog: fixture.catalog, memory: probe, chosenTier: chosenTier, store: fixture.store,
                                engine: engine, upscaler: upscaler, segmenter: segmenter, outputFolder: fixture.output,
-                               history: history, faceDetector: { _ in faces }, objectNamer: objectNamer)
+                               history: history, faceDetector: { _ in faces }, objectNamer: objectNamer,
+                               provenanceKeys: provenanceKeys)
         return (TestRunner(runner: runner), history)
     }
 

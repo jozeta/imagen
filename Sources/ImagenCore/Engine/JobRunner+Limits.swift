@@ -14,7 +14,8 @@ extension JobRunner {
             return
         }
         var images = references
-        if request.task != .create, let source = request.source {
+        // A proven opened image is imagen's own: its faces are made up (the minors rule above never looks at faces).
+        if request.task != .create, !request.sourceIsProven, let source = request.source {
             images.append(try await Self.offActor { ReferenceScaling.scaled(source) })
         }
         let hasFace = await anyFace(in: images)
