@@ -53,7 +53,7 @@ struct StudioView: View {
                     if state.showsReferences, !state.references.isEmpty || state.isAddingReferences {
                         ReferenceStrip(state: state)
                     }
-                    PromptBar(state: state)
+                    PromptBar(state: state, services: services)
                 } else if state.source != nil, state.editResult == nil {
                     EditToolbar(state: state,
                                 instructNote: StudioState.instructNote(style: state.style, tier: services.tier,

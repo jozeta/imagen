@@ -9,6 +9,11 @@ struct HistoryStrip: View {
     let select: (HistoryItem) -> Void
     let edit: (HistoryItem) -> Void
     let useAgain: (HistoryItem) -> Void
+    /// Makes a new image from the item's settings with a new seed.
+    let moreLikeThis: (HistoryItem) -> Void
+    let canMakeMoreLike: (HistoryItem) -> Bool
+    /// An Adult image not yet shown this session (Settings → Adult content → Blur Adult thumbnails).
+    let isBlurred: (HistoryItem) -> Bool
     /// Takes the item out of the history; `true` also moves its image to the Trash.
     let remove: (HistoryItem, Bool) -> Void
     /// A job is running: nothing can be removed until it ends.
@@ -25,7 +30,7 @@ struct HistoryStrip: View {
             ScrollView(.vertical) {
                 LazyVGrid(columns: columns, spacing: LadaGlass.Spacing.xs) {
                     ForEach(items) { item in
-                        Button { select(item) } label: { Thumbnail(url: item.file) }
+                        Button { select(item) } label: { Thumbnail(url: item.file, blurred: isBlurred(item)) }
                             .buttonStyle(.plain)
                             .accessibilityLabel(StudioState.historyLabel(item))
                             .help(item.prompt.isEmpty && ![.extend, .upscale].contains(item.task) ? ""
@@ -35,6 +40,9 @@ struct HistoryStrip: View {
                             .accessibilityActions {
                                 if item.task == .create {
                                     Button("Use again") { useAgain(item) }
+                                }
+                                if canMakeMoreLike(item) {
+                                    Button("More like this") { moreLikeThis(item) }
                                 }
                             }
                     }
@@ -50,6 +58,10 @@ struct HistoryStrip: View {
         Button("Edit this") { edit(item) }
         if item.task == .create {
             Button("Use again") { useAgain(item) }
+        }
+        if item.task == .create, item.references.isEmpty {
+            Button("More like this") { moreLikeThis(item) }
+                .disabled(!canMakeMoreLike(item))
         }
         Divider()
         // history.json is untrusted: copy, share and open act only on a plain PNG file.
@@ -105,6 +117,8 @@ enum HistoryActions {
 /// A small square preview, decoded off the main thread at thumbnail size.
 private struct Thumbnail: View {
     let url: URL
+    /// Blurred with an eye-slash mark until shown (an Adult image).
+    var blurred = false
     @State private var image: CGImage?
 
     var body: some View {
@@ -116,6 +130,15 @@ private struct Thumbnail: View {
                     Image(decorative: image, scale: 1)
                         .resizable()
                         .scaledToFill()
+                        .blur(radius: blurred ? 14 : 0, opaque: true)
+                }
+            }
+            .overlay {
+                if blurred {
+                    Image(systemName: "eye.slash")
+                        .foregroundStyle(.white)
+                        .shadow(radius: 2)
+                        .accessibilityHidden(true)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: LadaGlass.Radius.small, style: .continuous))

@@ -4,6 +4,10 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Characters and details (Adult styles):** saved characters (a name and description of a fictional adult, checked
+  by the content limits) and Outfit, Setting, Lighting and Framing phrases, from a button beside the Style menu.
+- **More like this:** a history image's menu makes a new image from its description and style with a new seed.
+- **Blur Adult thumbnails:** on by default (Settings → General); an Adult thumbnail unblurs once you click it.
 - **Adult content (optional, off):** Settings → General → Adult content, confirmed with "I am 18 or older, and I'll
   use this only for fictional adults.", adds an Adult section (Adult photo, Adult painting, Adult illustration) to the Style menu. Adult
   styles run on a second engine, Z-Image Turbo (Apache-2.0, 20.5 GB, recommended from 48 GB; measured at 31 GB at

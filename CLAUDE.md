@@ -276,7 +276,10 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   "Use again" Adult style with it off is `Style.defaultStyle` ("Adult styles are off in Settings."). With an Adult
   style: `currentFeature` is `AppFeature.adult` ("Adult content"), Generate sends no references (kept, greyed),
   Improve and references are greyed with `adultBlockReason`, Replace and Instruct are greyed, and Remove/Extend/Upscale
-  ignore it (`editStyle` = the default style). `JobRunner+Limits.checkInputs` refuses an Adult style with any image
+  ignore it (`editStyle` = the default style). Adult extras (`StudioState+AdultExtras`, `AppServices+AdultExtras`):
+  `SavedCharacter` (name ≤ 40, description ≤ 500, ≤ 50 in `AppSettings.characters`, checked by the limits with
+  `sexualContext` when made and when read back; no seed), `PromptDetails` (no age/body/school words, a test checks),
+  `blurAdultThumbnails` (on; `revealed` is the session's), More like this (Use again + Create, no references). `JobRunner+Limits.checkInputs` refuses an Adult style with any image
   input or task but Create (`JobError.adultTextOnly`). Catalog: one variant `zimage-turbo` (`engine: zimage`,
   `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`), work sides 768 / 1024 /
   1024 / 1536 by tier, measured peaks (`scripts/measure-zimage-peaks.sh`), recommended from Large (48 GB): the bf16 load before int4 quantization sets the peak (31 / 43 / 53 GB). Settings →

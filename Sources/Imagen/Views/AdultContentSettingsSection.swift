@@ -18,6 +18,13 @@ struct AdultContentSettingsSection: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
             }
+            LGSettingsRow("Blur Adult thumbnails", description: "Adult images in the history stay blurred until you "
+                              + "click one.") {
+                Toggle("Blur Adult thumbnails", isOn: Binding(get: { services.settings.blurAdultThumbnails },
+                                                              set: { services.setBlurAdultThumbnails($0) }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+            }
         }
         .sheet(isPresented: $confirming) {
             AdultContentConfirmation {

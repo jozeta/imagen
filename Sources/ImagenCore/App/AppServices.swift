@@ -31,7 +31,7 @@ public enum SettingsError: Error, Equatable, Sendable {
     public let physicalMemory: UInt64
     /// The optional Hugging Face account, for models marked "Needs account".
     public let account: HuggingFaceAccount
-    public private(set) var settings: AppSettings
+    public internal(set) var settings: AppSettings
     public private(set) var store: ModelStore
     /// Counts the store/downloader sets made (tests check that choosing the current folder makes none).
     private(set) var storeGeneration = 0
@@ -104,6 +104,8 @@ public enum SettingsError: Error, Equatable, Sendable {
                              improve: Self.improve(through: slot), referenceURL: { history.referenceURL($0) },
                              select: Self.select(through: slot))
         studio.setAdultContent(settings.adultContent)
+        studio.blurAdultThumbnails = settings.blurAdultThumbnails
+        studio.characters = settings.characters
         studio.restoreStyle(settings.style)
         studio.restoreMaskTool(settings.maskTool)
         studio.onJobStart = { slot.begin() }

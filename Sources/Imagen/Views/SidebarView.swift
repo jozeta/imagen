@@ -25,7 +25,8 @@ struct SidebarView: View {
 
             section("History") {
                 HistoryStrip(items: state.history, select: { state.show($0) }, edit: { state.edit($0) },
-                             useAgain: { state.useAgain($0) },
+                             useAgain: { state.useAgain($0) }, moreLikeThis: { state.moreLikeThis($0) },
+                             canMakeMoreLike: { state.canMakeMoreLike($0) }, isBlurred: { state.isBlurred($0) },
                              remove: { item, trash in Task { await state.removeFromHistory(item, trash: trash) } },
                              isRunning: state.isRunning)
             }

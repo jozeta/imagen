@@ -16,6 +16,8 @@ import os
     }
     /// Settings → Adult content (`AppServices` keeps it current through `setAdultContent`): the Adult styles show.
     public internal(set) var adultContent = false
+    /// Blurred thumbnails and saved characters (`StudioState+AdultExtras`).
+    var adultExtras = AdultExtras()
     /// Told the new style whenever it changes (the app saves it).
     @ObservationIgnored public var onChoiceChange: ((Style) -> Void)?
     /// Called synchronously when a job's task is created, before it runs a line (the app counts the job as live).

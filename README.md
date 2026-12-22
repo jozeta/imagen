@@ -208,6 +208,7 @@ Settings (Command-comma) has two tabs.
 | Models folder | `~/Library/Application Support/imagen/Models` | where downloaded models are kept. Models already in a newly chosen folder are used once they are checked ("Checking models…", which you can cancel); nothing is moved. Can't change while an image is being made, a model downloads or models are being checked |
 | Theme | Dark | the dark or light theme, switched at once |
 | Adult content | Off | adds the Adult section (Adult photo, Adult painting, Adult illustration) to the Style menu and Z-Image Turbo to Settings → Models. Turning it on asks you to confirm "I am 18 or older, and I'll use this only for fictional adults."; turning it off needs no confirmation, stops a Z-Image download and frees its memory, and switches an Adult style back to Photo · Standard |
+| Blur Adult thumbnails | On | Adult images in the history stay blurred until you click one (unblurred until you quit) |
 | Hugging Face account | Not signed in | optional, only for models marked "Needs account" in Settings → Models. Paste an access token (it starts with `hf_`) and press **Save**: imagen checks it once with Hugging Face and shows "Signed in as <name>" (or "Signed in" when it was saved before). **Remove** deletes it. The token is kept in this Mac's Keychain (the login keychain in builds without an application identifier, where macOS may ask for your keychain password after an update) and only sent to huggingface.co: to its account check when you press Save, and with downloads of models marked "Needs account" (all of such a model's files, never to the file CDN). If Hugging Face can't be reached, the token is saved anyway ("Couldn't check the token now."); one Hugging Face doesn't accept is not saved |
 
 **Models:**
@@ -453,6 +454,17 @@ and Replace and Edit by instruction need another style (Remove, Extend and Upsca
 limits stay on and are stricter with an Adult style: any word for a child or an age under 18 is refused, even with no
 sexual word. The finished image is not checked. Turning it off hides the section and the model again; adult images
 already made stay in your history, and **Use again** on one brings back its description with Photo · Standard.
+
+With an Adult style chosen, the **Characters and details** button beside the Style menu adds:
+
+- **Characters:** a saved name and description of a fictional adult. Choosing one puts the description at the start
+  of yours, so the same look comes back. **New Character…** and **Edit Characters…** make, change and delete them (up
+  to 50); a description that mentions age or youth can't be saved.
+- **Details:** Outfit, Setting, Lighting and Framing lists that add a short phrase at the end of the description.
+
+Right-click a history image made by Generate Image without reference images and choose **More like this** to make a
+new image from the same description and style with a new seed. Adult thumbnails in the history are blurred until you
+click one (Settings → General → Blur Adult thumbnails).
 
 ## Licence of the images
 

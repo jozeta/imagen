@@ -9,6 +9,7 @@ public extension StudioState {
     /// Shows a finished image from the history on the canvas (in Create mode).
     func show(_ item: HistoryItem) {
         guard !isRunning else { return }
+        revealed.insert(item.id)
         mode = .create
         shownPrompt = item.prompt
         steppedDown = false

@@ -17,6 +17,8 @@ public struct AppSettings {
         static let style = "style"
         static let maskTool = "maskTool"
         static let adultContent = "adultContent"
+        static let blurAdultThumbnails = "blurAdultThumbnails"
+        static let characters = "characters"
         /// Written by the three-profile version: the last profile, and each profile's own last style.
         static let legacyProfile = "profile"
         static func legacyStyle(_ profile: String) -> String { "style.\(profile)" }
@@ -94,6 +96,18 @@ public struct AppSettings {
     public var adultContent: Bool {
         get { defaults.bool(forKey: Key.adultContent) }
         set { defaults.set(newValue, forKey: Key.adultContent) }
+    }
+
+    /// Settings → General → Adult content: Adult thumbnails in the history stay blurred until shown. Default on.
+    public var blurAdultThumbnails: Bool {
+        get { defaults.object(forKey: Key.blurAdultThumbnails) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.blurAdultThumbnails) }
+    }
+
+    /// The saved characters (`SavedCharacter`), at most `SavedCharacter.maxCount`; unreadable or refused ones are left out.
+    public var characters: [SavedCharacter] {
+        get { SavedCharacterList.decode(defaults.data(forKey: Key.characters)) }
+        set { defaults.set(SavedCharacterList.encode(newValue), forKey: Key.characters) }
     }
 
     /// How Replace and Remove mark the mask. Default the brush; a value that can't be read is the brush.

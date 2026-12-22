@@ -6,6 +6,7 @@ import SwiftUI
 /// streams, ✨ becomes Stop (Esc), and ⌘Z right after an improvement puts the user's own text back.
 struct PromptBar: View {
     @Bindable var state: StudioState
+    let services: AppServices
     @State private var dropTargeted = false
     @FocusState private var fieldFocused: Bool
 
@@ -27,6 +28,9 @@ struct PromptBar: View {
                 // Open whenever any style can run, so an Adult style without its model can be changed back.
                 StyleMenu(state: state)
                     .disabled(!anyStyleAvailable || state.isImproving)
+                if state.style.isAdult {
+                    AdultExtrasMenu(state: state, services: services)
+                }
                 Button("Create") { state.generate() }
                     .buttonStyle(.lg(.primary))
                     .fixedSize()
