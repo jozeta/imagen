@@ -17,7 +17,7 @@ All notable changes to imagen are listed here, newest first.
   gives it only to a signed-in account that accepted its terms, so it shows "Needs account" and is never the
   recommended model. Its recommended memory comes from its measured full-size memory use with a margin for the
   run-to-run spread: 48 GB (smaller Macs see "Needs more memory"). Once installed, it is used for every feature
-  instead of 4B from 24 GB up, but only at
+  instead of 4B from 48 GB up (✨ Improve prompt with it only when Generate Image would use it), but only at
   the full image size: when it doesn't fit there, an installed 4B model makes the image at the full size instead (only
   a Mac with nothing but 9B makes a smaller 9B image). Elsewhere it is a last resort.
 - **Memory guard:** the model kept from the previous image is unloaded only when that could help: when the image needs

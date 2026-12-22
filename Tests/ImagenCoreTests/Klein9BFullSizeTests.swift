@@ -43,7 +43,7 @@ final class Klein9BFullSizeTests: XCTestCase {
     func testOnly9BInstalledStepsDownAsBefore() throws {
         XCTAssertEqual(try decide(.large, installed: [nineB], free: 32 * gib),
                        .steppedDown(to: try plan(nineB, 1024), from: try plan(nineB, 1536)))
-        XCTAssertEqual(try decide(.medium, installed: [nineB], free: 20 * gib),
+        XCTAssertEqual(try decide(.medium, installed: [nineB], free: 21 * gib),
                        .steppedDown(to: try plan(nineB, 768), from: try plan(nineB, 1024)))
     }
 
@@ -51,6 +51,16 @@ final class Klein9BFullSizeTests: XCTestCase {
     func testThe4BLadderStillStepsDown() throws {
         XCTAssertEqual(try decide(.large, installed: [nineB, four16], free: 30 * gib),
                        .steppedDown(to: try plan(four16, 1024), from: try plan(four16, 1536)))
+    }
+
+    /// ✨ Improve uses 9B's text encoder only when Generate Image would use 9B now, at the tier's full size, so the
+    /// encoder that rewrites the prompt is the one that makes the image.
+    func testImproveFollowsTheModelGenerateImageWouldUse() throws {
+        let selection = try ModelSelector.select(style: .standard, task: .create, kind: .improve, tier: .large,
+                                                 catalog: .bundled, installed: [nineB, four16])
+        // 9B's Improve alone (9.4 GB) fits in 30 GiB, its 1536 image (32.0 GB) doesn't: Improve runs on 4B.
+        XCTAssertEqual(MemoryGuard.decide(selection, availableBytes: 30 * gib), .load(try plan(four16, 0)))
+        XCTAssertEqual(MemoryGuard.decide(selection, availableBytes: 40 * gib), .load(try plan(nineB, 0)))
     }
 
     func testRefusalNamesTheCheapestOption() throws {

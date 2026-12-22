@@ -143,13 +143,15 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   and the optional, gated FLUX.2 Klein 9B (one variant `flux2-klein-9b-q8`, catalog `family: klein9B`: the bf16 weights
   quantized to 8-bit at load, Qwen3-8B 8-bit; a bf16 twin on the same files was dropped: removing either freed nothing).
   FLUX catalog variants outside `WorkSizes.variantLadder` are larger models (the upscaler, another engine, is not): `WorkSizes.recommendedTier(for:)` is the
-  smallest tier whose memory covers the full-size create peak + the guard's headroom; tiers from there list it
+  smallest tier where all its work fits at full size (see below); tiers from there list it
   (`largerModelIDs`), preferring it over 4B once installed; never recommended; used only at the tier's full size
   (`Selection.fullSizeOnly`: if it doesn't fit there the guard judges 4B from the full size; a 9B-only Mac steps 9B
   down). Its peaks are measured (`scripts/measure-9b-peaks.sh` → `Klein9BPeakTests`, one process per cell, the higher
-  of two runs; `Klein9BCatalogTests`), which lists it from Medium (24 GB, `WorkSizes.listedTier`) and recommends it
-  from Large (48 GB, `recommendedTier(for:)` adds `WorkSizes.spreadMarginBytes`, the largest observed run-to-run
-  spread, 2.6 GB; ladder variants keep their tiers); `provisionalPeaks` ("Memory use estimated")
+  of two runs; `Klein9BCatalogTests`), each cell the higher run + the runs' difference), which recommends
+  and lists it from Large (48 GB): `recommendedTier(for:)` needs every kind with peaks to fit at the tier's full size
+  with headroom + `WorkSizes.spreadMarginBytes` (the largest observed run-to-run spread, 2.6 GB; ladder variants keep
+  their tiers). Improve's selection carries `fullSizeKind`/`fullSizeSide` (Generate Image at full size), so 9B's
+  encoder rewrites only when 9B would make the image; `provisionalPeaks` ("Memory use estimated")
   stays for a future unmeasured model. Pins and peaks: `docs/superpowers/specs/2026-12-22-klein-9b.md`.
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.

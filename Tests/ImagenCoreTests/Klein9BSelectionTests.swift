@@ -17,20 +17,28 @@ final class Klein9BSelectionTests: XCTestCase {
         return [selection.preferred.id] + selection.fallbacks.map(\.id)
     }
 
-    /// Listed from Medium: Generate Image at 1024 needs 21.3 + 3.2 GB of Medium's 25.8 GB (at 768 on Small, 17.7 + 3.2
-    /// of 17.2). Recommended from Large: with the observed run-to-run spread (2.6 GB) on top, Medium's 1.2 GB to spare
-    /// is not enough.
-    func testTheListedAndRecommendedTiersFollowTheFullSizePeak() {
-        XCTAssertEqual(WorkSizes.listedTier(for: variant), .medium)
+    /// Recommended, and listed, from Large: Generate Image at 1024 needs 21.3 + 3.2 GB of Medium's 25.8 GB, which leaves
+    /// less than the observed run-to-run spread (2.6 GB) to spare. On Large every kind fits at its full size with the
+    /// headroom and the spread to spare.
+    func testTheRecommendedTierFollowsTheFullSizePeaks() {
         XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .large)
         XCTAssertEqual(WorkSizes.spreadMarginBytes, 43_902_290_800 - 41_294_613_408, "9B create 2048, run 2 − run 1")
-        var costlier = variant
-        costlier.peaks = costlier.peaks.map { PeakMemory(kind: $0.kind, side: $0.side, bytes: $0.bytes * 3 / 2) }
-        XCTAssertEqual(WorkSizes.listedTier(for: costlier), .large, "the peaks decide")
         var unmeasured = variant
         unmeasured.peaks = []
-        XCTAssertNil(WorkSizes.listedTier(for: unmeasured))
         XCTAssertNil(WorkSizes.recommendedTier(for: unmeasured))
+    }
+
+    /// Every kind the model has peaks for must fit at the tier's full size, not only Generate Image: an Edit by
+    /// instruction too large at Large's 1024 moves the model to Extra large (edits at 1536 there, which fit).
+    func testEveryWorkKindMustFitAtTheFullSize() throws {
+        var heavyEdit = variant
+        heavyEdit.peaks = heavyEdit.peaks.map {
+            $0.kind == .instruct && $0.side == 1024 ? PeakMemory(kind: .instruct, side: 1024, bytes: 50_000_000_000) : $0
+        }
+        XCTAssertEqual(WorkSizes.recommendedTier(for: heavyEdit), .xlarge)
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .large, catalog: try ModelCatalog(
+            components: ModelCatalog.bundled.components,
+            variants: ModelCatalog.bundled.variants.map { $0.id == nineB ? heavyEdit : $0 })), [])
     }
 
     /// The 4B rows keep the ladder's tiers: the margin applies only to models outside it.
@@ -38,7 +46,6 @@ final class Klein9BSelectionTests: XCTestCase {
         for (id, tier) in [(q4, MemoryTier.small), (q8, .medium), (bf16, .large)] {
             let fourB = ModelCatalog.bundled.variant(id: id)!
             XCTAssertEqual(WorkSizes.recommendedTier(for: fourB), tier, id)
-            XCTAssertEqual(WorkSizes.listedTier(for: fourB), tier, id)
         }
     }
 
@@ -46,7 +53,7 @@ final class Klein9BSelectionTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .unsupported, catalog: catalog), [])
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .small, catalog: catalog), [])
-        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .medium, catalog: catalog), [nineB])
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .medium, catalog: catalog), [], "listed only where recommended")
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .large, catalog: catalog), [nineB])
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .xlarge, catalog: catalog), [nineB])
     }
@@ -54,7 +61,6 @@ final class Klein9BSelectionTests: XCTestCase {
     func testInstalled9BIsPreferredOnATierThatListsIt() throws {
         XCTAssertEqual(try select(.large, installed: all), [nineB, bf16, q8, q4])
         XCTAssertEqual(try select(.xlarge, installed: all), [nineB, bf16, q8, q4])
-        XCTAssertEqual(try select(.medium, installed: all), [nineB, q8, q4, bf16])
         XCTAssertEqual(try select(.large, installed: [q8, nineB]), [nineB, q8])
         for task in ImageTask.allCases where task.engine == .flux2 {
             XCTAssertEqual(try select(.large, installed: all, task: task).first, nineB, "\(task)")
@@ -65,7 +71,8 @@ final class Klein9BSelectionTests: XCTestCase {
     /// larger 4B does.
     func testOtherwiseTheOrderIsUnchanged() throws {
         XCTAssertEqual(try select(.small, installed: all), [q4, q8, bf16, nineB])
-        XCTAssertEqual(try select(.small, installed: [nineB]), [nineB])
+        XCTAssertEqual(try select(.medium, installed: all), [q8, q4, bf16, nineB])
+        XCTAssertEqual(try select(.medium, installed: [nineB]), [nineB])
         XCTAssertEqual(try select(.large, installed: [q4, q8, bf16]), [bf16, q8, q4])
     }
 
@@ -91,7 +98,7 @@ final class Klein9BSelectionTests: XCTestCase {
         let medium = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 36 * gib, tier: .medium, downloads: [:])
         let row = try XCTUnwrap(medium.first { $0.id == nineB })
         XCTAssertEqual(row.id, nineB)
-        XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount], "listed on Medium, but recommended from 48 GB")
+        XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount], "recommended (and listed) from 48 GB")
         XCTAssertEqual(row.recommendedMemoryText, "48 GB")
         XCTAssertEqual(row.action, .needsAccount)
         XCTAssertEqual(medium.map(\.memoryNote), [nil, nil, nil, nil, nil], "all measured, the upscaler too")

@@ -77,33 +77,34 @@ final class Klein9BCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: Self.nineB))), 27_042_645_686)
     }
 
-    /// The measured peaks (`scripts/measure-9b-peaks.sh`, two full runs on a 64 GB Mac, the higher of the two per cell;
-    /// `docs/superpowers/specs/2026-12-22-klein-9b.md`): the same cells as 4B 8-bit, each a process's whole footprint.
+    /// The measured peaks (`scripts/measure-9b-peaks.sh`, two full runs on a 64 GB Mac; spec
+    /// `docs/superpowers/specs/2026-12-22-klein-9b.md`): per cell the higher run plus the two runs' difference, so a
+    /// noisy cell keeps its own spread on top of the guard's headroom. The same cells as 4B 8-bit.
     func testPeaksAreTheMeasuredOnes() throws {
         let expected: [(kind: String, side: Int, bytes: Int64)] = [ // swiftlint:disable:this large_tuple
-            ("improve", 0, 9_356_860_664),
-            ("create", 512, 14_615_645_136),
-            ("create", 768, 17_680_763_640),
-            ("create", 1024, 21_325_269_728),
-            ("create", 1536, 31_950_736_288),
-            ("create", 2048, 43_902_290_800),
-            ("replace", 512, 14_550_043_168),
-            ("replace", 768, 17_391_471_256),
-            ("replace", 1024, 21_483_047_576),
-            ("replace", 1536, 33_676_625_024),
-            ("replace", 2048, 50_844_779_648),
-            ("instruct", 512, 16_879_258_336),
-            ("instruct", 768, 20_650_068_944),
-            ("instruct", 1024, 23_943_154_520),
-            ("instruct", 1536, 34_776_255_608),
-            ("instruct", 2048, 43_705_158_368),
-            ("reference", 512, 16_990_620_144),
-            ("reference", 768, 19_624_479_432),
-            ("reference", 1024, 23_672_818_400),
-            ("extend", 512, 16_871_377_152),
-            ("extend", 768, 19_661_015_728),
-            ("extend", 1024, 23_682_206_552),
-            ("extend", 1536, 34_910_030_560),
+            ("improve", 0, 9_358_105_896),
+            ("create", 512, 14_689_946_720),
+            ("create", 768, 18_217_831_016),
+            ("create", 1024, 21_325_662_776),
+            ("create", 1536, 31_958_748_088),
+            ("create", 2048, 46_509_968_192),
+            ("replace", 512, 14_550_665_760),
+            ("replace", 768, 17_625_664_128),
+            ("replace", 1024, 21_618_052_024),
+            ("replace", 1536, 33_677_886_568),
+            ("replace", 2048, 50_845_549_696),
+            ("instruct", 512, 17_015_016_184),
+            ("instruct", 768, 21_702_691_984),
+            ("instruct", 1024, 24_279_304_856),
+            ("instruct", 1536, 34_783_792_728),
+            ("instruct", 2048, 44_196_531_056),
+            ("reference", 512, 16_998_812_000),
+            ("reference", 768, 20_253_002_392),
+            ("reference", 1024, 24_420_797_104),
+            ("extend", 512, 17_009_936_304),
+            ("extend", 768, 19_697_109_944),
+            ("extend", 1024, 23_683_697_664),
+            ("extend", 1536, 35_055_438_416),
         ]
         let variant = try XCTUnwrap(catalog.variant(id: Self.nineB))
         let base = try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q8"))

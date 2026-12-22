@@ -116,11 +116,11 @@ the largest run-to-run difference we measured (2.6 GB) to spare. Its measured me
 1024 × 1024, 32 GB at 1536 and 44 GB at 2048. On a Mac with less, it shows "Needs more memory" (it can still be
 downloaded, after a warning).
 
-Once installed, it is used instead of 4B from 24 GB up (where a full-size image fits with the guard's headroom), at
-the same image sizes as the table above, but only at the full image size: when it doesn't fit in free memory at that size, the image is made with an
+Once installed, it is used instead of 4B from 48 GB up, at the same image sizes as the table above, but only at the full image size: when it doesn't fit in free memory at that size, the image is made with an
 installed 4B model at the full size instead, never a smaller 9B image. With only 9B installed, it is made smaller to
-fit, as with any model. On smaller Macs 9B is only a last resort. On a 24 GB Mac it seldom has the 24.5 GB free it
-needs at 1024, so 4B usually makes the images there; from 36 GB it has room. It takes longer than 4B: about 30 s for
+fit, as with any model. On smaller Macs 9B is only a last resort, after the 4B models. ✨ Improve prompt uses 9B's
+text encoder only when Generate Image would use 9B at that moment, so the model that rewrites your description is
+the one that makes the image. It takes longer than 4B: about 30 s for
 a 1024 image, 70 s at 1536 and 2.5 minutes at 2048 on an M5 Pro; Edit by instruction at 2048 takes about 7 minutes.
 
 Upscale uses its own small model, Real-ESRGAN x4plus (BSD-3-Clause, © 2021 Xintao Wang), converted for Core ML. It
@@ -409,8 +409,8 @@ BSD-3-Clause). imagen is meant for **non-commercial use** of the images you make
   which stays as it was.
 - Optional Hugging Face account (Settings → General): with your own token, kept in the Keychain, imagen can download
   models marked "Needs account" once you've accepted their terms on Hugging Face.
-- FLUX.2 Klein 9B, an optional larger model under the FLUX Non-Commercial licence, recommended for Macs with 48 GB
-  (used from 24 GB when it fits); it needs a Hugging Face account and, once installed, is used instead of 4B at full
+- FLUX.2 Klein 9B, an optional larger model under the FLUX Non-Commercial licence, for Macs with 48 GB or more; it
+  needs a Hugging Face account and, once installed, is used instead of 4B at full
   size.
 - Use your own images: up to three numbered reference images in Generate Image ("the woman from image 1 as a manga
   character"), kept with the history item for **Use again**.
