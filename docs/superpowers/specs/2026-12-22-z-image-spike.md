@@ -44,5 +44,5 @@ lettering spelled correctly. Adult capability was not tested.
 ## Verdict
 
 Technically workable and good quality, but costly for what it adds: a second engine that needs macOS 26 and 2× the
-memory, for a model whose adult capability is reportedly weak and untested here. Not planned. Revisit if the owner
-wants it anyway, or if a smaller, permissive, MLX-Swift model appears.
+memory, for a model whose adult capability is reportedly weak and untested here. Recommended against; the owner
+decides. Revisit if a smaller, permissive, MLX-Swift model appears.
