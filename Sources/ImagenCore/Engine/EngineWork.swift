@@ -113,19 +113,28 @@ struct EditInput {
     private static func blendMask(_ mask: CGImage, crop: CGRect,
                                   removing: Bool) throws -> (mask: CGImage, feather: CGFloat) {
         let side = min(crop.width, crop.height)
-        let width = mask.width, height = mask.height
-        guard var bytes = Mask.greyBytes(of: mask) else { throw CompositeError.failed }
+        // Shaped within the crop only (the blend never reaches past it): a 64 MP mask would take seconds.
+        let area = crop.integral
+        let areaWidth = Int(area.width), areaHeight = Int(area.height)
+        guard let cropped = mask.cropping(to: area), cropped.width == areaWidth, cropped.height == areaHeight,
+              var bytes = Mask.greyBytes(of: cropped) else { throw CompositeError.failed }
         let feather: CGFloat
         if removing {
             // Grown by the feather's own reach, so the brush's edge is fully replaced and only beyond it fades.
             feather = max(8, 0.04 * side)
-            bytes = MaskShaping.dilated(bytes, width: width, height: height, radius: Int(feather.rounded(.up)))
+            bytes = MaskShaping.dilated(bytes, width: areaWidth, height: areaHeight, radius: Int(feather.rounded(.up)))
         } else {
-            bytes = MaskShaping.featheredInside(bytes, width: width, height: height,
+            bytes = MaskShaping.featheredInside(bytes, width: areaWidth, height: areaHeight,
                                                 radius: Int(max(4, 0.02 * side).rounded()))
             feather = 0
         }
-        guard let shaped = Mask.greyImage(bytes, width: width, height: height) else { throw CompositeError.failed }
+        let width = mask.width
+        var full = [UInt8](repeating: 0, count: width * mask.height)
+        for row in 0..<areaHeight {
+            let target = (Int(area.minY) + row) * width + Int(area.minX)
+            full.replaceSubrange(target..<(target + areaWidth), with: bytes[(row * areaWidth)..<((row + 1) * areaWidth)])
+        }
+        guard let shaped = Mask.greyImage(full, width: width, height: mask.height) else { throw CompositeError.failed }
         return (shaped, feather)
     }
 

@@ -76,6 +76,26 @@ extension JobRunnerTests {
         XCTAssertEqual(pixel(try ImageLoader.load(url), 1500, 1000)[2], 255, accuracy: 1)
     }
 
+    /// A small Remove fades out before the crop's edge: no straight cut where the crop ends.
+    func testASmallRemoveFadesOutInsideItsCrop() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let source = Self.solid(3000, 2000, red: 0, green: 0, blue: 1)
+        for (radius, centre) in [(8, 1500), (12, 1507), (20, 1500), (20, 1511), (30, 1503)] {
+            let (runner, _) = makeRunner(fixture, engine: FakeEngine(.solid(red: 1, green: 0, blue: 0)))
+            let small = BrushStroke(points: [CGPoint(x: centre, y: 1000)], radius: CGFloat(radius), erases: false)
+            let url = try await runner.run(JobRequest(task: .remove, style: .standard, prompt: "", source: source,
+                                                      strokes: [small], seed: 1)) { _ in }
+            let saved = try ImageLoader.load(url)
+            for direction in [1, -1] {
+                let reds = (0..<100).map { pixel(saved, centre + direction * $0, 1000)[0] }
+                let steps = zip(reds, reds.dropFirst()).map { abs(Int($0) - Int($1)) }
+                XCTAssertLessThanOrEqual(steps.max() ?? 0, 40, "radius \(radius) at \(centre), \(direction): \(reds)")
+                XCTAssertEqual(reds.last, 0)
+            }
+        }
+    }
+
     /// Remove reaches a little past the brush, so no outline of the object is left at its edge.
     func testRemoveReachesALittlePastTheBrush() async throws {
         let fixture = try makeFixture()

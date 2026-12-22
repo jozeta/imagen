@@ -37,6 +37,16 @@ final class MaskShapingTests: XCTestCase {
         XCTAssertLessThan(soft[20 * 41 + 10], 255, "the edge is soft")
     }
 
+    /// A stroke narrower than the feather keeps full strength along its middle, so Replace never drops a thin stroke.
+    func testAThinStrokeKeepsItsMiddle() {
+        var mask = [UInt8](repeating: 0, count: 61 * 61)
+        for row in 10..<50 { for col in 27..<34 { mask[row * 61 + col] = 255 } } // 7 px wide
+        let soft = MaskShaping.featheredInside(mask, width: 61, height: 61, radius: 20)
+        XCTAssertEqual(soft[30 * 61 + 30], 255, "the stroke's middle")
+        XCTAssertLessThan(soft[30 * 61 + 27], 255, "its edge is soft")
+        XCTAssertEqual(soft[30 * 61 + 25], 0)
+    }
+
     func testBlurSoftensBothWays() {
         let mask = Self.square(41, from: 10, to: 31)
         let soft = MaskShaping.blurred(mask, width: 41, height: 41, radius: 4)

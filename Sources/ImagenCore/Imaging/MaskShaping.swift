@@ -22,13 +22,52 @@ enum MaskShaping {
         return result
     }
 
-    /// Softened inside its own edge only: shrunk by `radius`, then blurred by `radius`, and never above the mask, so
-    /// nothing outside it turns on and its middle stays fully on.
+    /// Softened inside its own edge only: each on pixel's strength rises with its distance from the edge, reaching full
+    /// at `radius` pixels in, or sooner where the mask is narrower (at the middle of a stroke thinner than 2 × radius),
+    /// so nothing outside turns on and no thin stroke is lost. Beyond the image counts as inside.
     static func featheredInside(_ mask: [UInt8], width: Int, height: Int, radius: Int) -> [UInt8] {
-        guard radius > 0 else { return mask }
-        let soft = blurred(eroded(mask, width: width, height: height, radius: radius), width: width, height: height,
-                           radius: radius)
-        return zip(soft, mask).map { min($0, $1) }
+        guard radius > 0, width > 0, height > 0, mask.count == width * height else { return mask }
+        let distance = distanceInside(mask, width: width, height: height)
+        // The local half-width: the largest distance nearby, so a thin stroke's middle counts as far enough in.
+        let depth = filtered(distance.map { UInt8(min($0.rounded(.up), 255)) }, width: width, height: height,
+                             radius: radius, maximum: true)
+        return (0..<mask.count).map { pixel in
+            guard mask[pixel] > 0 else { return 0 }
+            let reach = max(1, min(Float(radius), Float(depth[pixel])))
+            let strength = min(1, distance[pixel] / reach)
+            return UInt8(min(Float(mask[pixel]), (strength * 255).rounded()))
+        }
+    }
+
+    /// For each on pixel (> 127), about how far (in pixels, chamfer 1 / 1.4) the nearest off pixel is; 0 for off pixels.
+    static func distanceInside(_ mask: [UInt8], width: Int, height: Int) -> [Float] {
+        let far = Float(width + height)
+        var distance = mask.map { $0 > 127 ? far : 0 }
+        let diagonal: Float = 1.4
+        func relax(_ pixel: Int, _ col: Int, _ row: Int, _ cost: Float) {
+            guard col >= 0, col < width, row >= 0, row < height else { return }
+            distance[pixel] = min(distance[pixel], distance[row * width + col] + cost)
+        }
+        for row in 0..<height {
+            for col in 0..<width where distance[row * width + col] > 0 {
+                let pixel = row * width + col
+                relax(pixel, col - 1, row, 1)
+                relax(pixel, col, row - 1, 1)
+                relax(pixel, col - 1, row - 1, diagonal)
+                relax(pixel, col + 1, row - 1, diagonal)
+            }
+        }
+        for row in stride(from: height - 1, through: 0, by: -1) {
+            for col in stride(from: width - 1, through: 0, by: -1) where distance[row * width + col] > 0 {
+                let pixel = row * width + col
+                relax(pixel, col + 1, row, 1)
+                relax(pixel, col, row + 1, 1)
+                relax(pixel, col + 1, row + 1, diagonal)
+                relax(pixel, col - 1, row + 1, diagonal)
+            }
+        }
+        // A mask with no off pixel at all: everything is "far", full strength.
+        return distance
     }
 
     private static func filtered(_ mask: [UInt8], width: Int, height: Int, radius: Int, maximum: Bool) -> [UInt8] {
