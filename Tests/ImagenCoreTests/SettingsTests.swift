@@ -7,11 +7,9 @@ final class SettingsTests: XCTestCase {
     private var suiteNames: [ObjectIdentifier: String] = [:]
 
     private func defaults() -> UserDefaults {
-        let name = "imagen-settings-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        suiteNames[ObjectIdentifier(defaults)] = name
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-        return defaults
+        let suite = TestDefaults.make("imagen-settings-tests", for: self)
+        suiteNames[ObjectIdentifier(suite.defaults)] = suite.name
+        return suite.defaults
     }
 
     /// Settings over `store`, reading saved-only values (the earlier tier) from the store's own domain.

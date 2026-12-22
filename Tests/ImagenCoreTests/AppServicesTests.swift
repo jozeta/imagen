@@ -10,9 +10,7 @@ final class AppServicesTests: XCTestCase {
     func makeServices(_ fixture: Fixture, engine: FakeEngine = FakeEngine(), environment: [String: String] = [:],
                       memory: UInt64? = nil, account: HuggingFaceAccount? = nil,
                       configure: (inout AppSettings) -> Void = { _ in }) -> AppServices {
-        let name = "imagen-services-tests-\(UUID().uuidString)"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-        var settings = AppSettings(defaults: UserDefaults(suiteName: name)!)
+        var settings = AppSettings(defaults: TestDefaults.make("imagen-services-tests", for: self).defaults)
         settings.outputFolder = fixture.output
         settings.modelFolder = fixture.store.root
         configure(&settings)
