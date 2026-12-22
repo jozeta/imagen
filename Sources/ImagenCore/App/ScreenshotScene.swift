@@ -7,7 +7,7 @@ import Foundation
 /// description, `IMAGEN_SCREENSHOT_STYLE` (a `Style` raw value) the style, `IMAGEN_SCREENSHOT_REFERENCES` the reference
 /// images (paths separated by `:`), `IMAGEN_SCREENSHOT_ORIGINAL` the text before Improve and `IMAGEN_SCREENSHOT_LAYOUT`
 /// (an `ExtendLayout` raw value, default `wider`) Extend's layout and `IMAGEN_SCREENSHOT_FACTOR` (`2` or `4`, anything
-/// else ×2) Upscale's factor. No scene starts a job or
+/// else ×2) Upscale's factor; `select` takes `IMAGEN_SCREENSHOT_POINTS` (`ScreenshotClick.parse`). No scene starts a job or
 /// a download. Release builds don't contain this.
 public enum ScreenshotScene: Equatable, Sendable {
     /// Edit, Replace: the image open, brushed over its lower middle (the bench in the README's photo), and what goes
@@ -30,6 +30,9 @@ public enum ScreenshotScene: Equatable, Sendable {
     case extend(image: URL, prompt: String, layout: ExtendLayout)
     /// Edit, Upscale: the image open with `factor` chosen (if the image allows it).
     case upscale(image: URL, factor: UpscaleFactor)
+    /// Edit, Replace with the Select tool: the image open and each click run through the real segmenter in order (not
+    /// a job; nothing saved).
+    case select(image: URL, points: [ScreenshotClick])
 
     public static let stateVariable = "IMAGEN_SCREENSHOT_STATE"
     public static let imageVariable = "IMAGEN_SCREENSHOT_IMAGE"
@@ -39,6 +42,7 @@ public enum ScreenshotScene: Equatable, Sendable {
     public static let originalVariable = "IMAGEN_SCREENSHOT_ORIGINAL"
     public static let layoutVariable = "IMAGEN_SCREENSHOT_LAYOUT"
     public static let factorVariable = "IMAGEN_SCREENSHOT_FACTOR"
+    public static let pointsVariable = "IMAGEN_SCREENSHOT_POINTS"
     /// `general` or `models`: also opens Settings on that tab.
     public static let settingsVariable = "IMAGEN_SCREENSHOT_SETTINGS"
 
@@ -72,14 +76,14 @@ public enum ScreenshotScene: Equatable, Sendable {
                                 + "reflecting warm streetlights.",
                             original: environment[originalVariable].flatMap { $0.isEmpty ? nil : $0 } ?? "a black dog",
                             style: style ?? .standard)
-        case "extend", "upscale":
+        case "extend", "upscale", "select":
             return image.flatMap { edit(environment[stateVariable], image: $0, prompt: prompt, environment: environment) }
         default:
             return nil
         }
     }
 
-    /// Extend and Upscale, which need an image.
+    /// Extend, Upscale and Select, which need an image.
     private static func edit(_ state: String?, image: URL, prompt: String?,
                              environment: [String: String]) -> ScreenshotScene? {
         switch state {
@@ -89,9 +93,43 @@ public enum ScreenshotScene: Equatable, Sendable {
         case "upscale":
             let factor = environment[factorVariable].flatMap(Int.init).flatMap(UpscaleFactor.init(rawValue:))
             return .upscale(image: image, factor: factor ?? .x2)
+        case "select":
+            return .select(image: image, points: ScreenshotClick.parse(environment[pointsVariable] ?? ""))
         default:
             return nil
         }
+    }
+}
+
+/// One click of the `select` screenshot: where (`across`, `down`), as fractions of the image's width and height (0…1, top-left origin), and
+/// what it does.
+public struct ScreenshotClick: Equatable, Sendable {
+    public let across: Double
+    public let down: Double
+    public let mode: SelectMode
+
+    public init(across: Double, down: Double, mode: SelectMode) {
+        self.across = min(max(across, 0), 1)
+        self.down = min(max(down, 0), 1)
+        self.mode = mode
+    }
+
+    /// `x,y` pairs separated by `;`, each optionally prefixed `+` (add) or `-` (take away), spaces allowed; values held
+    /// to 0…1; malformed entries skipped; none left → one click at the centre.
+    public static func parse(_ text: String) -> [ScreenshotClick] {
+        let clicks = text.split(separator: ";").compactMap { entry -> ScreenshotClick? in
+            var rest = entry.trimmingCharacters(in: .whitespaces)
+            var mode = SelectMode.replace
+            if let first = rest.first, first == "+" || first == "-" {
+                mode = first == "+" ? .add : .subtract
+                rest = String(rest.dropFirst()).trimmingCharacters(in: .whitespaces)
+            }
+            let numbers = rest.split(separator: ",", omittingEmptySubsequences: false)
+                .map { Double($0.trimmingCharacters(in: .whitespaces)) }
+            guard numbers.count == 2, let across = numbers[0], let down = numbers[1] else { return nil }
+            return ScreenshotClick(across: across, down: down, mode: mode)
+        }
+        return clicks.isEmpty ? [ScreenshotClick(across: 0.5, down: 0.5, mode: .replace)] : clicks
     }
 }
 

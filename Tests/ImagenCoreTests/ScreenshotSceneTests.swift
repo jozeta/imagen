@@ -17,7 +17,7 @@ final class ScreenshotSceneTests: XCTestCase {
         images.remove()
     }
 
-    private func png() throws -> URL {
+    func png() throws -> URL {
         try images.write(images.solid(width: 400, height: 300), as: .png, name: "bench.png")
     }
 

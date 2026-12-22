@@ -47,6 +47,10 @@ public extension StudioState {
         case let .upscale(url, factor):
             try await stageEdit(url, task: .upscale)
             chooseUpscaleFactor(factor)
+        case let .select(url, points):
+            try await stageEdit(url, task: .replace)
+            restoreMaskTool(.select)
+            try await stageClicks(points)
         case let .styles(url, prompt, chosen):
             mode = .create
             // Not reported: a screenshot doesn't change the user's saved choice.
@@ -63,6 +67,17 @@ public extension StudioState {
         mode = .edit
         editTask = task
         stageSource(image, name: url.lastPathComponent, strokes: [])
+    }
+
+    /// Runs each click in order through the segmenter, waiting for each (a click while one decodes is ignored).
+    private func stageClicks(_ points: [ScreenshotClick]) async throws {
+        guard let source else { return }
+        let width = CGFloat(source.width), height = CGFloat(source.height)
+        for click in points {
+            let point = CGPoint(x: min(click.across * width, width - 1), y: min(click.down * height, height - 1))
+            select(at: point, mode: click.mode)
+            while isSelecting { try await Task.sleep(for: .milliseconds(10)) }
+        }
     }
 
     /// The image to edit and its mask.
