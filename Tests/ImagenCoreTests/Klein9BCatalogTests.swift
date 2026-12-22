@@ -2,7 +2,7 @@ import XCTest
 @testable import ImagenCore
 
 /// FLUX.2 Klein 9B in the bundled catalog: one variant on the gated BFL transformer (8-bit, quantized at load), the
-/// shared VAE and the Qwen3-8B 8-bit text encoder, with provisional peaks until they are measured.
+/// shared VAE and the Qwen3-8B 8-bit text encoder, with peaks measured on a 64 GB Mac.
 final class Klein9BCatalogTests: XCTestCase {
     let catalog = ModelCatalog.bundled
     static let nineB = "flux2-klein-9b-q8"
@@ -27,7 +27,7 @@ final class Klein9BCatalogTests: XCTestCase {
             XCTAssertEqual(variant.tasks, Set(ImageTask.allCases), "the same tasks as 4B, Extend included")
             XCTAssertEqual(variant.defaultSteps, 4)
             XCTAssertEqual(variant.componentIDs, ["transformer-9b-bf16", "vae", "text-encoder-8b-8bit"])
-            XCTAssertTrue(variant.hasProvisionalPeaks)
+            XCTAssertFalse(variant.hasProvisionalPeaks, "measured")
         }
         for variant in catalog.variants where variant.family == .klein4B {
             XCTAssertNil(variant.needsAccount)
@@ -76,30 +76,40 @@ final class Klein9BCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.downloadSize(of: try XCTUnwrap(catalog.variant(id: Self.nineB))), 27_042_645_686)
     }
 
-    /// The provisional peaks, until measured on a Mac with the model (`Klein9BPeakTests`): for every cell the 4B 8-bit
-    /// row has, its measured peak plus the larger transformer and text encoder (bytes from the catalog's file sizes; the
-    /// 8-bit transformer counts half the bf16 file), plus 25 %, rounded up. ✨ Improve loads only the encoder, so only
-    /// the encoder is added there.
-    func testProvisionalPeaksFollowTheDocumentedRule() throws {
-        func bytes(_ id: String) throws -> Int64 {
-            try XCTUnwrap(catalog.components.first { $0.id == id }).files.reduce(Int64(0)) { $0 + $1.size }
-        }
-        let encoder = try bytes("text-encoder-8b-8bit") - bytes("text-encoder-8bit")
-        let nineB = try bytes("transformer-9b-bf16")
-        let transformer = nineB / 2 - (try bytes("transformer-int8"))
-        do {
-            let (id, baseID) = (Self.nineB, "flux2-klein-4b-q8")
-            let variant = try XCTUnwrap(catalog.variant(id: id))
-            let base = try XCTUnwrap(catalog.variant(id: baseID))
-            XCTAssertEqual(variant.peaks.map { "\($0.kind.rawValue)/\($0.side)" },
-                           base.peaks.map { "\($0.kind.rawValue)/\($0.side)" }, "the same cells as \(baseID)")
-            for peak in base.peaks {
-                let added = peak.kind == .improve ? encoder : encoder + transformer
-                let expected = ((peak.bytes + added) * 5 + 3) / 4
-                XCTAssertEqual(variant.peak(kind: peak.kind, side: peak.side), expected,
-                               "\(id) \(peak.kind.rawValue) \(peak.side)")
-            }
-        }
+    /// The measured peaks (`scripts/measure-9b-peaks.sh`, two full runs on a 64 GB Mac, the higher of the two per cell;
+    /// `docs/superpowers/specs/2026-12-22-klein-9b.md`): the same cells as 4B 8-bit, each a process's whole footprint.
+    func testPeaksAreTheMeasuredOnes() throws {
+        let expected: [(kind: String, side: Int, bytes: Int64)] = [ // swiftlint:disable:this large_tuple
+            ("improve", 0, 9_356_860_664),
+            ("create", 512, 14_615_645_136),
+            ("create", 768, 17_680_763_640),
+            ("create", 1024, 21_325_269_728),
+            ("create", 1536, 31_950_736_288),
+            ("create", 2048, 43_902_290_800),
+            ("replace", 512, 14_550_043_168),
+            ("replace", 768, 17_391_471_256),
+            ("replace", 1024, 21_483_047_576),
+            ("replace", 1536, 33_676_625_024),
+            ("replace", 2048, 50_844_779_648),
+            ("instruct", 512, 16_879_258_336),
+            ("instruct", 768, 20_650_068_944),
+            ("instruct", 1024, 23_943_154_520),
+            ("instruct", 1536, 34_776_255_608),
+            ("instruct", 2048, 43_705_158_368),
+            ("reference", 512, 16_990_620_144),
+            ("reference", 768, 19_624_479_432),
+            ("reference", 1024, 23_672_818_400),
+            ("extend", 512, 16_871_377_152),
+            ("extend", 768, 19_661_015_728),
+            ("extend", 1024, 23_682_206_552),
+            ("extend", 1536, 34_910_030_560),
+        ]
+        let variant = try XCTUnwrap(catalog.variant(id: Self.nineB))
+        let base = try XCTUnwrap(catalog.variant(id: "flux2-klein-4b-q8"))
+        XCTAssertEqual(variant.peaks.map { "\($0.kind.rawValue)/\($0.side)" },
+                       base.peaks.map { "\($0.kind.rawValue)/\($0.side)" }, "the same cells as 4B 8-bit")
+        XCTAssertEqual(variant.peaks.map { "\($0.kind.rawValue)/\($0.side)=\($0.bytes)" },
+                       expected.map { "\($0.kind)/\($0.side)=\($0.bytes)" })
     }
 
     func testProvisionalPeaksDecodeAndDefaultToMeasured() throws {

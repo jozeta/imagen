@@ -89,8 +89,8 @@ final class ReferenceImageTests: XCTestCase {
             let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: id))
             XCTAssertEqual(variant.peak(kind: .reference, side: side), bytes, "\(id) \(side)")
         }
-        // Klein 9B's provisional peaks are checked in `Klein9BCatalogTests`.
-        let cells = ModelCatalog.bundled.variants.filter { !$0.hasProvisionalPeaks }.flatMap { variant in
+        // Klein 9B's peaks are checked in `Klein9BCatalogTests`.
+        let cells = ModelCatalog.bundled.variants.filter { $0.family == .klein4B }.flatMap { variant in
             variant.peaks.filter { $0.kind == .reference }.map { "\(variant.id)@\($0.side)" }
         }
         XCTAssertEqual(cells.count, expected.count + conservative.count, "no other sizes: \(cells)")

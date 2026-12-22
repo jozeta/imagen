@@ -17,14 +17,14 @@ final class Klein9BSelectionTests: XCTestCase {
         return [selection.preferred.id] + selection.fallbacks.map(\.id)
     }
 
-    /// With the provisional peaks: Generate Image at 1024 needs 31.1 + 3.2 GB (more than Medium's 24 GiB), at 1536
-    /// 45.0 + 3.2 GB (within Large's 48 GiB).
+    /// With the measured peaks: Generate Image at 768 needs 17.7 + 3.2 GB (more than Small's 16 GiB), at 1024
+    /// 21.3 + 3.2 GB (within Medium's 24 GiB, 25.8 GB).
     func testTheRecommendedTierFollowsTheFullSizePeak() {
-        XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .large)
+        XCTAssertEqual(WorkSizes.recommendedTier(for: variant), .medium)
         XCTAssertEqual(WorkSizes.recommendedTier(for: ModelCatalog.bundled.variant(id: q8)!), .medium, "4B: the ladder")
-        var cheaper = variant
-        cheaper.peaks = cheaper.peaks.map { PeakMemory(kind: $0.kind, side: $0.side, bytes: $0.bytes * 3 / 5) }
-        XCTAssertEqual(WorkSizes.recommendedTier(for: cheaper), .medium, "measured peaks move it")
+        var costlier = variant
+        costlier.peaks = costlier.peaks.map { PeakMemory(kind: $0.kind, side: $0.side, bytes: $0.bytes * 3 / 2) }
+        XCTAssertEqual(WorkSizes.recommendedTier(for: costlier), .large, "the peaks decide")
         var unmeasured = variant
         unmeasured.peaks = []
         XCTAssertNil(WorkSizes.recommendedTier(for: unmeasured))
@@ -34,7 +34,7 @@ final class Klein9BSelectionTests: XCTestCase {
         let catalog = ModelCatalog.bundled
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .unsupported, catalog: catalog), [])
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .small, catalog: catalog), [])
-        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .medium, catalog: catalog), [])
+        XCTAssertEqual(WorkSizes.largerModelIDs(tier: .medium, catalog: catalog), [nineB])
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .large, catalog: catalog), [nineB])
         XCTAssertEqual(WorkSizes.largerModelIDs(tier: .xlarge, catalog: catalog), [nineB])
     }
@@ -42,6 +42,7 @@ final class Klein9BSelectionTests: XCTestCase {
     func testInstalled9BIsPreferredOnATierThatListsIt() throws {
         XCTAssertEqual(try select(.large, installed: all), [nineB, bf16, q8, q4])
         XCTAssertEqual(try select(.xlarge, installed: all), [nineB, bf16, q8, q4])
+        XCTAssertEqual(try select(.medium, installed: all), [nineB, q8, q4, bf16])
         XCTAssertEqual(try select(.large, installed: [q8, nineB]), [nineB, q8])
         for task in ImageTask.allCases {
             XCTAssertEqual(try select(.large, installed: all, task: task).first, nineB, "\(task)")
@@ -52,8 +53,7 @@ final class Klein9BSelectionTests: XCTestCase {
     /// larger 4B does.
     func testOtherwiseTheOrderIsUnchanged() throws {
         XCTAssertEqual(try select(.small, installed: all), [q4, q8, bf16, nineB])
-        XCTAssertEqual(try select(.medium, installed: all), [q8, q4, bf16, nineB])
-        XCTAssertEqual(try select(.medium, installed: [nineB]), [nineB])
+        XCTAssertEqual(try select(.small, installed: [nineB]), [nineB])
         XCTAssertEqual(try select(.large, installed: [q4, q8, bf16]), [bf16, q8, q4])
     }
 
@@ -76,22 +76,21 @@ final class Klein9BSelectionTests: XCTestCase {
 
     func testSettingsRowFor9B() throws {
         let store = ModelStore(root: URL(fileURLWithPath: "/nonexistent-imagen"))
-        let medium = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 36 * gib, tier: .medium, downloads: [:])
-        let row = try XCTUnwrap(medium.last)
+        let small = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 16 * gib, tier: .small, downloads: [:])
+        let row = try XCTUnwrap(small.last)
         XCTAssertEqual(row.id, nineB)
         XCTAssertEqual(row.badges, [.needsMoreMemory, .needsAccount])
-        XCTAssertEqual(row.recommendedMemoryText, "48 GB")
+        XCTAssertEqual(row.recommendedMemoryText, "24 GB")
         XCTAssertEqual(row.action, .needsAccount)
-        XCTAssertEqual(row.memoryNote, "Memory use estimated")
-        XCTAssertEqual(medium.dropLast().map(\.memoryNote), [nil, nil, nil])
+        XCTAssertEqual(small.map(\.memoryNote), [nil, nil, nil, nil], "measured: no estimate note")
+        let medium = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 24 * gib, tier: .medium, downloads: [:])
+        XCTAssertEqual(medium.last?.badges, [.needsAccount], "enough memory: no warning")
         XCTAssertEqual(medium.first { $0.badges.contains(.recommended) }?.id, q8)
-        let large = ModelTable.rows(catalog: .bundled, store: store, physicalMemory: 48 * gib, tier: .large, downloads: [:])
-        XCTAssertEqual(large.last?.badges, [.needsAccount], "enough memory: no warning")
     }
 
     @MainActor func testTheMemoryWarningNamesTheTierThatLists9B() {
-        XCTAssertTrue(StudioState.moreMemoryWarning(variant, physicalMemory: 36 * gib)
-            .contains("meant for Macs with 48 GB"))
+        XCTAssertTrue(StudioState.moreMemoryWarning(variant, physicalMemory: 16 * gib)
+            .contains("meant for Macs with 24 GB"))
     }
 
     /// Every (kind, side) the guard can reach with 9B on a tier where it is used has a peak.

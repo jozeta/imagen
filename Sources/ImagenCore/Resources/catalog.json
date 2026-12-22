@@ -656,117 +656,117 @@
         {
           "kind": "improve",
           "side": 0,
-          "bytes": 13791049032
+          "bytes": 9356860664
         },
         {
           "kind": "create",
           "side": 512,
-          "bytes": 24391553535
+          "bytes": 14615645136
         },
         {
           "kind": "create",
           "side": 768,
-          "bytes": 26401870185
+          "bytes": 17680763640
         },
         {
           "kind": "create",
           "side": 1024,
-          "bytes": 31070245405
+          "bytes": 21325269728
         },
         {
           "kind": "create",
           "side": 1536,
-          "bytes": 45036560895
+          "bytes": 31950736288
         },
         {
           "kind": "create",
           "side": 2048,
-          "bytes": 65094201495
+          "bytes": 43902290800
         },
         {
           "kind": "replace",
           "side": 512,
-          "bytes": 25522868765
+          "bytes": 14550043168
         },
         {
           "kind": "replace",
           "side": 768,
-          "bytes": 27288468545
+          "bytes": 17391471256
         },
         {
           "kind": "replace",
           "side": 1024,
-          "bytes": 33410534435
+          "bytes": 21483047576
         },
         {
           "kind": "replace",
           "side": 1536,
-          "bytes": 54106844225
+          "bytes": 33676625024
         },
         {
           "kind": "replace",
           "side": 2048,
-          "bytes": 75641154745
+          "bytes": 50844779648
         },
         {
           "kind": "instruct",
           "side": 512,
-          "bytes": 24744157635
+          "bytes": 16879258336
         },
         {
           "kind": "instruct",
           "side": 768,
-          "bytes": 28138164615
+          "bytes": 20650068944
         },
         {
           "kind": "instruct",
           "side": 1024,
-          "bytes": 33335578805
+          "bytes": 23943154520
         },
         {
           "kind": "instruct",
           "side": 1536,
-          "bytes": 45795775095
+          "bytes": 34776255608
         },
         {
           "kind": "instruct",
           "side": 2048,
-          "bytes": 66687074545
+          "bytes": 43705158368
         },
         {
           "kind": "reference",
           "side": 512,
-          "bytes": 33984405805
+          "bytes": 16990620144
         },
         {
           "kind": "reference",
           "side": 768,
-          "bytes": 33984405805
+          "bytes": 19624479432
         },
         {
           "kind": "reference",
           "side": 1024,
-          "bytes": 33984405805
+          "bytes": 23672818400
         },
         {
           "kind": "extend",
           "side": 512,
-          "bytes": 24976973675
+          "bytes": 16871377152
         },
         {
           "kind": "extend",
           "side": 768,
-          "bytes": 28512620335
+          "bytes": 19661015728
         },
         {
           "kind": "extend",
           "side": 1024,
-          "bytes": 34349543605
+          "bytes": 23682206552
         },
         {
           "kind": "extend",
           "side": 1536,
-          "bytes": 54149401665
+          "bytes": 34910030560
         }
       ],
       "defaultSteps": 4,
@@ -778,8 +778,7 @@
         "extend"
       ],
       "needsAccount": true,
-      "family": "klein9B",
-      "provisionalPeaks": true
+      "family": "klein9B"
     }
   ]
 }

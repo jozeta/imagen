@@ -130,9 +130,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   smallest tier whose memory covers the full-size create peak + the guard's headroom; tiers from there list it
   (`largerModelIDs`), preferring it over 4B once installed; never recommended; used only at the tier's full size
   (`Selection.fullSizeOnly`: if it doesn't fit there the guard judges 4B from the full size; a 9B-only Mac steps 9B
-  down). Its peaks are provisional (`provisionalPeaks`, "Memory use estimated"): 4B q8's measured peak + the larger
-  transformer and encoder + 25 % (`Klein9BCatalogTests`) until `scripts/measure-9b-peaks.sh` (`Klein9BPeakTests`)
-  measures them; pins and method in `docs/superpowers/specs/2026-12-22-klein-9b.md`.
+  down). Its peaks are measured (`scripts/measure-9b-peaks.sh` → `Klein9BPeakTests`, one process per cell, the higher
+  of two runs; `Klein9BCatalogTests`), which lists it from Medium (24 GB); `provisionalPeaks` ("Memory use estimated")
+  stays for a future unmeasured model. Pins and peaks: `docs/superpowers/specs/2026-12-22-klein-9b.md`.
   Never let the package download anything itself; always set `compositeOnOriginal: true` for masked edits.
   Pinned files and measured peaks: `docs/superpowers/specs/2026-12-21-engine-spike.md`.
 - Gated models (catalog `needsAccount`) only with the user's own Hugging Face token: `Account/` holds

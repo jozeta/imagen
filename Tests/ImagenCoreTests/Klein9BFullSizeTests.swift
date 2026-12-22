@@ -22,16 +22,16 @@ final class Klein9BFullSizeTests: XCTestCase {
         let selection = try ModelSelector.select(style: .standard, task: .create, tier: .large, catalog: .bundled,
                                                  installed: [nineB, four16])
         XCTAssertEqual(selection.fullSizeOnly, [nineB])
-        let medium = try ModelSelector.select(style: .standard, task: .create, tier: .medium, catalog: .bundled,
-                                              installed: ["flux2-klein-4b-q8", nineB])
-        XCTAssertEqual(medium.fullSizeOnly, [], "an unlisted 9B is a last resort, stepped down like any other")
+        let small = try ModelSelector.select(style: .standard, task: .create, tier: .small, catalog: .bundled,
+                                             installed: ["flux2-klein-4b-q4", nineB])
+        XCTAssertEqual(small.fullSizeOnly, [], "an unlisted 9B is a last resort, stepped down like any other")
         XCTAssertEqual(try ModelSelector.select(style: .standard, task: .create, tier: .large, catalog: .bundled)
             .fullSizeOnly, [])
     }
 
-    /// A 48 GB-class Mac (40 GiB free) with the provisional peaks: 9B needs 45.0 + 3.2 GB at 1536, 4B bf16 fits there.
-    func testA48GBMacUses4BAtFullSizeInsteadOfASmaller9B() throws {
-        XCTAssertEqual(try decide(.large, installed: [nineB, four16], free: 40 * gib), .load(try plan(four16, 1536)))
+    /// 32 GiB free on Large: 9B needs 32.0 + 3.2 GB at 1536, 4B bf16 30.0 + 3.2 GB fits there.
+    func testTooLittleFreeMemoryUses4BAtFullSizeInsteadOfASmaller9B() throws {
+        XCTAssertEqual(try decide(.large, installed: [nineB, four16], free: 32 * gib), .load(try plan(four16, 1536)))
     }
 
     func testEnoughMemoryUses9BAtFullSize() throws {
@@ -41,10 +41,10 @@ final class Klein9BFullSizeTests: XCTestCase {
 
     /// Only 9B installed: it is the only model, so its size steps down as today, with the "made smaller" note.
     func testOnly9BInstalledStepsDownAsBefore() throws {
-        XCTAssertEqual(try decide(.large, installed: [nineB], free: 40 * gib),
+        XCTAssertEqual(try decide(.large, installed: [nineB], free: 32 * gib),
                        .steppedDown(to: try plan(nineB, 1024), from: try plan(nineB, 1536)))
-        XCTAssertEqual(try decide(.medium, installed: [nineB], free: 30 * gib),
-                       .steppedDown(to: try plan(nineB, 768), from: try plan(nineB, 1024)), "Medium doesn't list 9B")
+        XCTAssertEqual(try decide(.medium, installed: [nineB], free: 20 * gib),
+                       .steppedDown(to: try plan(nineB, 768), from: try plan(nineB, 1024)))
     }
 
     /// When even the full-size 4B doesn't fit, the 4B ladder steps down as today.
