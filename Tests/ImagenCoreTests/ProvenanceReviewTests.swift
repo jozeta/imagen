@@ -149,4 +149,19 @@ final class ProvenanceStudioReviewTests: XCTestCase {
                                .adult: .unavailable(.noModel(recommended: RoutingImageEngineTests.variant("z", engine: .zImage)))])
         XCTAssertFalse(state.canChooseEditStyle)
     }
+
+    /// An Uncensored item opened while a job runs waits for it, and keeps its claim.
+    func testAClaimWaitsWithItsFile() async throws {
+        let fake = FakeJob()
+        let state = StudioState(run: fake.runner)
+        state.prompt = "a cat"
+        state.generate()
+        try await waitFor { fake.started }
+        let file = try images.write(images.solid(width: 64, height: 64), as: .png, name: "plain.png")
+        state.edit(HistoryItem(file: file, date: Date(), task: .create, style: .adultPhoto, prompt: "x", variantID: "",
+                               seed: 0, width: 64, height: 64))
+        fake.succeed(images.folder.appendingPathComponent("out.png"))
+        try await waitFor { state.source != nil && !state.isOpening }
+        XCTAssertEqual(state.sourceStamp, "")
+    }
 }

@@ -14,7 +14,7 @@ extension StudioState {
     /// `claimed`: the file is Uncensored work by the history's record; it counts as claiming a stamp even without one.
     func open(_ url: URL, claimed: Bool) {
         guard !isRunning else {
-            pendingOpen = url
+            pendingOpen = (url, claimed)
             return
         }
         mode = .edit

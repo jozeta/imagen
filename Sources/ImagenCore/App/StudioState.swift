@@ -150,7 +150,8 @@ import os
     /// Identifies the latest open, so an older, slower open can't replace a newer image.
     var openID: UUID?
     /// A file asked to open while a job ran (from Finder or the command line); the newest opens when the job ends.
-    var pendingOpen: URL?
+    /// The file that waits for the running job, and whether the history said it is Uncensored work.
+    var pendingOpen: (url: URL, claimed: Bool)?
 
     /// `loadImage` opens a file to edit or a reference (tests can slow it down); `improve` runs ✨ Improve prompt
     /// (none: the button stays off); `referenceURL` finds a history item's reference copies (`HistoryStore.referenceURL`);
@@ -299,9 +300,9 @@ import os
     }
 
     private func openPending() {
-        guard let url = pendingOpen else { return }
+        guard let next = pendingOpen else { return }
         pendingOpen = nil
-        open(url)
+        open(next.url, claimed: next.claimed)
     }
 }
 
