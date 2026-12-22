@@ -100,6 +100,8 @@ public extension StudioState {
             return reason.message
         case .adultTextOnly:
             return "Uncensored styles make images from text only."
+        case .adultNeedsImagenImage:
+            return "Uncensored styles can change only images imagen made on this Mac."
         case let .layoutUnavailable(layout, reason):
             return layout.map { extendUnavailableHelp($0, reason: reason) } ?? "Choose a layout first."
         case .upscaleTooLarge:

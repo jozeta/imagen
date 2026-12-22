@@ -68,6 +68,8 @@ public struct JobRequest: Sendable {
     /// Create with references is reference work, every other task its own kind.
     public var workKind: WorkKind {
         if task == .remove { return .instruct }
+        // Z-Image's Replace is image to image on the crop: planned on its measured text-to-image peaks.
+        if task == .replace, style.isAdult { return .create }
         if !usedReferences.isEmpty { return .reference }
         return task.workKind
     }

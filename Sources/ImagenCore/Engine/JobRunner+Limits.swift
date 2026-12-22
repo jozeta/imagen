@@ -30,9 +30,13 @@ extension JobRunner {
         return false
     }
 
-    /// Adult styles make images from text only, and Create takes at most `ReferenceScaling.maxCount` references.
+    /// Adult styles make images from text, or Replace part of an image imagen proved it made (on Z-Image), never with
+    /// references; Create takes at most `ReferenceScaling.maxCount` references.
     static func checkInputs(_ request: JobRequest) throws {
-        if request.style.isAdult, request.task != .create || !request.usedReferences.isEmpty {
+        if request.style.isAdult, request.task == .replace, !request.sourceIsProven {
+            throw JobError.adultNeedsImagenImage
+        }
+        if request.style.isAdult, ![.create, .replace].contains(request.task) || !request.usedReferences.isEmpty {
             throw JobError.adultTextOnly
         }
         guard request.usedReferences.count <= ReferenceScaling.maxCount else {

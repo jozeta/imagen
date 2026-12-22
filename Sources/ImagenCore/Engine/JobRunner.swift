@@ -35,6 +35,8 @@ public enum JobError: Error, Equatable {
     case contentRefused(ContentLimits.Reason)
     /// An Adult style with reference images or an edit: Adult styles make images from text only (Z-Image).
     case adultTextOnly
+    /// Replace with an Adult style on an image imagen can't prove it made on this Mac (`JobRunner+Provenance`).
+    case adultNeedsImagenImage
     /// No installed model does this (or the one chosen failed its check). The studio greys such features out, and
     /// models download only from Settings → Models or the studio's banner, so this is a safety net.
     case modelMissing

@@ -64,6 +64,8 @@ public enum ProfilePreset {
         case .upscale, .select: throw PromptError.empty
         case .extend: return text.isEmpty ? extendScene : "\(text), \(extendContinuity)"
         case _ where text.isEmpty: throw PromptError.empty
+        // Z-Image remakes the whole crop (image to image): the Adult look first, as for Create.
+        case .replace where chosen.isAdult: return "\(style), \(text)"
         case .replace: return "\(text), \(replacePlacement), \(replaceLook(chosen))"
         case .create where hasReferences && (chosen.group == .comic || chosen == .mangaAnime):
             return "\(text), \(style), \(noLetteringWithReferences)"

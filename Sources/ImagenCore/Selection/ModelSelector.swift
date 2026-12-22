@@ -165,7 +165,7 @@ public enum ModelSelector {
         }
         // Upscale and Select (above) ignore the style; every FLUX task with an Adult style goes to Z-Image or nowhere.
         if style.isAdult {
-            guard task == .create, kind == .create else { throw SelectionError.featureUnavailable(task) }
+            guard [.create, .replace].contains(task), kind == .create else { throw SelectionError.featureUnavailable(task) }
             return try adult(style: style, tier: tier, catalog: catalog, installed: installed)
         }
         guard let preferredID = WorkSizes.preferredVariantID(tier: tier),

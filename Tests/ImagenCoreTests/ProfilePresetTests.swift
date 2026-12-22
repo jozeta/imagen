@@ -30,8 +30,9 @@ final class ProfilePresetTests: XCTestCase {
 
     /// Replace never adds a style's own look (Replace spike, 2026-12-22): Photo styles get fixed photographic words
     /// (Black & white monochrome ones), every other style the drawn match, so a cartoon gets a cartoon object.
+    /// FLUX's Replace (every style but the Uncensored ones, which Z-Image runs: `UncensoredReplaceTests`).
     func testReplaceMatchesThePictureBySectionOnly() throws {
-        for style in Style.allCases {
+        for style in Style.allCases where !style.isAdult {
             let styled = try ProfilePreset.styledPrompt("a sign saying \"OPEN\"", style: style, task: .replace)
             let expected = style.family != .photo ? ProfilePreset.drawnReplaceMatch
                 : style == .blackAndWhite ? ProfilePreset.monochromeReplaceLook : ProfilePreset.photoReplaceLook
