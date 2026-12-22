@@ -7,8 +7,9 @@ extension JobRunner {
     /// (edits), only when the text would be refused with a face.
     func checkLimits(_ request: JobRequest, references: [CGImage]) async throws {
         let text = [request.prompt, request.removeTarget ?? ""].joined(separator: " ")
-        // An Adult style's look is sexual on its own: its prompt is judged as if it said so.
-        let adult = request.style.isAdult
+        // An Adult style's look is sexual on its own: its prompt is judged as if it said so. So is an edit of a proven
+        // (imagen-made, maybe Uncensored) image: no minor term at all, so a stamped chain never leads to a child.
+        let adult = request.style.isAdult || request.sourceIsProven
         try Self.requireAllowed(text, hasFace: false, sexualContext: adult)
         guard case .refused = ContentLimits.check(prompt: text, referencesHaveFace: true, sexualContext: adult) else {
             return

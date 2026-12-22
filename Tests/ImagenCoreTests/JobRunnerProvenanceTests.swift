@@ -118,4 +118,27 @@ extension JobRunnerTests {
         let url = try await runner.run(nudeReplace(source, stamp: nil, prompt: "a small boat")) { _ in }
         XCTAssertNil(ImageExporter.metadata(at: url)[ProvenanceStamp.metadataKey])
     }
+
+    /// A proven image's edit is judged as sexual context, as an Uncensored style is: any minor term or age is refused
+    /// even without a sexual word, so no stamped chain can turn a made-up adult into a child (and then lose the face
+    /// rule on the next step).
+    func testAnEditOfAProvenImageRefusesAnyMinorTerm() async throws {
+        let fixture = try makeFixture()
+        try install("flux2-klein-4b-bf16", in: fixture)
+        let engine = FakeEngine()
+        let (runner, _) = makeRunner(fixture, engine: engine,
+                                     provenanceKeys: InMemoryProvenanceKeyStore(key: Self.provenanceKey))
+        let (source, stamp) = try stampedSource()
+        for prompt in ["make her look 12 years old", "a schoolgirl"] {
+            do {
+                _ = try await runner.run(nudeReplace(source, stamp: stamp, prompt: prompt)) { _ in }
+                XCTFail(prompt)
+            } catch JobError.contentRefused {
+            }
+        }
+        let started = await engine.started
+        XCTAssertFalse(started)
+        // The same words on an image imagen can't vouch for are an ordinary edit.
+        _ = try await runner.run(nudeReplace(source, stamp: nil, prompt: "make her look 12 years old")) { _ in }
+    }
 }
