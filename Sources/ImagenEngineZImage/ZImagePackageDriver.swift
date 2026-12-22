@@ -12,9 +12,14 @@ import ZImage
 final class ZImagePackageDriver: ZImageDriving, @unchecked Sendable { // `ZImageHost` calls it one run at a time
     private var generator: ZImageGenerator?
 
+    /// Tensors a ComfyUI-converted checkpoint carries that the model never uses (Beyond Reality's `norm_final`); the
+    /// load stays strict about every other name.
+    static let unusedWeights: Set<String> = ["norm_final.weight"]
+
     func load(_ folders: ZImageFolders) async throws {
         let snapshot = folders.snapshot
-        let transformer = try ZImageWeights.loadTransformer(snapshotPath: folders.transformer.path, dtype: .bfloat16)
+        let transformer = try ZImageWeights.loadTransformer(snapshotPath: folders.transformer.path, dtype: .bfloat16,
+                                                            ignoring: Self.unusedWeights)
         if let bits = folders.transformerBits { ZImageWeights.quantizeDiT(transformer, bits: bits) }
         let vae = try ZImageWeights.loadVAE(snapshotPath: snapshot.path, dtype: .float32)
         let encoder = try ZImageWeights.loadTextEncoder(snapshotPath: snapshot.path, dtype: .bfloat16)

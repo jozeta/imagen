@@ -10,6 +10,9 @@ All notable changes to imagen are listed here, newest first.
   Click to select; clicks are as fast once loaded, and the first use takes longer.
 - **Sharper Uncensored images on 64 GB Macs:** Z-Image Turbo (bf16) runs the same download at full precision; the
   4-bit model is now called Z-Image Turbo (4-bit). Removing either removes both, and the question says so.
+- **Two more Uncensored models (64 GB):** Beyond Reality (Z-Image), a photo-realism fine-tune used for Uncensored photo,
+  and Z-Image Base, slower, with a built-in negative prompt against common flaws. Each adds a 12.3 GB download to
+  Turbo's.
 - **Settings → Models:** models are grouped by what they are used for, smallest recommended memory first.
 - **Renamed:** Adult content is now called Uncensored content (Settings, the Style menu's Uncensored section and
   styles, messages); saved settings and history carry over.

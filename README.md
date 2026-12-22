@@ -147,6 +147,18 @@ runs at full precision, listed as Z-Image Turbo (bf16, ★★★ Best) with no e
 (measured peaks up to 53 GB; about 40 s at 1024 × 1024), used at its full size only, else the 4-bit model (★ Good)
 steps in. Removing either removes both, since they are the same files.
 
+Two more Uncensored models build on Z-Image Turbo's download and add only their own 12.3 GB image model, each recommended
+from 64 GB (measured peaks up to 53 GB):
+
+- **Beyond Reality (Z-Image)** (Apache-2.0, a photo-realism fine-tune of Turbo, ★★★ Best): used for **Uncensored photo**
+  only; about 15 s, 27 s and 72 s at 768, 1024 and 1536.
+- **Z-Image Base** (Tongyi-MAI, Apache-2.0, ★★ Better): the undistilled model, steered away from common flaws (blur,
+  deformed hands and faces, watermarks) with a built-in negative prompt; more varied, much slower: about 1.5, 3 and 8
+  minutes at 768, 1024 and 1536.
+
+With several installed, imagen uses the best one that fits: Beyond Reality for photos, Turbo (bf16) for paintings and
+illustrations, at the full size only; short of memory, Turbo (4-bit) steps in.
+
 Click to select uses SAM 2.1 (Apache-2.0, Meta) in Apple's Core ML conversions, in three sizes, each listed in Settings →
 Models with its own Download button: Tiny (80 MB, ★ Good), Base+ (166 MB, ★★ Better) and Large (457 MB, ★★★ Best,
 recommended). All three suit every Mac from 16 GB (at most 0.7 GB of memory) and answer a click in about 0.2 s once
@@ -481,7 +493,7 @@ click one (Settings → General → Blur Uncensored thumbnails).
 
 The imagen code is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). Each model has its own licence, which Settings → Models links to next to its
 Download button (FLUX.2 Klein 4B: Apache-2.0; FLUX.2 Klein 9B: FLUX Non-Commercial; Real-ESRGAN x4plus:
-BSD-3-Clause; SAM 2.1 Tiny, Base+ and Large: Apache-2.0; Z-Image Turbo: Apache-2.0, run with the MIT-licensed z-image-swift code
+BSD-3-Clause; SAM 2.1 Tiny, Base+ and Large: Apache-2.0; Z-Image Turbo, Z-Image Base and Beyond Reality: Apache-2.0, run with the MIT-licensed z-image-swift code
 inside the app). imagen is meant for **non-commercial use** of the images you make.
 
 ## What's new

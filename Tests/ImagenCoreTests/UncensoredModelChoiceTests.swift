@@ -42,4 +42,28 @@ final class UncensoredModelChoiceTests: XCTestCase {
             XCTAssertEqual($0 as? SelectionError, .notInstalled(.create))
         }
     }
+
+    /// Base (guidance 4, 28 steps, Better) and Beyond Reality (photo-only, 8 steps, Best) on Turbo's text encoder:
+    /// each lists Turbo's component first and its own transformer second; measured on an M5 Pro.
+    func testBaseAndBeyondRealityInTheCatalog() throws {
+        let base = try XCTUnwrap(catalog.variant(id: "zimage-base"))
+        let real = try XCTUnwrap(catalog.variant(id: "zimage-beyond-reality"))
+        XCTAssertEqual(base.componentIDs, ["zimage-turbo-bf16", "zimage-base-transformer"])
+        XCTAssertEqual(real.componentIDs, ["zimage-turbo-bf16", "zimage-beyond-reality-transformer"])
+        XCTAssertEqual([base.guidance, real.guidance], [4, nil])
+        XCTAssertEqual([base.defaultSteps, real.defaultSteps], [28, 8])
+        XCTAssertEqual([base.quality, real.quality], [.better, .best])
+        XCTAssertEqual([base.isPhotoOnly, real.isPhotoOnly], [false, true])
+        XCTAssertFalse(base.hasProvisionalPeaks || real.hasProvisionalPeaks)
+        let own = try XCTUnwrap(catalog.components.first { $0.id == "zimage-beyond-reality-transformer" })
+        XCTAssertEqual(own.files.map(\.installRelativePath),
+                       ["transformer/config.json", "transformer/diffusion_pytorch_model.safetensors"])
+        let all: Set<String> = ["zimage-turbo", "zimage-turbo-bf16", "zimage-base", "zimage-beyond-reality"]
+        let pick = { (style: Style) in
+            try ModelSelector.select(style: style, task: .create, tier: .xlarge, catalog: self.catalog, installed: all)
+        }
+        XCTAssertEqual(try pick(.adultPhoto).preferred.id, "zimage-beyond-reality")
+        XCTAssertEqual(try pick(.adultPainting).preferred.id, "zimage-turbo-bf16")
+        XCTAssertEqual(try pick(.adultPainting).fallbacks.map(\.id), ["zimage-base", "zimage-turbo"])
+    }
 }

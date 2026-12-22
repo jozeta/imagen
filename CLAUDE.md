@@ -296,6 +296,13 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `ModelSelector.byQuality` tries those meant for the tier or less best first, then larger ones smallest first; such a
   model is "Recommended" only when it is the one picked with nothing installed (SAM 2.1 Large). The FLUX ladder keeps
   its own order.
+- More Uncensored models (`docs/superpowers/specs/2026-12-22-more-uncensored-models.md`): `zimage-base` (Tongyi-MAI
+  Z-Image, q8, 28 steps, catalog `guidance` 4 → CFG with `ZImageHost.negativePrompt`, its own scheduler, shift 6) and
+  `zimage-beyond-reality` (q8, 8 steps, `photoOnly`: Uncensored photo only). Each lists Turbo's component first (the
+  text encoder, VAE and tokenizer are byte-identical) and its own transformer component second (`ZImageFolders.snapshot`
+  / `.transformer`); Beyond Reality's root files install under `transformer/` (`installName`) and its unused
+  `norm_final.weight` is dropped on load (the one marked change in `Vendor/ZImage`). The better models are
+  `fullSizeOnly`; the model meant for the least memory steps down. Other engines' selections have no fallbacks.
 - Engines in the catalog: each variant names its `engine` (`flux2`, `zimage`, `coreml-upscaler`, `coreml-segmenter`); `ModelSelector` picks FLUX
   variants for every task but `upscale`/`select`, the upscaler only for `upscale` and the segmenter only for `select`
   (the catalog refuses a non-FLUX variant with another task or a FLUX variant that lists either). Upscale (`.upscale` task and work kind): `JobRunner+Upscale`

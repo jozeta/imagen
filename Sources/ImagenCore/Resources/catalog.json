@@ -531,6 +531,61 @@
           "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3"
         }
       ]
+    },
+    {
+      "id": "zimage-base-transformer",
+      "role": "transformer",
+      "repo": "Tongyi-MAI/Z-Image",
+      "revision": "04cc4abb7c5069926f75c9bfde9ef43d49423021",
+      "installPath": "Tongyi-MAI/Z-Image",
+      "files": [
+        {
+          "path": "transformer/config.json",
+          "size": 500,
+          "sha256": "2cf1166cbc4a597de70c8f6ee9bc5e792a43a3eceb0ec0a2a3cd30591142443c"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model.safetensors.index.json",
+          "size": 48969,
+          "sha256": "8edf79f7a11cc6dbc5f080f1f8bce44bfcd3c1d9a472d6724ff76b65b359fea4"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model-00001-of-00002.safetensors",
+          "size": 9973727144,
+          "sha256": "ecd5df7768856215812af84d5cc785ba9d84c6d8c84e6939c7ccf30a2e0d2425"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model-00002-of-00002.safetensors",
+          "size": 2336146728,
+          "sha256": "e2d5fb75ca504b2d669a33af9380b68e0c1632ecddbfca85f82631958a4b81b1"
+        },
+        {
+          "path": "scheduler/scheduler_config.json",
+          "size": 173,
+          "sha256": "79bd98cddf1a60d365f3072d713ffad832239f57c837bba0e9da3cff40bfafc5"
+        }
+      ]
+    },
+    {
+      "id": "zimage-beyond-reality-transformer",
+      "role": "transformer",
+      "repo": "linoyts/beyond-reality-z-image-diffusers",
+      "revision": "5d973bd8a0e7075600fc566348935c690121e00c",
+      "installPath": "linoyts/beyond-reality-z-image-diffusers",
+      "files": [
+        {
+          "path": "config.json",
+          "installName": "transformer/config.json",
+          "size": 472,
+          "sha256": "84b1d082b6da3efa772e33e958cba6d721cad0adf857754fecdb185549f9818d"
+        },
+        {
+          "path": "diffusion_pytorch_model.safetensors",
+          "installName": "transformer/diffusion_pytorch_model.safetensors",
+          "size": 12309881888,
+          "sha256": "2002fbb39c9790b408efc6fd3f92f5ed25e68b4e94d347231de992f78ee68968"
+        }
+      ]
     }
   ],
   "variants": [
@@ -1244,6 +1299,78 @@
         "create"
       ],
       "adult": true
+    },
+    {
+      "id": "zimage-base",
+      "quality": "better",
+      "displayName": "Z-Image Base",
+      "engine": "zimage",
+      "quantization": "q8",
+      "licence": "Apache-2.0",
+      "licenceURL": "https://github.com/Tongyi-MAI/Z-Image/blob/26f23eda626ffadda020b04ff79488e1d72004cd/LICENSE",
+      "componentIDs": [
+        "zimage-turbo-bf16",
+        "zimage-base-transformer"
+      ],
+      "peaks": [
+        {
+          "kind": "create",
+          "side": 768,
+          "bytes": 34603114656
+        },
+        {
+          "kind": "create",
+          "side": 1024,
+          "bytes": 45828874040
+        },
+        {
+          "kind": "create",
+          "side": 1536,
+          "bytes": 52708122280
+        }
+      ],
+      "defaultSteps": 28,
+      "tasks": [
+        "create"
+      ],
+      "adult": true,
+      "guidance": 4
+    },
+    {
+      "id": "zimage-beyond-reality",
+      "quality": "best",
+      "displayName": "Beyond Reality (Z-Image)",
+      "engine": "zimage",
+      "quantization": "q8",
+      "licence": "Apache-2.0",
+      "licenceURL": "https://huggingface.co/linoyts/beyond-reality-z-image-diffusers/blob/5d973bd8a0e7075600fc566348935c690121e00c/README.md",
+      "componentIDs": [
+        "zimage-turbo-bf16",
+        "zimage-beyond-reality-transformer"
+      ],
+      "peaks": [
+        {
+          "kind": "create",
+          "side": 768,
+          "bytes": 33977474896
+        },
+        {
+          "kind": "create",
+          "side": 1024,
+          "bytes": 45829709816
+        },
+        {
+          "kind": "create",
+          "side": 1536,
+          "bytes": 53405261672
+        }
+      ],
+      "defaultSteps": 8,
+      "tasks": [
+        "create"
+      ],
+      "adult": true,
+      "photoOnly": true
     }
   ]
 }

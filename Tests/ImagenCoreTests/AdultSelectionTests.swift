@@ -10,9 +10,12 @@ final class AdultSelectionTests: XCTestCase {
         for style in StyleGroup.adult.styles {
             let selection = try ModelSelector.select(style: style, task: .create, tier: .xlarge, catalog: .bundled,
                                                      installed: Self.allInstalled)
-            // The best Z-Image that fits (bf16 at 64 GB), the other precisions next; never a FLUX fallback.
-            XCTAssertEqual(selection.preferred.id, "zimage-turbo-bf16", "\(style)")
-            XCTAssertEqual(selection.fallbacks.map(\.id), [Self.zImage], "no FLUX fallback for \(style)")
+            // The best Z-Image that fits at 64 GB (Beyond Reality for photos, else Turbo bf16), other Z-Images next;
+            // never a FLUX fallback.
+            XCTAssertEqual(selection.preferred.id, style == .adultPhoto ? "zimage-beyond-reality" : "zimage-turbo-bf16")
+            XCTAssertEqual(selection.fallbacks.last?.id, Self.zImage, "4-bit last: \(style)")
+            XCTAssertTrue(([selection.preferred] + selection.fallbacks).allSatisfy { $0.engine == .zImage },
+                          "no FLUX fallback for \(style)")
         }
     }
 

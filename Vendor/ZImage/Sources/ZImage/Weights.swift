@@ -81,10 +81,11 @@ public enum ZImageWeights {
     /// Turbo ships fp32 shards, Base bf16 — pass `dtype` to unify (nil = keep source).
     public static func loadTransformer(
         snapshotPath: String,
-        dtype: DType? = .bfloat16
+        dtype: DType? = .bfloat16,
+        ignoring ignoredKeys: Set<String> = []  // imagen: see Vendor/ZImage/README.md
     ) throws -> ZImageTransformer2DModel {
         let dir = URL(fileURLWithPath: snapshotPath).appendingPathComponent("transformer")
-        var weights = try loadShards(directory: dir)
+        var weights = try loadShards(directory: dir).filter { !ignoredKeys.contains($0.key) }
 
         weights = Dictionary(uniqueKeysWithValues: weights.map { key, value in
             (remapDiTKey(key), dtype.map { value.asType($0) } ?? value)
