@@ -121,6 +121,9 @@ final class ProfilePresetTests: XCTestCase {
     @MainActor func testTheReplaceNoteFollowsTheStylesFamily() {
         XCTAssertTrue(StudioState.replaceNote(style: .standard).hasPrefix("Made as a photograph."))
         XCTAssertTrue(StudioState.replaceNote(style: .text).contains("Generate Image"))
+        for style in Style.allCases where style.family != .photo {
+            XCTAssertTrue(StudioState.replaceNote(style: style).contains("For a photo, choose a Photo style"), "\(style)")
+        }
         let drawn = Style.allCases.first { $0.family != .photo }!
         XCTAssertTrue(StudioState.replaceNote(style: drawn).hasPrefix("Drawn to match the picture."))
         XCTAssertTrue(StudioState.replaceNote(style: drawn).hasSuffix("use Edit by instruction."))

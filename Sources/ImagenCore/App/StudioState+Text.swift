@@ -316,7 +316,9 @@ public extension StudioState {
         switch style.family {
         case .photo: look = "Made as a photograph. For a drawing or cartoon, choose a style outside Photo."
         case .art: look = "Drawn to match the picture. For a photo, choose a Photo style."
-        case .text: look = "Drawn to match the picture; for lettering, Generate Image or Edit by instruction works best."
+        case .text:
+            look = "Drawn to match the picture. For a photo, choose a Photo style; for lettering, Generate Image or Edit "
+                + "by instruction works best."
         }
         return look + " To change what someone holds or does, use Edit by instruction."
     }
