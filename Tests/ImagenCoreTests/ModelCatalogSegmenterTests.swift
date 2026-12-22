@@ -34,7 +34,7 @@ extension ModelCatalogTests {
         XCTAssertEqual(variant.defaultSteps, 1)
         XCTAssertEqual(variant.tasks, [.select])
         XCTAssertNil(variant.needsAccount)
-        XCTAssertTrue(variant.hasProvisionalPeaks, "estimated until the ANE test measures it")
+        XCTAssertFalse(variant.hasProvisionalPeaks, "measured: SelectGPUTests/testPeak")
         XCTAssertEqual(catalog.variants.last?.id, Self.samID, "listed after the upscaler")
         XCTAssertEqual(catalog.downloadSize(of: variant), 79_644_968)
 

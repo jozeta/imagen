@@ -281,6 +281,17 @@ The catalog peak is the process footprint of: loading the three models, encoding
 a MiB. The guard's 3 GiB headroom applies as for every kind. The full-size raster at the job is the Replace job's
 memory, already inside FLUX's measured peaks (one 8-bit plane, ≤ 64 MB at 64 MP, plus one region box at a time).
 
+**Measured 2026-12-22** (`SelectGPUTests/testPeak`, M-series Mac with 64 GB, each run alone: a 4000 × 3000 image,
+warm-up + 10 clicks; process footprint peak, including the test process and the 48 MB image): 325,846,048 /
+325,846,024 / 325,977,120 bytes (≈ 0.30 GiB). Under the 0.4 GiB threshold, so the catalog keeps 536,870,912 and the
+peak is no longer marked provisional. Timings: first click 5.2 s (three compiles, load, encode), a new engine's first
+click from the compiled cache 1.8 s, a click on an encoded image 0.18 s. CPU-only matches the Neural Engine (scores
+equal, IoU 0.9998). The synthetic disc and rectangle: IoU 0.995 / 0.998, scores 0.99.
+
+`Mask.render` at 64 MP (8000², five regions, `testMaskRenderPeakAt64MP`): +207 MB over the start (the shared plane
+plus a full-size region buffer at a time), 0.20 s in a release build (33–35 s in a debug build). Inside FLUX's peaks
+at that size, but a later change could rasterize each region into its box only.
+
 ## Security
 
 - Network unchanged: the nine files come from `huggingface.co/apple/coreml-sam2.1-tiny/resolve/<pinned>/…`, hashed

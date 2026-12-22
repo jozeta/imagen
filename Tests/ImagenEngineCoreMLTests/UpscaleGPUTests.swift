@@ -34,37 +34,12 @@ final class UpscaleGPUTests: XCTestCase {
                           "the upscaler isn't installed in \(installed.path)")
         root = FileManager.default.temporaryDirectory.appendingPathComponent("imagen-upscale-gpu-\(UUID().uuidString)")
         let component = try XCTUnwrap(catalog.components(of: variant).first { $0.role == .upscaler })
-        try Self.link(installed.appendingPathComponent(component.installPath),
+        try ModelRootLink.link(installed.appendingPathComponent(component.installPath),
                       into: root.appendingPathComponent(component.installPath))
     }
 
     override func tearDownWithError() throws {
         if let root { try? FileManager.default.removeItem(at: root) }
-    }
-
-    /// Hard-links every file of `source` into `destination` (same volume), copying the small marker.
-    private static func link(_ source: URL, into destination: URL) throws {
-        let manager = FileManager.default
-        try manager.createDirectory(at: destination, withIntermediateDirectories: true)
-        let enumerator = manager.enumerator(at: source, includingPropertiesForKeys: [.isDirectoryKey])
-        while let url = enumerator?.nextObject() as? URL {
-            let relative = String(url.path.dropFirst(source.path.count + 1))
-            let target = destination.appendingPathComponent(relative)
-            if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
-                // The compiled cache isn't carried over: each run compiles into its own folder.
-                if url.lastPathComponent.hasSuffix(".mlmodelc") {
-                    enumerator?.skipDescendants()
-                    continue
-                }
-                try manager.createDirectory(at: target, withIntermediateDirectories: true)
-            } else if url.lastPathComponent.hasPrefix(".imagen-compiled") {
-                continue
-            } else if url.lastPathComponent.hasPrefix(".imagen") {
-                try manager.copyItem(at: url, to: target)
-            } else {
-                try manager.linkItem(at: url, to: target)
-            }
-        }
     }
 
     // MARK: - Runs
@@ -168,9 +143,9 @@ final class UpscaleGPUTests: XCTestCase {
 
     private func measurePeak(side: Int, factor: UpscaleFactor) async throws {
         let image = Self.generated(width: side, height: side)
-        let before = Self.footprint()
+        let before = ModelRootLink.footprint()
         let result = try await upscale(image, factor, with: runner(CoreMLUpscaleEngine(catalog: catalog)))
-        let after = Self.footprint()
+        let after = ModelRootLink.footprint()
         XCTAssertEqual(result.image.width * result.image.height, OutputLimits.maxPixels)
         let peak = try XCTUnwrap(catalog.variant(id: "realesrgan-x4plus")?.peaks.first?.bytes)
         print("UPSCALE peak \(side)² ×\(factor.rawValue): \(after.peak) bytes (before the job \(before.peak), "
@@ -214,13 +189,6 @@ private struct Pixels {
     let height: Int
 }
 
-private final class Counter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-    var value: Int { lock.withLock { count } }
-    func add() { lock.withLock { count += 1 } }
-}
-
 /// The time from its creation to the first `mark()`.
 private final class Clock: @unchecked Sendable {
     private let lock = NSLock()
@@ -231,19 +199,6 @@ private final class Clock: @unchecked Sendable {
 }
 
 private extension UpscaleGPUTests {
-    /// The process's physical footprint now and its peak so far (`TASK_VM_INFO`).
-    static func footprint() -> (current: UInt64, peak: UInt64) {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return (0, 0) }
-        return (info.phys_footprint, UInt64(info.ledger_phys_footprint_peak))
-    }
-
     /// A gradient with hard edges and fine detail, so seams and blur would show.
     static func generated(width: Int, height: Int) -> CGImage {
         var pixels = [UInt8](repeating: 255, count: width * height * 4)

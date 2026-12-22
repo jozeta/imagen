@@ -910,8 +910,7 @@
       "defaultSteps": 1,
       "tasks": [
         "select"
-      ],
-      "provisionalPeaks": true
+      ]
     }
   ]
 }
