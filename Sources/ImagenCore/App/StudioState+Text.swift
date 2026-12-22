@@ -308,6 +308,15 @@ public extension StudioState {
             + "runs short."
     }
 
+    /// Move to Trash couldn't move the image (the item stays in the history).
+    public static func trashFailedMessage(_ file: URL) -> String {
+        "“\(file.lastPathComponent)” couldn't be moved to the Trash. Check that its folder can be changed, or remove it "
+            + "in Finder."
+    }
+
+    /// The history file couldn't be changed (read-only this session, or the disk refused).
+    public static let historyRemoveFailedMessage = "The history couldn't be changed, so the image is still listed."
+
     /// The instruct note for this style on this Mac; nil when the Mac can't edit at all.
     static func instructNote(style: Style, tier: MemoryTier, catalog: ModelCatalog) -> String? {
         guard let selection = try? ModelSelector.select(style: style, task: .instruct, tier: tier, catalog: catalog) else {

@@ -129,6 +129,10 @@ import os
     /// Click-to-select (none: no clicks).
     let selectRun: Select?
     private let loadHistory: @Sendable () async -> [HistoryItem]
+    /// Takes an item out of the history (`HistoryStore.remove(id:)`); its image file stays.
+    private let removeHistory: @Sendable (UUID) async throws -> Void
+    /// Moves an image file to the Trash (the user can put it back from Finder).
+    private let trashFile: @Sendable (URL) throws -> Void
     let loadImage: @Sendable (URL) throws -> CGImage
     private var job: Task<Void, Never>?
     /// Identifies the current job, so a cancelled job's late events and result are ignored.
@@ -140,14 +144,20 @@ import os
 
     /// `loadImage` opens a file to edit or a reference (tests can slow it down); `improve` runs ✨ Improve prompt
     /// (none: the button stays off); `referenceURL` finds a history item's reference copies (`HistoryStore.referenceURL`);
-    /// `select` runs click-to-select (none: no clicks); `subjectPoint` finds Select subject's point.
+    /// `select` runs click-to-select (none: no clicks); `subjectPoint` finds Select subject's point; `removeHistory` and
+    /// `trashFile` serve the history's Remove from History and Move to Trash.
     public init(run: @escaping Run, loadHistory: @escaping @Sendable () async -> [HistoryItem] = { [] },
+                removeHistory: @escaping @Sendable (UUID) async throws -> Void = { _ in },
+                trashFile: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0,
+                                                                                                      resultingItemURL: nil) },
                 loadImage: @escaping @Sendable (URL) throws -> CGImage = { try ImageLoader.load($0) },
                 improve: Improve? = nil, referenceURL: @escaping @Sendable (String) -> URL? = { _ in nil },
                 select: Select? = nil,
                 subjectPoint: @escaping @Sendable (CGImage) async -> CGPoint = { await SubjectPoint.find(in: $0) }) {
         self.run = run
         self.loadHistory = loadHistory
+        self.removeHistory = removeHistory
+        self.trashFile = trashFile
         self.loadImage = loadImage
         improveRun = improve
         self.referenceURL = referenceURL
@@ -159,6 +169,31 @@ import os
 
     public func refreshHistory() async {
         history = await loadHistory()
+    }
+
+    /// Takes a history item out of the strip and, with `trash`, moves its image to the Trash first (a file already gone
+    /// is fine; one that can't be trashed keeps the item). An image shown from it leaves the canvas. Nothing changes
+    /// while a job runs (it adds to the history when it ends).
+    public func removeFromHistory(_ item: HistoryItem, trash: Bool) async {
+        guard !isRunning else { return }
+        if trash {
+            do {
+                try trashFile(item.file)
+            } catch where (error as? CocoaError)?.code == .fileNoSuchFile {
+                // Already gone: removing the item is all that's left.
+            } catch {
+                phase = .failed(Self.trashFailedMessage(item.file))
+                return
+            }
+        }
+        do {
+            try await removeHistory(item.id)
+        } catch {
+            phase = .failed(Self.historyRemoveFailedMessage)
+            return
+        }
+        history = await loadHistory()
+        if phase == .done(item.file) { phase = .idle }
     }
 
     /// Starts a Create job with the current style, size and description; does nothing if `canGenerate` is false.
