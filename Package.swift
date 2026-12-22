@@ -6,6 +6,8 @@ let package = Package(
     platforms: [.macOS(.v15)],
     dependencies: [
         .package(url: "https://github.com/VincentGourbin/flux-2-swift-mlx", exact: "3.2.0"),
+        // The Z-Image core (adult styles), vendored with its platform lowered to macOS 15: Vendor/ZImage/README.md.
+        .package(path: "Vendor/ZImage"),
     ],
     targets: [
         .target(name: "ImagenCore", resources: [.process("Resources")]),
@@ -18,11 +20,15 @@ let package = Package(
                 .product(name: "FluxTextEncoders", package: "flux-2-swift-mlx"),
             ]
         ),
+        // The only code that imports the Z-Image core.
+        .target(name: "ImagenEngineZImage", dependencies: ["ImagenCore", .product(name: "ZImage", package: "ZImage")]),
         // The only code that imports Core ML: the upscaler.
         .target(name: "ImagenEngineCoreML", dependencies: ["ImagenCore"]),
-        .executableTarget(name: "Imagen", dependencies: ["ImagenCore", "ImagenEngineMLX", "ImagenEngineCoreML"]),
+        .executableTarget(name: "Imagen", dependencies: ["ImagenCore", "ImagenEngineMLX", "ImagenEngineCoreML",
+                                                                "ImagenEngineZImage"]),
         .testTarget(name: "ImagenCoreTests", dependencies: ["ImagenCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "ImagenEngineMLXTests", dependencies: ["ImagenEngineMLX", "ImagenEngineCoreML", "ImagenCore"]),
+        .testTarget(name: "ImagenEngineZImageTests", dependencies: ["ImagenEngineZImage", "ImagenCore"]),
         .testTarget(name: "ImagenEngineCoreMLTests", dependencies: ["ImagenEngineCoreML", "ImagenCore"]),
     ],
     swiftLanguageModes: [.v5]
