@@ -1180,7 +1180,7 @@
     {
       "id": "zimage-turbo",
       "quality": "good",
-      "displayName": "Z-Image Turbo",
+      "displayName": "Z-Image Turbo (4-bit)",
       "engine": "zimage",
       "quantization": "q4",
       "licence": "Apache-2.0",
@@ -1203,6 +1203,74 @@
           "kind": "create",
           "side": 1536,
           "bytes": 52904796152
+        }
+      ],
+      "defaultSteps": 8,
+      "tasks": [
+        "create"
+      ],
+      "adult": true
+    },
+    {
+      "id": "zimage-turbo-q8",
+      "quality": "better",
+      "displayName": "Z-Image Turbo (8-bit)",
+      "engine": "zimage",
+      "quantization": "q8",
+      "licence": "Apache-2.0",
+      "licenceURL": "https://github.com/Tongyi-MAI/Z-Image/blob/26f23eda626ffadda020b04ff79488e1d72004cd/LICENSE",
+      "componentIDs": [
+        "zimage-turbo-bf16"
+      ],
+      "peaks": [
+        {
+          "kind": "create",
+          "side": 768,
+          "bytes": 34516197320
+        },
+        {
+          "kind": "create",
+          "side": 1024,
+          "bytes": 52925637008
+        },
+        {
+          "kind": "create",
+          "side": 1536,
+          "bytes": 52925637008
+        }
+      ],
+      "defaultSteps": 8,
+      "tasks": [
+        "create"
+      ],
+      "adult": true
+    },
+    {
+      "id": "zimage-turbo-bf16",
+      "quality": "best",
+      "displayName": "Z-Image Turbo (bf16)",
+      "engine": "zimage",
+      "quantization": "bf16",
+      "licence": "Apache-2.0",
+      "licenceURL": "https://github.com/Tongyi-MAI/Z-Image/blob/26f23eda626ffadda020b04ff79488e1d72004cd/LICENSE",
+      "componentIDs": [
+        "zimage-turbo-bf16"
+      ],
+      "peaks": [
+        {
+          "kind": "create",
+          "side": 768,
+          "bytes": 39630175376
+        },
+        {
+          "kind": "create",
+          "side": 1024,
+          "bytes": 51450969160
+        },
+        {
+          "kind": "create",
+          "side": 1536,
+          "bytes": 53029371096
         }
       ],
       "defaultSteps": 8,

@@ -18,8 +18,8 @@ final class ZImageCatalogTests: XCTestCase {
         XCTAssertEqual(variant.defaultSteps, 8)
         XCTAssertEqual(variant.licence, "Apache-2.0")
         XCTAssertNil(variant.needsAccount)
-        XCTAssertEqual(variant.displayName, "Z-Image Turbo")
-        for other in ModelCatalog.bundled.variants where other.id != Self.id {
+        XCTAssertEqual(variant.displayName, "Z-Image Turbo (4-bit)")
+        for other in ModelCatalog.bundled.variants where other.engine != .zImage {
             XCTAssertFalse(other.isAdult, other.id)
         }
     }

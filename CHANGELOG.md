@@ -4,6 +4,12 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+- **Model ranking:** Settings → Models ranks each model against the others that do the same job: ★ Good, ★★ Better,
+  ★★★ Best. With several of a kind installed, imagen uses the best one that fits the Mac.
+- **More selection models:** SAM 2.1 Base+ (166 MB, Better) and Large (457 MB, Best, now recommended) join Tiny for
+  Click to select; clicks are as fast once loaded, and the first use takes longer.
+- **Sharper Uncensored images on 64 GB Macs:** Z-Image Turbo (8-bit) and (bf16) run the same download at higher
+  precision; the 4-bit model is now called Z-Image Turbo (4-bit).
 - **Settings → Models:** models are grouped by what they are used for, smallest recommended memory first.
 - **Renamed:** Adult content is now called Uncensored content (Settings, the Style menu's Uncensored section and
   styles, messages); saved settings and history carry over.

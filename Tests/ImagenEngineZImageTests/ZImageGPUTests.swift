@@ -27,7 +27,9 @@ final class ZImageGPUTests: XCTestCase {
     /// Z-Image, installed and checked in the models folder; skips otherwise.
     private func installedVariant() async throws -> ModelVariant {
         try XCTSkipUnless(environment["IMAGEN_MLX_TESTS"] == "1", "GPU tests are opt-in: set IMAGEN_MLX_TESTS=1")
-        let variant = try XCTUnwrap(ModelCatalog.bundled.variants.first(where: \.isAdult))
+        // IMAGEN_ZIMAGE_VARIANT measures another precision (zimage-turbo-q8, zimage-turbo-bf16); 4-bit by default.
+        let id = environment["IMAGEN_ZIMAGE_VARIANT"] ?? "zimage-turbo"
+        let variant = try XCTUnwrap(ModelCatalog.bundled.variant(id: id).flatMap { $0.isAdult ? $0 : nil })
         let store = ModelStore(root: modelsRoot)
         try XCTSkipUnless(store.isPresent(variant, in: .bundled), "\(variant.id) is not installed in \(modelsRoot.path)")
         // As the app does at launch: files without a verified stamp are hashed once.

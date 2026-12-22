@@ -10,8 +10,9 @@ final class AdultSelectionTests: XCTestCase {
         for style in StyleGroup.adult.styles {
             let selection = try ModelSelector.select(style: style, task: .create, tier: .xlarge, catalog: .bundled,
                                                      installed: Self.allInstalled)
-            XCTAssertEqual(selection.preferred.id, Self.zImage, "\(style)")
-            XCTAssertEqual(selection.fallbacks, [], "no FLUX fallback for \(style)")
+            // The best Z-Image that fits (bf16 at 64 GB), the other precisions next; never a FLUX fallback.
+            XCTAssertEqual(selection.preferred.id, "zimage-turbo-bf16", "\(style)")
+            XCTAssertEqual(selection.fallbacks.map(\.id), ["zimage-turbo-q8", Self.zImage], "no FLUX fallback for \(style)")
         }
     }
 
@@ -87,12 +88,12 @@ final class AdultSelectionTests: XCTestCase {
             ModelTable.rows(catalog: .bundled, store: ModelStore(root: URL(fileURLWithPath: "/nonexistent")),
                             physicalMemory: 64 << 30, tier: .xlarge, downloads: [:], adultContent: adult).map(\.variant.id)
         }
-        XCTAssertFalse(ids(false).contains(Self.zImage))
+        XCTAssertFalse(ids(false).contains { $0.hasPrefix("zimage") }, "no Z-Image precision while off")
         XCTAssertTrue(ids(true).contains(Self.zImage))
         let row = ModelTable.rows(catalog: .bundled, store: ModelStore(root: URL(fileURLWithPath: "/nonexistent")),
                                   physicalMemory: 64 << 30, tier: .xlarge, downloads: [:], adultContent: true)
         XCTAssertEqual(row.first { $0.variant.id == Self.zImage }?.features, [.adult])
-        XCTAssertFalse(row.filter { $0.variant.id != Self.zImage }.contains { $0.features.contains(.adult) })
+        XCTAssertFalse(row.filter { $0.variant.engine != .zImage }.contains { $0.features.contains(.adult) })
     }
 }
 

@@ -76,7 +76,9 @@ model files, no sampler settings, no account needed.
 - **Full resolution:** Replace and Remove change only the brushed or selected area and blend it back into your photo at its
   full size; a 24-megapixel photo stays 24 megapixels.
 - **Simple model setup:** Settings → Models lists every model with what it does, its size and the memory it's
-  meant for, and marks the one recommended for your Mac; Download and Remove are one click. A feature without a
+  meant for, grouped by what it's used for (smallest memory first), ranks each against the others that do the same job
+  (★ Good, ★★ Better, ★★★ Best) and marks the one recommended for your Mac; with several of a kind installed, imagen
+  uses the best one that fits your Mac; Download and Remove are one click. A feature without a
   model is greyed out, with a message saying which model turns it on. For each image, imagen picks the model and
   image size itself.
 - **Memory guard:** checks free memory before every job. If the usual size won't fit, it first unloads the model
@@ -140,10 +142,16 @@ Settings → Models with its own Download button.
 Settings → Models only while Uncensored content is on (Settings → General). Its full-precision weights load before its
 image model is made 4-bit, so its measured memory use is high: about 31 GB at 768 × 768, 43 GB at 1024 and 53 GB at
 1536 (about 15 s, 30 s and 90 s per image on an M5 Pro). It is recommended from 48 GB; Uncensored styles make images at
-up to 1024 × 1024 on 48–63 GB Macs and 1536 × 1536 from 64 GB, and are greyed out below 48 GB.
+up to 1024 × 1024 on 48–63 GB Macs and 1536 × 1536 from 64 GB, and are greyed out below 48 GB. The same download also
+runs at higher precision, listed as two more models with no extra download: Z-Image Turbo (8-bit, ★★ Better) and
+(bf16, ★★★ Best), each recommended from 64 GB (measured peaks up to 53 GB; about 50 s and 40 s at 1024 × 1024). The
+4-bit model is ★ Good; with several installed, imagen uses the best one that fits your Mac.
 
-Click to select uses SAM 2.1 Tiny (Apache-2.0, Meta) in Apple's Core ML conversion: an 80 MB download, the same on
-every Mac (recommended from 16 GB), listed in Settings → Models with its own Download button.
+Click to select uses SAM 2.1 (Apache-2.0, Meta) in Apple's Core ML conversions, in three sizes, each listed in Settings →
+Models with its own Download button: Tiny (80 MB, ★ Good), Base+ (166 MB, ★★ Better) and Large (457 MB, ★★★ Best,
+recommended). All three suit every Mac from 16 GB (at most 0.7 GB of memory) and answer a click in about 0.2 s once
+loaded; the larger ones take longer the first time (about 6 s, 17 s and 27 s to prepare once on an M5 Pro), and imagen
+uses the best one installed.
 
 ## Installation
 
@@ -382,7 +390,7 @@ half a minute at ×4, and the largest results (64 megapixels) take about 40 seco
 minutes (4000 × 4000 at ×2). A history item reads "Upscaled ×2" (or ×4). Keep editing the result to upscale it again.
 
 **Select an object with a click.** In Replace or Remove, choose **Select** in the Tool picker (or press **S** with the
-image focused; it needs SAM 2.1 Tiny: Settings → Models, or **Download** in the banner, 80 MB). Click an object: its
+image focused; it needs a SAM 2.1 model: Settings → Models, or **Download** in the banner, 457 MB for Large). Click an object: its
 outline fills in as the mask. A plain click replaces the selection, **Shift**-click adds to it and **Option**-click takes
 away from it (click the sky, then Option-click the lighthouse to keep the tower). **Select subject** picks the image's
 main subject, and **Next outline** tries the next-best outline for the last click (a part instead of the whole, or the
@@ -473,7 +481,7 @@ click one (Settings → General → Blur Uncensored thumbnails).
 
 The imagen code is licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later). Each model has its own licence, which Settings → Models links to next to its
 Download button (FLUX.2 Klein 4B: Apache-2.0; FLUX.2 Klein 9B: FLUX Non-Commercial; Real-ESRGAN x4plus:
-BSD-3-Clause; SAM 2.1 Tiny: Apache-2.0; Z-Image Turbo: Apache-2.0, run with the MIT-licensed z-image-swift code
+BSD-3-Clause; SAM 2.1 Tiny, Base+ and Large: Apache-2.0; Z-Image Turbo: Apache-2.0, run with the MIT-licensed z-image-swift code
 inside the app). imagen is meant for **non-commercial use** of the images you make.
 
 ## What's new

@@ -77,4 +77,22 @@ final class ModelQualityTests: XCTestCase {
         XCTAssertEqual(try select(.large), turbo.id)
         XCTAssertEqual(try select(.xlarge), big.id)
     }
+
+    /// Turbo at 8 bits and bf16: the same download, measured on an M5 Pro (scripts/measure-zimage-peaks.sh), meant for
+    /// 64 GB; on a 48 GB Mac the 4-bit model is used.
+    func testTurboPrecisions() throws {
+        let ids = ["zimage-turbo", "zimage-turbo-q8", "zimage-turbo-bf16"]
+        let variants = try ids.map { try XCTUnwrap(catalog.variant(id: $0)) }
+        XCTAssertEqual(variants.map(\.quality), [.good, .better, .best])
+        XCTAssertEqual(variants.map(\.quantization), [.q4, .q8, .bf16])
+        XCTAssertEqual(Set(variants.map(\.componentIDs)).count, 1, "one download")
+        XCTAssertFalse(variants.contains(where: \.hasProvisionalPeaks))
+        XCTAssertEqual(variants.map { WorkSizes.recommendedTier(for: $0) }, [.large, .xlarge, .xlarge])
+        let pick = { (tier: MemoryTier) in
+            try ModelSelector.select(style: .adultPhoto, task: .create, tier: tier, catalog: self.catalog,
+                                     installed: Set(ids)).preferred.id
+        }
+        XCTAssertEqual(try pick(.large), "zimage-turbo")
+        XCTAssertEqual(try pick(.xlarge), "zimage-turbo-bf16")
+    }
 }

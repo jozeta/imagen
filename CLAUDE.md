@@ -262,7 +262,9 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   (`ExtendCanvas.finish`). A layout under 2 % growth, a work source under 64 px on its short side, any model canvas
   (Zoom out's first pass is as tall as the source) under 256 px on its short side at the work side
   (`canvasTooThin`), or a source under 64 px is unavailable with its reason.
-- Click-to-select: the third engine, `coreml-segmenter` (SAM 2.1 Tiny, Apple's Core ML packages, plain pinned files);
+- Click-to-select: the third engine, `coreml-segmenter` (SAM 2.1 Tiny / Base+ / Large, Apple's Core ML packages, plain
+  pinned files; peaks from `SelectGPUTests/testPeak` with `IMAGEN_SELECT_VARIANT`, highest of three lone runs, × 1.25
+  over 0.4 GiB, else 0.5 GiB);
   `select` is a task and a sizeless work kind (one measured peak, `side: 0`) but never a job: `JobRunner.select` and
   `prepareSelection` run the memory guard (for a click: decide first, and only when the plan doesn't fit free FLUX's
   kept model and the upscaler, then decide again, so a click never waits for a FLUX run) and the segmenter, write
@@ -283,9 +285,16 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `sexualContext` when made and when read back; no seed), `PromptDetails` (no age/body/school words, a test checks),
   `blurAdultThumbnails` (on; `revealed` is the session's), More like this (Use again + Create, no references). `JobRunner+Limits.checkInputs` refuses an Uncensored style with any image
   input or task but Create (`JobError.adultTextOnly`). Catalog: one variant `zimage-turbo` (`engine: zimage`,
-  `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`), work sides 768 / 1024 /
+  `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`; `zimage-turbo-q8` and
+  `-bf16` on the same component load it at 8 bits or leave it at bf16 (`ZImageFolders.transformerBits`), measured with
+  `IMAGEN_ZIMAGE_VARIANT`, recommended from 64 GB), work sides 768 / 1024 /
   1024 / 1536 by tier, measured peaks (`scripts/measure-zimage-peaks.sh`), recommended from Large (48 GB): the bf16 load before int4 quantization sets the peak (31 / 43 / 53 GB). Settings →
   Models lists it only while the switch is on; turning it off cancels its download and frees its kept model.
+- Model quality (`ModelQuality`, catalog `quality`: good / better / best, every bundled variant has one; Settings →
+  Models shows ★ to ★★★): among installed variants of another engine than FLUX, and among Uncensored ones,
+  `ModelSelector.byQuality` tries those meant for the tier or less best first, then larger ones smallest first; such a
+  model is "Recommended" only when it is the one picked with nothing installed (SAM 2.1 Large). The FLUX ladder keeps
+  its own order.
 - Engines in the catalog: each variant names its `engine` (`flux2`, `zimage`, `coreml-upscaler`, `coreml-segmenter`); `ModelSelector` picks FLUX
   variants for every task but `upscale`/`select`, the upscaler only for `upscale` and the segmenter only for `select`
   (the catalog refuses a non-FLUX variant with another task or a FLUX variant that lists either). Upscale (`.upscale` task and work kind): `JobRunner+Upscale`
