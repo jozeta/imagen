@@ -186,7 +186,8 @@ public actor JobRunner {
             try edit?.engineWork(side: plan.side, seed: seed)
                 ?? .create(request.aspect.size(side: plan.side), references: references)
         }
-        let output = try await generate(work, variant: plan.variant, prompt: prompt, seed: seed, events: events)
+        let output = try await generate(work, variant: plan.variant, text: (prompt, request.avoid), seed: seed,
+                                        events: events)
         let pixelate = PixelArt.applies(style: request.style, task: request.task)
         let image = try await Self.offActor {
             let finished = try work.finish(output)
@@ -348,15 +349,16 @@ public actor JobRunner {
 
     /// Runs the work's engine runs in order, each built from the previous one's output, under the one plan; progress
     /// is shared evenly between them (0–0.5–1 for two), so it never goes back. Returns the last run's output.
-    private func generate(_ work: EngineWork, variant: ModelVariant, prompt: String, seed: UInt64,
-                          events: @escaping @Sendable (JobEvent) -> Void) async throws -> CGImage {
+    private func generate(_ work: EngineWork, variant: ModelVariant, text: (prompt: String, avoid: [AvoidChoice]),
+                          seed: UInt64, events: @escaping @Sendable (JobEvent) -> Void) async throws -> CGImage {
         var output: CGImage?
         let count = Double(work.runs.count)
         for (index, run) in work.runs.enumerated() {
             let previous = output
             let input = try await Self.offActor { try run.input(previous) }
-            let request = EngineRequest(variant: variant, modelDirectory: store.root, input: input, prompt: prompt,
+            var request = EngineRequest(variant: variant, modelDirectory: store.root, input: input, prompt: text.prompt,
                                         width: run.width, height: run.height, steps: variant.defaultSteps, seed: seed)
+            request.avoid = text.avoid
             let done = Double(index)
             output = try await generate(request) { events(.generating((done + $0) / count)) }
         }

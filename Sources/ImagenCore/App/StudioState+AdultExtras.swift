@@ -5,6 +5,16 @@ struct AdultExtras {
     var blurThumbnails = true
     var revealed: Set<UUID> = []
     var characters: [SavedCharacter] = []
+    /// The Avoid choices made this session (never saved).
+    var avoid: Set<AvoidChoice> = []
+    /// The Uncensored styles whose images Z-Image Base would make (`AppServices` keeps it current).
+    var steeredStyles: Set<Style> = []
+}
+
+extension StudioState {
+    func setSteeredStyles(_ styles: Set<Style>) {
+        if styles != adultExtras.steeredStyles { adultExtras.steeredStyles = styles }
+    }
 }
 
 /// Adult extras in the studio: the Details and Characters menus, blurred Adult thumbnails, and More like this.
@@ -26,6 +36,17 @@ public extension StudioState {
         get { adultExtras.characters }
         set { adultExtras.characters = newValue }
     }
+    /// The Avoid choices, in menu order.
+    var avoid: [AvoidChoice] { AvoidChoice.allCases.filter(adultExtras.avoid.contains) }
+
+    /// Generate Image with a style whose images Z-Image Base would make: the Avoid choices apply and are offered.
+    var avoidApplies: Bool { mode == .create && style.isAdult && adultExtras.steeredStyles.contains(style) }
+
+    /// Turns an Avoid choice on or off.
+    func toggleAvoid(_ choice: AvoidChoice) {
+        if adultExtras.avoid.remove(choice) == nil { adultExtras.avoid.insert(choice) }
+    }
+
     /// Adds a Details phrase at the end of the description.
     func addDetail(_ phrase: String) {
         prompt = Self.joined(prompt, phrase)

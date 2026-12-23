@@ -28,6 +28,8 @@ public struct EngineRequest: Sendable {
     public var height: Int
     public var steps: Int
     public var seed: UInt64
+    /// Added to the negative prompt of a model that uses one (Z-Image Base); others ignore it.
+    public var avoid: [AvoidChoice] = []
 
     public init(variant: ModelVariant, modelDirectory: URL, input: EngineInput, prompt: String, width: Int, height: Int,
                 steps: Int, seed: UInt64) {

@@ -186,6 +186,7 @@ import os
         var request = JobRequest(task: .create, style: style, prompt: prompt, aspect: aspect,
                                  references: style.isAdult ? [] : references.map(\.image), originalPrompt: original)
         request.referencesClaimStamp = references.contains(where: \.stamped)
+        if avoidApplies { request.avoid = avoid }
         start(request, shownPrompt: prompt)
     }
 

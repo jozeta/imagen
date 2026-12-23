@@ -35,7 +35,7 @@ actor ZImageHost {
             let guidance = Float(request.variant.guidance ?? 0)
             var generation = ZImageGeneration(prompt: request.prompt, width: request.width, height: request.height,
                                               steps: request.steps, seed: request.seed, guidance: guidance,
-                                              negativePrompt: guidance > 1 ? Self.negativePrompt : nil)
+                                              negativePrompt: guidance > 1 ? Self.negative(request.avoid) : nil)
             if case let .inpaint(crop, _) = request.input {
                 generation.source = crop
                 generation.strength = Self.replaceStrength
@@ -118,7 +118,12 @@ actor ZImageHost {
                              transformerBits: Self.bits(variant.quantization))
     }
 
-    /// What a model with guidance (Base) is steered away from. Fixed for now; never shown.
+    /// The fixed negative prompt, then the user's Avoid choices in their order.
+    static func negative(_ avoid: [AvoidChoice]) -> String {
+        ([negativePrompt] + avoid.map(\.phrase)).joined(separator: ", ")
+    }
+
+    /// What a model with guidance (Base) is always steered away from; never shown.
     static let negativePrompt = "low quality, worst quality, blurry, out of focus, jpeg artifacts, deformed hands, "
         + "extra fingers, missing fingers, deformed face, distorted anatomy, extra limbs, watermark, text, signature"
 

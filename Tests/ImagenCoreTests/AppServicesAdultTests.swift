@@ -22,6 +22,20 @@ extension AppServicesTests {
                         historyFile: fixture.historyFile), adult)
     }
 
+    /// Avoid is offered where the installed models make Z-Image Base (guidance) the pick, and kept current.
+    func testAvoidFollowsTheInstalledGuidanceModel() throws {
+        var (fixture, adult) = try adultFixture()
+        var steered = adult
+        steered.guidance = 4
+        fixture.catalog = try ModelCatalog(components: fixture.catalog.components,
+                                           variants: fixture.catalog.variants.map { $0.id == adult.id ? steered : $0 })
+        try DownloadFixtures.install(try XCTUnwrap(fixture.catalog.components.first { $0.id == "c-zimage" }),
+                                     contents: [try XCTUnwrap(fixture.contents["zimage.bin"])], in: fixture.store)
+        let services = makeServices(fixture, memory: 64 << 30) { $0.adultContent = true }
+        services.studio.style = .adultPhoto
+        XCTAssertTrue(services.studio.avoidApplies)
+    }
+
     func testTheSwitchIsSavedAndShowsZImagesRow() throws {
         let (fixture, adult) = try adultFixture()
         let services = makeServices(fixture)

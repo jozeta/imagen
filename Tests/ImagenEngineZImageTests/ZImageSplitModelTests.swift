@@ -75,4 +75,25 @@ final class ZImageSplitModelTests: XCTestCase {
             XCTAssertTrue(ZImageHost.negativePrompt.contains(word), word)
         }
     }
+
+    func testBaseAddsTheChosenAvoidPhrasesToItsNegativePrompt() async throws {
+        let models = try models(guidance: 4)
+        let factory = FakeZImageFactory()
+        var request = EngineRequest(variant: models.variant, modelDirectory: models.store.root, input: .text,
+                                    prompt: "a lighthouse", width: 64, height: 64, steps: 28, seed: 7)
+        request.avoid = [.plasticSkin, .cartoonLook]
+        _ = try await ZImageHost(catalog: models.catalog, factory: factory.make).run(request, progress: { _ in })
+        let generation = try XCTUnwrap(factory.made.first?.generations.first)
+        XCTAssertEqual(generation.negativePrompt, ZImageHost.negativePrompt + ", " + AvoidChoice.plasticSkin.phrase
+            + ", " + AvoidChoice.cartoonLook.phrase)
+    }
+
+    func testTurboIgnoresAvoidChoices() async throws {
+        let turbo = try ZImageTestModels(self)
+        let factory = FakeZImageFactory()
+        var request = turbo.request()
+        request.avoid = [.plasticSkin]
+        _ = try await ZImageHost(catalog: turbo.catalog, factory: factory.make).run(request, progress: { _ in })
+        XCTAssertNil(try XCTUnwrap(factory.made.first?.generations.first).negativePrompt)
+    }
 }

@@ -2,7 +2,8 @@ import ImagenCore
 import SwiftUI
 
 /// Beside the Style menu while an Adult style is chosen: saved characters (put first in the description) and Details
-/// phrases (added at its end), plus the way to make and change characters.
+/// phrases (added at its end), plus the way to make and change characters; where Z-Image Base makes the image, the
+/// Avoid choices for its negative prompt.
 struct AdultExtrasMenu: View {
     @Bindable var state: StudioState
     let services: AppServices
@@ -22,6 +23,15 @@ struct AdultExtrasMenu: View {
                 Menu(group.name) {
                     ForEach(group.phrases, id: \.self) { phrase in
                         Button(phrase) { state.addDetail(phrase) }
+                    }
+                }
+            }
+            if state.avoidApplies {
+                // Z-Image Base only: fixed choices for its negative prompt, never free text.
+                Section("Avoid") {
+                    ForEach(AvoidChoice.allCases, id: \.self) { choice in
+                        Toggle(choice.title, isOn: Binding(get: { state.avoid.contains(choice) },
+                                                           set: { _ in state.toggleAvoid(choice) }))
                     }
                 }
             }

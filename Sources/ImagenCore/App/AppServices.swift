@@ -315,6 +315,8 @@ public enum SettingsError: Error, Equatable, Sendable {
     private func updateAvailability() {
         studio.setAvailability(Dictionary(uniqueKeysWithValues: AppFeature.allCases.map { ($0, availability(of: $0)) }))
         studio.setExtendSide(WorkSizes.maxSide(tier: tier, kind: .extend, style: .defaultStyle) ?? studio.extendSide)
+        studio.setSteeredStyles(FeatureAvailability.steeredStyles(tier: tier, installed: Set(installed.map(\.id)),
+                                                                  catalog: catalog))
     }
 
     /// The model's files are all in place but not all checked (a cancelled check): it needs `checkModels`, not a
