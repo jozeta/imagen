@@ -113,12 +113,13 @@ public enum FeatureAvailability: Equatable, Sendable {
 }
 
 public extension FeatureAvailability {
-    /// The Uncensored styles whose images a model with guidance (Z-Image Base) would make: where Avoid applies.
+    /// The Uncensored styles whose images a model with guidance (Z-Image Base) may make, picked first or as the memory
+    /// guard's fallback: where Avoid is offered and sent (a model without guidance ignores it).
     static func steeredStyles(tier: MemoryTier, installed: Set<String>, catalog: ModelCatalog) -> Set<Style> {
         Set(StyleGroup.adult.styles.filter { style in
-            let picked = try? ModelSelector.select(style: style, task: .create, tier: tier, catalog: catalog,
-                                                   installed: installed).preferred
-            return (picked?.guidance ?? 0) > 1
+            guard let selection = try? ModelSelector.select(style: style, task: .create, tier: tier, catalog: catalog,
+                                                            installed: installed) else { return false }
+            return ([selection.preferred] + selection.fallbacks).contains { ($0.guidance ?? 0) > 1 }
         })
     }
 }

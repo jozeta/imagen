@@ -73,9 +73,21 @@ final class AvoidSteeringTests: XCTestCase {
         XCTAssertEqual(steered(["zimage-base"]), [.adultPhoto, .adultPainting, .adultIllustration])
     }
 
-    func testAModelPickedBeforeBaseTakesItsStyles() {
-        XCTAssertEqual(steered(["zimage-base", "zimage-beyond-reality"]), [.adultPainting, .adultIllustration])
-        XCTAssertEqual(steered(["zimage-turbo", "zimage-turbo-bf16", "zimage-base", "zimage-beyond-reality"]), [])
+    /// Picked first or not, an installed Base may make the image when the guard falls back to it.
+    func testBaseBesideBetterModelsStillCounts() {
+        let all: Set<Style> = [.adultPhoto, .adultPainting, .adultIllustration]
+        XCTAssertEqual(steered(["zimage-base", "zimage-beyond-reality"]), all)
+        XCTAssertEqual(steered(["zimage-turbo", "zimage-turbo-bf16", "zimage-base", "zimage-beyond-reality"]), all)
+        XCTAssertEqual(steered(["zimage-turbo", "zimage-turbo-bf16", "zimage-beyond-reality"]), [])
+    }
+
+    /// The memory guard may fall back to Base when the first pick doesn't fit: Avoid is offered (and sent) then too.
+    func testBaseAsAFallbackCounts() throws {
+        let selection = try ModelSelector.select(style: .adultPainting, task: .create, tier: .xlarge, catalog: .bundled,
+                                                 installed: ["zimage-turbo-bf16", "zimage-base"])
+        XCTAssertNotEqual(selection.preferred.id, "zimage-base")
+        XCTAssertTrue(selection.fallbacks.contains { $0.id == "zimage-base" })
+        XCTAssertTrue(steered(["zimage-turbo-bf16", "zimage-base"]).contains(.adultPainting))
     }
 
     func testNothingIsSteeredWithoutBase() {

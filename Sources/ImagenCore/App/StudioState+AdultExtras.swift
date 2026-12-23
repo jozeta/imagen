@@ -7,7 +7,7 @@ struct AdultExtras {
     var characters: [SavedCharacter] = []
     /// The Avoid choices made this session (never saved).
     var avoid: Set<AvoidChoice> = []
-    /// The Uncensored styles whose images Z-Image Base would make (`AppServices` keeps it current).
+    /// The Uncensored styles whose images Z-Image Base may make (`AppServices` keeps it current).
     var steeredStyles: Set<Style> = []
 }
 
@@ -39,7 +39,7 @@ public extension StudioState {
     /// The Avoid choices, in menu order.
     var avoid: [AvoidChoice] { AvoidChoice.allCases.filter(adultExtras.avoid.contains) }
 
-    /// Generate Image with a style whose images Z-Image Base would make: the Avoid choices apply and are offered.
+    /// Generate Image with a style whose images Z-Image Base may make: the Avoid choices are offered and sent.
     var avoidApplies: Bool { mode == .create && style.isAdult && adultExtras.steeredStyles.contains(style) }
 
     /// Turns an Avoid choice on or off.

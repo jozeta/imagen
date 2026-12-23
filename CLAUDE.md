@@ -285,7 +285,7 @@ Stop inside the field, the ⌘Z way back); `DesignSystem/LadaGlass.swift` is the
   `sexualContext` when made and when read back; no seed), `PromptDetails` (no age/body/school words, a test checks),
   `blurAdultThumbnails` (on; `revealed` is the session's), More like this (Use again + Create, no references), Avoid
   (`AvoidChoice`: fixed look phrases, never free text and never age or body words, a test checks; offered and sent only
-  while `avoidApplies`, the style among `FeatureAvailability.steeredStyles`, those whose pick has guidance; session-only;
+  while `avoidApplies`, the style among `FeatureAvailability.steeredStyles`, those whose selection, first pick or fallback, holds a model with guidance; session-only;
   `EngineRequest.avoid` → `ZImageHost.negative`, ignored by models without guidance). `JobRunner+Limits.checkInputs` refuses an Uncensored style with references
   or a task but Create and Replace (`JobError.adultTextOnly`), and Replace on an unproven image (`adultNeedsImagenImage`). Catalog: one variant `zimage-turbo` (`engine: zimage`,
   `adult: true`, q4 = the bf16 DiT quantized to int4 at load, 8 steps, `tasks: [create]`; `zimage-turbo-bf16` on

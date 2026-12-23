@@ -4,7 +4,7 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
-- **Avoid for Z-Image Base:** when Base will make an Uncensored image, the Characters and details menu offers Avoid
+- **Avoid for Z-Image Base:** when Base may make an Uncensored image, the Characters and details menu offers Avoid
   choices (Plastic skin, Cartoon look, Oversaturated colours, Harsh light, Busy background, Grain and noise, Extra
   people) that are added to its negative prompt.
 - **Models you no longer need:** Settings → Models notes an installed model that a better installed one of the same

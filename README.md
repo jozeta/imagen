@@ -488,8 +488,8 @@ With an Uncensored style chosen, the **Characters and details** button beside th
   of yours, so the same look comes back. **New Character…** and **Edit Characters…** make, change and delete them (up
   to 50); a description that mentions age or youth can't be saved.
 - **Details:** Outfit, Setting, Lighting and Framing lists that add a short phrase at the end of the description.
-- **Avoid** (only when Z-Image Base will make the image): Plastic skin, Cartoon look, Oversaturated colours, Harsh
-  light, Busy background, Grain and noise and Extra people. Each one ticked steers Base away from it, on top of its
+- **Avoid** (only while Z-Image Base may make the image: picked first, or used when memory is short): Plastic
+  skin, Cartoon look, Oversaturated colours, Harsh light, Busy background, Grain and noise and Extra people. Each one ticked steers Base away from it, on top of its
   built-in list. They are fixed choices, not a text field, and none of them is about age or the body. They last until
   you quit.
 
