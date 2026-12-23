@@ -4,6 +4,8 @@ All notable changes to imagen are listed here, newest first.
 
 ## Unreleased
 
+## 0.1.0 (2026-12-23), the first public release
+
 - **Avoid for Z-Image Base:** when Base may make an Uncensored image, the Characters and details menu offers Avoid
   choices (Plastic skin, Cartoon look, Oversaturated colours, Harsh light, Busy background, Grain and noise, Extra
   people) that are added to its negative prompt.
@@ -247,6 +249,6 @@ All notable changes to imagen are listed here, newest first.
 - Design for the first version: profiles, automatic model setup, text to image, Replace, Remove
   and Edit by instruction (docs/superpowers/specs/2026-12-21-imagen-design.md).
 
-## 0.1.0 (2026-12-21)
+## Before 0.1.0
 
-- Project created.
+- Project created (2026-12-21).

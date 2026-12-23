@@ -11,7 +11,8 @@ the model and image size for every image itself. There are no model files, sampl
 your Mac, with no cloud and no account needed (a Hugging Face account is optional, only for models marked "Needs
 account").
 
-**Version:** 0.1.0 · **Status:** the first version's features are built and tested; no public release yet.
+**Version:** 0.1.0 (2026-12-23) · **Status:** the first public release; download it from
+[GitHub Releases](https://github.com/jozeta/imagen/releases).
 Design: [docs/superpowers/specs/2026-12-21-imagen-design.md](docs/superpowers/specs/2026-12-21-imagen-design.md).
 
 ## Who it's for
@@ -31,7 +32,7 @@ model files, no sampler settings, no account needed.
     <td width="50%"><img src="docs/screenshots/create.png" alt="The empty Generate Image screen: Generate Image and Edit in the sidebar, three sizes, and the Style menu between the description and the Create button"><br>Generate Image and Edit in the sidebar, three sizes, and the Style menu between the description and Create; the caption under the sizes gives the pixel size on this Mac</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/settings-models.png" alt="Settings, Models tab: “This Mac: 64 GB · Extra large” with the Tier menu, then a table of the three FLUX.2 Klein 4B models with what each is used for, its features, size, recommended memory and a Download or Remove button; the bf16 model is marked Recommended for this Mac"><br>Settings → Models: this Mac's memory and tier, and every model with its features, size, recommended memory and Download or Remove</td>
+    <td width="50%"><img src="docs/screenshots/settings-models.png" alt="Settings, Models tab: “This Mac: 64 GB · Extra large” with the Tier menu, then a table of models, starting with the FLUX.2 Klein 4B models and 9B, each with its star ranking, what it is used for, its features, size, recommended memory and a Download button; the 4B bf16 model is marked Recommended for this Mac, and 9B says to sign in to Hugging Face"><br>Settings → Models: this Mac's memory and tier, and every model with its ranking, features, size, recommended memory and Download or Remove</td>
     <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings, General tab: the output and models folders with Choose buttons, the Dark or Light theme, and the Hugging Face account section"><br>Settings → General: where images and models are kept, the theme, and the optional Hugging Face account</td>
   </tr>
   <tr>
@@ -169,8 +170,8 @@ uses the best one installed.
 
 ### Download
 
-imagen comes as a signed, notarized DMG for macOS 15 or later on Apple Silicon (on GitHub Releases from the
-first public release). The DMG and the app carry the GPL licence text, and each release's source code is the matching
+imagen comes as a signed, notarized DMG for macOS 15 or later on Apple Silicon, on
+[GitHub Releases](https://github.com/jozeta/imagen/releases). The DMG and the app carry the GPL licence text, and each release's source code is the matching
 version tag in this repository:
 
 1. Download `imagen-<version>.dmg` and open it.
@@ -489,9 +490,9 @@ With an Uncensored style chosen, the **Characters and details** button beside th
   to 50); a description that mentions age or youth can't be saved.
 - **Details:** Outfit, Setting, Lighting and Framing lists that add a short phrase at the end of the description.
 - **Avoid** (only while Z-Image Base may make the image: picked first, or used when memory is short): Plastic
-  skin, Cartoon look, Oversaturated colours, Harsh light, Busy background, Grain and noise and Extra people. Each one ticked steers Base away from it, on top of its
-  built-in list. They are fixed choices, not a text field, and none of them is about age or the body. They last until
-  you quit.
+  skin, Cartoon look, Oversaturated colours, Harsh light, Busy background, Grain and noise and Extra people. Each one
+  ticked steers Base away from it, on top of its built-in list. They are fixed choices, not a text field, and none of
+  them is about age or the body. They last until you quit.
 
 Right-click a history image made by Generate Image without reference images and choose **More like this** to make a
 new image from the same description and style with a new seed. Uncensored thumbnails in the history are blurred until you
@@ -525,8 +526,18 @@ inside the app). imagen is meant for **non-commercial use** of the images you ma
 
 ## What's new
 
-### Upcoming release (0.1.0, the first version)
+### 0.1.0 (2026-12-23), the first public release
 
+- Avoid for Z-Image Base: fixed choices (Plastic skin, Cartoon look, Busy background…) added to its negative prompt
+  when Base may make an Uncensored image.
+- Faster Remove with LaMa: an optional 217 MB model fills the brushed area in under a second; a person is still
+  removed whole by FLUX.2 Klein.
+- Model ranking (★ Good, ★★ Better, ★★★ Best) in Settings → Models, with a note on an installed model that a better
+  installed one replaces and you can remove.
+- SAM 2.1 Base+ and Large join Tiny for Click to select; Large is now recommended.
+- More Uncensored models for 64 GB Macs: Z-Image Turbo at full precision, Z-Image Base and Beyond Reality (photos).
+- Replace on imagen's own Uncensored images, proven by a stamp from this Mac's Keychain key.
+- Uncensored extras: saved fictional characters, Details pickers, More like this, and blurred thumbnails.
 - Uncensored content (optional, off): Settings → General adds three Uncensored styles for fictional adults, from a description
   only, on Z-Image Turbo (Macs with 48 GB or more); the content limits stay on and are stricter with them.
 - Zoom and pan the canvas (pinch, Command-scroll, two-finger scroll); Remove needs no text; Replace, Remove and Extend
